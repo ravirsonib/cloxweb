@@ -123,3 +123,51 @@ export function getBookingEligibility() {
     }>('/sender/booking-eligibility')
     .then((r) => r.data);
 }
+
+export type SenderSavedAddress = {
+  id: string;
+  companyId: string;
+  label: string;
+  role: 'PICKUP' | 'DROPOFF' | 'BOTH';
+  addressLine: string;
+  suburb: string;
+  state: string;
+  postcode: string;
+  lat: number | null;
+  lng: number | null;
+  defaultContactName: string | null;
+  defaultContactPhone: string | null;
+  defaultContactEmail: string | null;
+  isDefaultPickup: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SenderSavedAddressCreateInput = {
+  label: string;
+  role: 'PICKUP' | 'DROPOFF' | 'BOTH';
+  addressLine: string;
+  suburb: string;
+  state: string;
+  postcode: string;
+  lat?: number | null;
+  lng?: number | null;
+  defaultContactName?: string | null;
+  defaultContactPhone?: string | null;
+  defaultContactEmail?: string | null;
+  isDefaultPickup?: boolean;
+};
+
+export function listSenderSavedAddresses() {
+  return http
+    .get<{ items: SenderSavedAddress[] }>('/sender/addresses')
+    .then((r) => r.data);
+}
+
+export function createSenderSavedAddress(payload: SenderSavedAddressCreateInput) {
+  return http.post<SenderSavedAddress>('/sender/addresses', payload).then((r) => r.data);
+}
+
+export function deleteSenderSavedAddress(id: string) {
+  return http.delete<{ deleted: boolean; id: string }>(`/sender/addresses/${id}`).then((r) => r.data);
+}

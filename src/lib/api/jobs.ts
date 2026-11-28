@@ -36,6 +36,8 @@ export type JobSummary = {
   /** Set when sender asked to go live but Ops/invoice still blocking. */
   publishRequestedAt?: string | null;
   pickupAt?: string | null;
+  dropoffWindowStart?: string | null;
+  dropoffWindowEnd?: string | null;
   /** Trip completion time when the job finished. */
   completedAt?: string | null;
   route: {
@@ -271,6 +273,8 @@ export type MarketBoardJob = {
   siteManeuverability?: string | null;
   siteFacility?: string | null;
   pickupAt: string | null;
+  dropoffWindowStart?: string | null;
+  dropoffWindowEnd?: string | null;
   publishedAt: string | null;
   alreadyBid: boolean;
   loadProfile?: {
@@ -438,9 +442,12 @@ export type JobRouteEstimate = {
   perKmRateCents?: number | null;
   minBaseCents?: number;
   minChargeIncGstCents?: number;
+  estimateExGstCents?: number;
   estimateIncGstCents?: number;
   pricingVehicleClass?: string;
   estimateRange?: {
+    minExGstCents?: number;
+    maxExGstCents?: number;
     minIncGstCents: number;
     maxIncGstCents: number;
     maxClassCode: string | null;
@@ -448,6 +455,9 @@ export type JobRouteEstimate = {
   rateFloorExGstCents?: number | null;
   rateFloorIncGstCents?: number | null;
   rateFloorVersionId?: string | null;
+  recommendedPricingModel?: 'HOURLY' | 'PER_KM';
+  recommendationReason?: 'MULTI_STOP' | 'METRO_UNDER_100KM' | 'REGIONAL_OVER_100KM';
+  hasToll?: boolean | null;
   mock: boolean;
   routeSource?: 'valhalla' | 'mock';
   encodedPolyline?: string | null;

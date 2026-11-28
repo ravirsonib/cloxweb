@@ -10,6 +10,7 @@ import {
   IdCard,
   Loader2,
   Pencil,
+  Receipt,
   Rocket,
   RotateCcw,
   Search,
@@ -23,6 +24,10 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { EmptyBlock, LoadingBlock } from '@/components/status-blocks';
+import {
+  FleetLogCostModal,
+  type FleetCostModalVehicle,
+} from '@/components/fleet-log-cost-modal';
 import {
   ActionGroup,
   Button,
@@ -368,6 +373,7 @@ export function CarrierFleetPage() {
   const [viewMode, setViewMode] = useDataViewMode('carrier-fleet', 'list');
   const [showForm, setShowForm] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState<CarrierVehicleListItem | null>(null);
+  const [costModalTarget, setCostModalTarget] = useState<FleetCostModalVehicle | null>(null);
   const [rwcFile, setRwcFile] = useState<File | null>(null);
   const [unitRwcFiles, setUnitRwcFiles] = useState<
     Partial<Record<VehicleUnitRoleCode, File | null>>
@@ -1319,6 +1325,22 @@ export function CarrierFleetPage() {
             size="sm"
             disabled={busy}
             onClick={() => openEditForm(row)}
+          />
+        ) : null}
+        {fleetPlusEntitled && row.status !== 'RETIRED' && row.status !== 'DRAFT' ? (
+          <IconButton
+            icon={Receipt}
+            label={t('fleetPlus.logCostCta', { defaultValue: 'Log fuel / cost' })}
+            showLabel
+            size="sm"
+            disabled={busy}
+            onClick={() =>
+              setCostModalTarget({
+                id: row.id,
+                registration: row.registration,
+                label: row.label,
+              })
+            }
           />
         ) : null}
         {urgentRwcUpload ? (
@@ -2645,6 +2667,11 @@ export function CarrierFleetPage() {
           </div>
         </div>
       ) : null}
+
+      <FleetLogCostModal
+        vehicle={costModalTarget}
+        onClose={() => setCostModalTarget(null)}
+      />
     </div>
   );
 }

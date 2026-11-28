@@ -1395,6 +1395,182 @@ export function AdminJobDetailPage() {
         )}
       </div>
 
+      {/* Pricing & Bid Waterfall Audit (Super Admin) */}
+      {job.pricingBreakdown ? (
+        <div className="rounded-clox-md border border-clox-border bg-clox-surface p-6 shadow-clox-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-lg font-bold text-clox-ink">
+                {t('adminJobs.pricingBreakdownTitle', {
+                  defaultValue: 'Pricing & Bid Breakdown',
+                })}
+              </h2>
+              <p className="mt-0.5 text-xs text-clox-mute">
+                {job.pricingBreakdown.pricingModel}
+                {job.pricingBreakdown.minVehicleClass
+                  ? ` · ${job.pricingBreakdown.minVehicleClass}`
+                  : ''}
+                {job.pricingBreakdown.distanceKm != null
+                  ? ` · ${job.pricingBreakdown.distanceKm} km`
+                  : ''}
+                {job.pricingBreakdown.billableHours != null
+                  ? ` · ${job.pricingBreakdown.billableHours} billable hrs`
+                  : ''}
+              </p>
+            </div>
+            <span className="rounded-full bg-clox-surface-alt px-2.5 py-0.5 font-mono text-xs text-clox-mute">
+              {t('adminJobs.nationalCarrierShare', {
+                percent: job.pricingBreakdown.nationalCarrierPercent,
+                defaultValue: `National carrier share: ${job.pricingBreakdown.nationalCarrierPercent}%`,
+              })}
+            </span>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="rounded-clox-sm border border-clox-border bg-clox-surface-alt/50 p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-clox-mute">
+                {t('adminJobs.pbSenderEstimate', { defaultValue: 'Sender Estimate' })}
+              </p>
+              <p className="mt-1 font-mono text-base font-bold text-clox-ink">
+                {job.pricingBreakdown.estimate.incGstCents != null
+                  ? `${formatDollars(job.pricingBreakdown.estimate.incGstCents)} inc GST`
+                  : t('dash')}
+              </p>
+              {job.pricingBreakdown.estimate.exGstCents != null ? (
+                <p className="mt-0.5 font-mono text-xs text-clox-mute">
+                  {formatDollars(job.pricingBreakdown.estimate.exGstCents)} ex GST
+                  {job.pricingBreakdown.estimate.gstCents != null
+                    ? ` + ${formatDollars(job.pricingBreakdown.estimate.gstCents)} GST`
+                    : ''}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="rounded-clox-sm border border-clox-border bg-clox-surface-alt/50 p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-clox-mute">
+                {t('adminJobs.pbRateFloor', { defaultValue: 'Hard Rate Floor' })}
+              </p>
+              <p className="mt-1 font-mono text-base font-bold text-clox-ink">
+                {job.pricingBreakdown.rateFloor.incGstCents != null
+                  ? `${formatDollars(job.pricingBreakdown.rateFloor.incGstCents)} inc GST`
+                  : t('dash')}
+              </p>
+              <p className="mt-0.5 font-mono text-xs text-clox-mute">
+                {job.pricingBreakdown.rateFloor.exGstCents != null
+                  ? `${formatDollars(job.pricingBreakdown.rateFloor.exGstCents)} ex GST`
+                  : t('dash')}
+                {job.pricingBreakdown.rateFloor.versionLabel
+                  ? ` · ${job.pricingBreakdown.rateFloor.versionLabel}`
+                  : ''}
+              </p>
+            </div>
+
+            <div className="rounded-clox-sm border border-clox-border bg-clox-surface-alt/50 p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-clox-mute">
+                {t('adminJobs.pbSenderFeePolicy', { defaultValue: 'Sender Fee Policy' })}
+              </p>
+              <p className="mt-1 font-mono text-base font-bold text-clox-ink">
+                {job.pricingBreakdown.senderFee.mode} · {job.pricingBreakdown.senderFee.feePercent}%
+              </p>
+              <p className="mt-0.5 text-xs text-clox-mute">
+                {job.pricingBreakdown.senderFee.isOverride
+                  ? t('adminJobs.pbSenderFeeOverride', { defaultValue: 'Company-specific override active' })
+                  : t('adminJobs.pbSenderFeeNational', { defaultValue: 'Platform national default' })}
+              </p>
+            </div>
+          </div>
+
+          {job.pricingBreakdown.rateFloor.breakdown ? (
+            <details className="mt-3 rounded-clox-sm border border-clox-border-soft bg-clox-surface-alt/30 px-3 py-2 text-xs">
+              <summary className="cursor-pointer font-semibold text-clox-ink">
+                {t('adminJobs.pbFloorFormulaDetails', {
+                  defaultValue: 'View rate floor calculation details',
+                })}
+              </summary>
+              <pre className="mt-2 overflow-x-auto font-mono text-[11px] text-clox-mute">
+                {JSON.stringify(job.pricingBreakdown.rateFloor.breakdown, null, 2)}
+              </pre>
+            </details>
+          ) : null}
+
+          {job.pricingBreakdown.proposals.length > 0 ? (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-clox-border text-[11px] uppercase text-clox-mute">
+                  <tr>
+                    <th className="py-2 pr-3">{t('adminJobs.pbColCarrier', { defaultValue: 'Carrier' })}</th>
+                    <th className="py-2 pr-3">{t('adminJobs.pbColGrossBid', { defaultValue: 'Bid (ex / inc GST)' })}</th>
+                    <th className="py-2 pr-3">{t('adminJobs.pbColSplit', { defaultValue: 'Split' })}</th>
+                    <th className="py-2 pr-3">{t('adminJobs.pbColCarrierNet', { defaultValue: 'Carrier Net' })}</th>
+                    <th className="py-2 pr-3">{t('adminJobs.pbColCloxRev', { defaultValue: 'Clox Revenue' })}</th>
+                    <th className="py-2">{t('adminJobs.pbColSenderTotal', { defaultValue: 'Sender Total' })}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-clox-border-soft font-mono">
+                  {job.pricingBreakdown.proposals.map((p) => (
+                    <tr key={p.proposalId}>
+                      <td className="py-2.5 pr-3 font-sans">
+                        <p className="font-semibold text-clox-ink">{p.carrierName}</p>
+                        <p className="text-[11px] text-clox-mute">
+                          {p.status}
+                          {p.vehicleClass ? ` · ${p.vehicleClass}` : ''}
+                          {p.vehicleRegistration ? ` (${p.vehicleRegistration})` : ''}
+                        </p>
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <p className="font-semibold text-clox-ink">
+                          {formatDollars(p.amountIncGstCents)} inc
+                        </p>
+                        <p className="text-[11px] text-clox-mute">
+                          {formatDollars(p.amountExGstCents)} ex + {formatDollars(p.amountGstCents)} GST
+                        </p>
+                        {!p.meetsRateFloor ? (
+                          <span className="mt-0.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-rose-700">
+                            {t('adminJobs.pbBelowFloor', { defaultValue: 'Below floor' })}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="py-2.5 pr-3 text-clox-mute">
+                        <p>
+                          {p.carrierPercent}% / {p.platformPercent}%
+                        </p>
+                        {p.carrierBonusPercent > 0 ? (
+                          <p className="text-[10px] text-emerald-700 dark:text-emerald-400">
+                            +{p.carrierBonusPercent}% uplift
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <p className="font-semibold text-emerald-700 dark:text-emerald-400">
+                          {formatDollars(p.carrierNetIncGstCents)} inc
+                        </p>
+                        <p className="text-[11px] text-clox-mute">
+                          {formatDollars(p.carrierNetExGstCents)} ex
+                        </p>
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <p className="font-semibold text-clox-ink">
+                          {formatDollars(p.cloxTotalRevenueIncGstCents)}
+                        </p>
+                        <p className="text-[11px] text-clox-mute">
+                          {formatDollars(p.platformCommissionIncGstCents)} comm
+                          {p.senderFeeIncGstCents > 0
+                            ? ` + ${formatDollars(p.senderFeeIncGstCents)} fee`
+                            : ''}
+                        </p>
+                      </td>
+                      <td className="py-2.5 font-semibold text-clox-ink">
+                        {formatDollars(p.totalSenderPayableIncGstCents)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* Payment & Escrow Events */}
       <div className="rounded-clox-md border border-clox-border bg-clox-surface p-6 shadow-clox-1">
         <div className="flex items-center justify-between">

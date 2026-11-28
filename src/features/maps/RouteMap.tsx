@@ -40,6 +40,11 @@ export type RouteMapProps = {
   onSelectTruck?: (id: string) => void;
   /** Gently pan camera when truck moves near viewport edge. */
   followTruck?: boolean;
+  /** Optional Google-Directions-style stop legend bar above the map. */
+  showLegend?: boolean;
+  distanceKm?: number | null;
+  durationMinutes?: number | null;
+  hasToll?: boolean | null;
   className?: string;
   /** Accessible label for the map region. */
   ariaLabel?: string;
@@ -48,6 +53,31 @@ export type RouteMapProps = {
 const ROUTE_SOURCE_ID = 'clox-route-source';
 const ROUTE_OUTLINE_LAYER_ID = 'clox-route-outline';
 const ROUTE_LINE_LAYER_ID = 'clox-route-line';
+const ROUTE_ARROWS_LAYER_ID = 'clox-route-arrows';
+const ROUTE_ARROW_ICON_ID = 'clox-route-chevron';
+
+function createChevronImageData(): { width: number; height: number; data: Uint8Array } {
+  const size = 16;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, size, size);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(5, 3.5);
+    ctx.lineTo(11, 8);
+    ctx.lineTo(5, 12.5);
+    ctx.stroke();
+    const img = ctx.getImageData(0, 0, size, size);
+    return { width: size, height: size, data: new Uint8Array(img.data.buffer) };
+  }
+  return { width: size, height: size, data: new Uint8Array(size * size * 4) };
+}
 
 const OSM_RASTER_STYLE: maplibregl.StyleSpecification = {
   version: 8,
@@ -121,6 +151,10 @@ export function RouteMap({
   trucks = [],
   onSelectTruck,
   followTruck = false,
+  showLegend = false,
+  distanceKm = null,
+  durationMinutes = null,
+  hasToll = null,
   className,
   ariaLabel = 'Route map',
 }: RouteMapProps) {
@@ -292,6 +326,29 @@ export function RouteMap({
           'line-opacity': 0.95,
         },
       });
+      if (!map.hasImage(ROUTE_ARROW_ICON_ID)) {
+        try {
+          map.addImage(ROUTE_ARROW_ICON_ID, createChevronImageData(), { pixelRatio: 2 });
+        } catch {
+          // Ignore if headless canvas unavailable
+        }
+      }
+      if (map.hasImage(ROUTE_ARROW_ICON_ID) && !map.getLayer(ROUTE_ARROWS_LAYER_ID)) {
+        map.addLayer({
+          id: ROUTE_ARROWS_LAYER_ID,
+          type: 'symbol',
+          source: ROUTE_SOURCE_ID,
+          layout: {
+            'symbol-placement': 'line',
+            'symbol-spacing': 90,
+            'icon-image': ROUTE_ARROW_ICON_ID,
+            'icon-size': 0.95,
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true,
+            'icon-rotation-alignment': 'map',
+          },
+        });
+      }
     }
   }, [routeCoordinates, styleReady]);
 
@@ -410,50 +467,95 @@ export function RouteMap({
     );
   }
 
+  const orderedStops = useMemo(
+    () =>
+      validStops
+        .slice()
+        .sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0)),
+    [validStops],
+  );
+
   return (
-    <div
-      role="region"
-      aria-label={ariaLabel}
-      className={cn(
-        'relative isolate z-0 h-72 w-full overflow-hidden rounded-clox-lg border border-clox-border bg-clox-surface sm:h-80',
-        className,
-      )}
-    >
-      <div ref={containerRef} className="h-full w-full" />
-      {followTruck && userPannedAway && validTruck && !validTruck.paused ? (
-        <button
-          type="button"
-          onClick={handleRecenter}
-          className="absolute bottom-3 left-3 z-10 rounded-full border border-clox-border bg-white/95 px-3 py-1.5 text-xs font-semibold text-clox-ink shadow-md hover:bg-white"
-        >
-          Re-center on truck
-        </button>
+    <div className="w-full">
+      {showLegend && orderedStops.length >= 2 ? (
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 rounded-clox-md border border-clox-border bg-clox-surface-alt px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 text-clox-ink">
+            {orderedStops.map((stop, idx) => {
+              const badgeNum = stop.sequence != null ? stop.sequence + 1 : idx + 1;
+              const isPickup = stop.stopType === 'PICKUP';
+              return (
+                <span key={`${stop.id ?? idx}-${badgeNum}`} className="inline-flex items-center gap-1">
+                  {idx > 0 ? <span className="text-clox-faint">→</span> : null}
+                  <span
+                    className={cn(
+                      'inline-flex h-5 w-5 items-center justify-center rounded-full font-mono text-[10px] font-bold text-white',
+                      isPickup ? 'bg-[#0f766e]' : 'bg-[#1e293b]',
+                    )}
+                  >
+                    {badgeNum}
+                  </span>
+                  <span className="font-medium">
+                    {stop.suburb || stop.label || (isPickup ? 'Pickup' : 'Dropoff')}
+                  </span>
+                </span>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-clox-mute">
+            {distanceKm != null && distanceKm > 0 ? <span>{distanceKm} km</span> : null}
+            {durationMinutes != null && durationMinutes > 0 ? <span>· {durationMinutes} min</span> : null}
+            {hasToll ? (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 font-sans text-[10px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                Toll road
+              </span>
+            ) : null}
+          </div>
+        </div>
       ) : null}
-      {validTruck && styleReady ? (
-        <TruckMarker
-          map={mapInstance}
-          lat={validTruck.lat}
-          lng={validTruck.lng}
-          heading={validTruck.heading}
-          paused={validTruck.paused}
-          label={validTruck.label}
-        />
-      ) : null}
-      {styleReady
-        ? validTrucks.map((item) => (
-            <TruckMarker
-              key={item.id}
-              map={mapInstance}
-              lat={item.lat}
-              lng={item.lng}
-              heading={item.heading}
-              paused={item.paused}
-              label={item.label}
-              selected={item.selected}
-              onClick={onSelectTruck ? () => onSelectTruck(item.id) : undefined}
-            />
-          ))
-        : null}
+      <div
+        role="region"
+        aria-label={ariaLabel}
+        className={cn(
+          'relative isolate z-0 h-72 w-full overflow-hidden rounded-clox-lg border border-clox-border bg-clox-surface sm:h-80',
+          className,
+        )}
+      >
+        <div ref={containerRef} className="h-full w-full" />
+        {followTruck && userPannedAway && validTruck && !validTruck.paused ? (
+          <button
+            type="button"
+            onClick={handleRecenter}
+            className="absolute bottom-3 left-3 z-10 rounded-full border border-clox-border bg-white/95 px-3 py-1.5 text-xs font-semibold text-clox-ink shadow-md hover:bg-white"
+          >
+            Re-center on truck
+          </button>
+        ) : null}
+        {validTruck && styleReady ? (
+          <TruckMarker
+            map={mapInstance}
+            lat={validTruck.lat}
+            lng={validTruck.lng}
+            heading={validTruck.heading}
+            paused={validTruck.paused}
+            label={validTruck.label}
+          />
+        ) : null}
+        {styleReady
+          ? validTrucks.map((item) => (
+              <TruckMarker
+                key={item.id}
+                map={mapInstance}
+                lat={item.lat}
+                lng={item.lng}
+                heading={item.heading}
+                paused={item.paused}
+                label={item.label}
+                selected={item.selected}
+                onClick={onSelectTruck ? () => onSelectTruck(item.id) : undefined}
+              />
+            ))
+          : null}
+      </div>
     </div>
   );
 }

@@ -600,10 +600,17 @@ export type VehicleProfitRow = {
   tollsAud: number;
   maintenanceAud: number;
   depreciationAud: number;
+  otherCostsAud: number;
+  totalCostsAud: number;
   distanceKm: number;
+  fuelLiters: number;
+  costPerKmAud: number | null;
+  fuelLitersPer100Km: number | null;
   profitAud: number;
+  lossAud: number;
   marginPct: number | null;
   idlePct: number;
+  flaggedLoss: boolean;
   flaggedLowMargin: boolean;
   flaggedHighIdle: boolean;
   maintenanceCause: string | null;
@@ -616,8 +623,12 @@ export type FleetAnalytics = {
   summary: {
     vehicleCount: number;
     flaggedCount: number;
+    profitableVehicleCount: number;
+    lossVehicleCount: number;
     totalRevenueNetAud: number;
+    totalCostsAud: number;
     totalProfitAud: number;
+    totalLossAud: number;
     avgUtilisationPct: number;
   };
   vehicles: VehicleProfitRow[];
@@ -670,6 +681,44 @@ export type VehicleCostEntryInput = {
 export function addVehicleCostEntry(vehicleId: string, payload: VehicleCostEntryInput) {
   return http
     .post(`/carrier/vehicles/${vehicleId}/cost-entries`, payload)
+    .then((r) => r.data);
+}
+
+export type VehicleCostsResponse = {
+  fuelLogs: Array<{
+    id: string;
+    liters: number;
+    amountAud: number;
+    odometerKm: number | null;
+    notes: string | null;
+    loggedAt: string;
+  }>;
+  costEntries: Array<{
+    id: string;
+    kind: VehicleCostEntryInput['kind'];
+    amountAud: number;
+    notes: string | null;
+    loggedAt: string;
+  }>;
+};
+
+export function listVehicleCosts(vehicleId: string, params?: { from?: string; to?: string }) {
+  return http
+    .get<VehicleCostsResponse>(`/carrier/vehicles/${vehicleId}/costs`, { params })
+    .then((r) => r.data);
+}
+
+export function deleteVehicleFuelLog(vehicleId: string, logId: string) {
+  return http
+    .delete<{ deleted: boolean; id: string }>(`/carrier/vehicles/${vehicleId}/fuel-logs/${logId}`)
+    .then((r) => r.data);
+}
+
+export function deleteVehicleCostEntry(vehicleId: string, entryId: string) {
+  return http
+    .delete<{ deleted: boolean; id: string }>(
+      `/carrier/vehicles/${vehicleId}/cost-entries/${entryId}`,
+    )
     .then((r) => r.data);
 }
 

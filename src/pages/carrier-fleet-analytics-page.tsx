@@ -1,7 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { BarChart3, Gauge, Rocket, TrendingUp, TriangleAlert } from 'lucide-react';
+import { BarChart3, Download, Gauge, ListTree, Receipt, Rocket, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
+import { FleetCostBreakdownModal } from '@/components/fleet-cost-breakdown-modal';
+import {
+  FleetLogCostModal,
+  type FleetCostModalVehicle,
+} from '@/components/fleet-log-cost-modal';
 import { EmptyBlock, LoadingBlock } from '@/components/status-blocks';
 import {
   Button,
@@ -28,8 +33,10 @@ import { cn } from '@/lib/cn';
 import { formatDollarsAmount } from '@/lib/currency';
 
 type RangePreset = '7d' | '30d' | '90d';
+type ProfitFilter = 'all' | 'profit' | 'loss';
 
 const RANGE_PRESETS: readonly RangePreset[] = ['7d', '30d', '90d'];
+const PROFIT_FILTERS: readonly ProfitFilter[] = ['all', 'profit', 'loss'];
 
 function presetToDays(preset: RangePreset): number {
   if (preset === '7d') return 7;
@@ -62,6 +69,9 @@ export function CarrierFleetAnalyticsPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const [range, setRange] = useState<RangePreset>('30d');
+  const [profitFilter, setProfitFilter] = useState<ProfitFilter>('all');
+  const [costModalTarget, setCostModalTarget] = useState<FleetCostModalVehicle | null>(null);
+  const [breakdownTargetId, setBreakdownTargetId] = useState<string | null>(null);
 
   const fleetPlusQuery = useQuery({
     queryKey: ['carrier', 'fleet-plus'],
@@ -110,6 +120,7 @@ export function CarrierFleetAnalyticsPage() {
 
   function flagLabels(row: VehicleProfitRow) {
     const flags: string[] = [];
+    if (row.flaggedLoss) flags.push(t('fleetAnalytics.flagLoss', { defaultValue: 'Loss' }));
     if (row.flaggedLowMargin) flags.push(t('fleetAnalytics.flagLowMargin', { defaultValue: 'Low margin' }));
     if (row.flaggedHighIdle) flags.push(t('fleetAnalytics.flagHighIdle', { defaultValue: 'High idle' }));
     return flags;
@@ -151,14 +162,29 @@ export function CarrierFleetAnalyticsPage() {
             <dd className="font-mono text-clox-ink">{formatDollarsAmount(row.revenueNetAud)}</dd>
           </div>
           <div>
+            <dt className="text-clox-faint">{t('fleetAnalytics.colCosts', { defaultValue: 'Costs' })}</dt>
+            <dd className="font-mono text-clox-mute">{formatDollarsAmount(row.totalCostsAud)}</dd>
+          </div>
+          <div>
             <dt className="text-clox-faint">{t('fleetAnalytics.colProfit', { defaultValue: 'Profit' })}</dt>
             <dd
               className={cn(
                 'font-mono',
-                row.profitAud < 0 ? 'text-[var(--status-danger)]' : 'text-clox-ink',
+                row.profitAud > 0 ? 'text-[var(--status-ok)]' : 'text-clox-mute',
               )}
             >
-              {formatDollarsAmount(row.profitAud)}
+              {row.profitAud >= 0 ? formatDollarsAmount(row.profitAud) : t('dash')}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-clox-faint">{t('fleetAnalytics.colLoss', { defaultValue: 'Loss' })}</dt>
+            <dd
+              className={cn(
+                'font-mono',
+                row.lossAud > 0 ? 'font-semibold text-[var(--status-danger)]' : 'text-clox-mute',
+              )}
+            >
+              {row.lossAud > 0 ? formatDollarsAmount(row.lossAud) : t('dash')}
             </dd>
           </div>
           <div>
@@ -172,15 +198,125 @@ export function CarrierFleetAnalyticsPage() {
             <dd className="font-mono text-clox-ink">{row.idlePct.toFixed(1)}%</dd>
           </div>
           <div className="col-span-2">
+            <dt className="text-clox-faint">
+              {t('fleetAnalytics.colEfficiency', { defaultValue: '$/km · L/100km' })}
+            </dt>
+            <dd className="font-mono text-clox-mute">
+              {row.costPerKmAud != null ? `$${row.costPerKmAud.toFixed(2)}/km` : t('dash')} ·{' '}
+              {row.fuelLitersPer100Km != null ? `${row.fuelLitersPer100Km.toFixed(1)} L/100km` : t('dash')}
+            </dd>
+          </div>
+          <div className="col-span-2">
             <dt className="text-clox-faint">{t('fleetAnalytics.colFlags', { defaultValue: 'Flags' })}</dt>
             <dd className="mt-1">{renderFlags(row)}</dd>
           </div>
         </dl>
+        <div className="mt-3 flex flex-wrap justify-end gap-1.5 border-t border-clox-border-soft pt-2.5">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="gap-1.5"
+            onClick={() => setBreakdownTargetId(row.vehicleId)}
+          >
+            <ListTree className="h-3.5 w-3.5" aria-hidden />
+            {t('fleetAnalytics.breakdownCta', { defaultValue: 'Breakdown' })}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="gap-1.5"
+            onClick={() =>
+              setCostModalTarget({
+                id: row.vehicleId,
+                registration: row.registration,
+                label: row.label,
+              })
+            }
+          >
+            <Receipt className="h-3.5 w-3.5" aria-hidden />
+            {t('fleetPlus.logCostCta', { defaultValue: 'Log fuel / cost' })}
+          </Button>
+        </div>
       </div>
     );
   }
 
   const vehicles = analyticsQuery.data?.vehicles ?? [];
+  const breakdownRow = useMemo(
+    () => vehicles.find((v) => v.vehicleId === breakdownTargetId) ?? null,
+    [vehicles, breakdownTargetId],
+  );
+  const filteredVehicles = useMemo(() => {
+    if (profitFilter === 'profit') return vehicles.filter((row) => row.profitAud > 0);
+    if (profitFilter === 'loss') return vehicles.filter((row) => row.profitAud < 0);
+    return vehicles;
+  }, [vehicles, profitFilter]);
+
+  function handleExportCsv() {
+    if (vehicles.length === 0) return;
+    const escapeCsv = (val: string | number | null | undefined) => {
+      const s = val == null ? '' : String(val);
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const headers = [
+      'Registration',
+      'Label',
+      'Status',
+      'Revenue Net (AUD)',
+      'Total Costs (AUD)',
+      'Fuel (AUD)',
+      'Wages (AUD)',
+      'Tolls (AUD)',
+      'Maintenance (AUD)',
+      'Depreciation (AUD)',
+      'Other Costs (AUD)',
+      'Profit (AUD)',
+      'Loss (AUD)',
+      'Margin (%)',
+      'Idle (%)',
+      'Distance (km)',
+      'Cost per km (AUD)',
+      'Fuel (L/100km)',
+      'Flags',
+    ];
+    const lines = [
+      headers.join(','),
+      ...vehicles.map((r) =>
+        [
+          r.registration ?? '',
+          r.label ?? '',
+          r.status,
+          r.revenueNetAud.toFixed(2),
+          r.totalCostsAud.toFixed(2),
+          r.fuelAud.toFixed(2),
+          r.wagesAud.toFixed(2),
+          r.tollsAud.toFixed(2),
+          r.maintenanceAud.toFixed(2),
+          r.depreciationAud.toFixed(2),
+          r.otherCostsAud.toFixed(2),
+          r.profitAud.toFixed(2),
+          r.lossAud.toFixed(2),
+          r.marginPct == null ? '' : r.marginPct.toFixed(1),
+          r.idlePct.toFixed(1),
+          r.distanceKm.toFixed(1),
+          r.costPerKmAud == null ? '' : r.costPerKmAud.toFixed(2),
+          r.fuelLitersPer100Km == null ? '' : r.fuelLitersPer100Km.toFixed(1),
+          flagLabels(r).join('; ') || 'OK',
+        ]
+          .map(escapeCsv)
+          .join(','),
+      ),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `clox-fleet-analytics-${range}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   return (
     <div>
@@ -201,22 +337,36 @@ export function CarrierFleetAnalyticsPage() {
           </p>
         </div>
         {entitled ? (
-          <div className="inline-flex rounded-clox-sm border border-clox-border bg-clox-surface p-1 shadow-clox-1">
-            {RANGE_PRESETS.map((key) => (
-              <button
-                key={key}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-clox-sm border border-clox-border bg-clox-surface p-1 shadow-clox-1">
+              {RANGE_PRESETS.map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setRange(key)}
+                  className={cn(
+                    'rounded-[4px] px-3 py-1.5 text-xs font-semibold transition',
+                    range === key
+                      ? 'bg-clox-navy-ink text-white shadow-sm'
+                      : 'text-clox-mute hover:text-clox-ink',
+                  )}
+                >
+                  {t(`fleetAnalytics.period.${key}`, { defaultValue: key.toUpperCase() })}
+                </button>
+              ))}
+            </div>
+            {vehicles.length > 0 ? (
+              <Button
                 type="button"
-                onClick={() => setRange(key)}
-                className={cn(
-                  'rounded-[4px] px-3 py-1.5 text-xs font-semibold transition',
-                  range === key
-                    ? 'bg-clox-navy-ink text-white shadow-sm'
-                    : 'text-clox-mute hover:text-clox-ink',
-                )}
+                variant="secondary"
+                size="sm"
+                className="gap-1.5"
+                onClick={handleExportCsv}
               >
-                {t(`fleetAnalytics.period.${key}`, { defaultValue: key.toUpperCase() })}
-              </button>
-            ))}
+                <Download className="h-3.5 w-3.5" aria-hidden />
+                {t('fleetAnalytics.exportCsv', { defaultValue: 'Export CSV' })}
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -315,7 +465,7 @@ export function CarrierFleetAnalyticsPage() {
 
           {analyticsQuery.data ? (
             <>
-              <KpiStrip className="mt-6">
+              <KpiStrip className="mt-6 lg:grid-cols-5">
                 <Kpi
                   label={t('fleetAnalytics.kpiUtilisation', { defaultValue: 'Avg utilisation' })}
                   value={`${analyticsQuery.data.summary.avgUtilisationPct.toFixed(1)}%`}
@@ -324,11 +474,37 @@ export function CarrierFleetAnalyticsPage() {
                 <Kpi
                   label={t('fleetAnalytics.kpiRevenueNet', { defaultValue: 'Revenue (net)' })}
                   value={formatDollarsAmount(analyticsQuery.data.summary.totalRevenueNetAud)}
+                  delta={t('fleetAnalytics.kpiCostsDelta', {
+                    amount: formatDollarsAmount(analyticsQuery.data.summary.totalCostsAud),
+                    defaultValue: `Costs: ${formatDollarsAmount(analyticsQuery.data.summary.totalCostsAud)}`,
+                  })}
                 />
                 <Kpi
-                  label={t('fleetAnalytics.kpiProfit', { defaultValue: 'Profit' })}
+                  label={t('fleetAnalytics.kpiProfit', { defaultValue: 'Net profit' })}
                   value={formatDollarsAmount(analyticsQuery.data.summary.totalProfitAud)}
-                  delta={<TrendingUp className="h-3.5 w-3.5" aria-hidden />}
+                  delta={
+                    <span className="inline-flex items-center gap-1">
+                      <TrendingUp className="h-3.5 w-3.5" aria-hidden />
+                      {t('fleetAnalytics.kpiProfitableCount', {
+                        count: analyticsQuery.data.summary.profitableVehicleCount,
+                        defaultValue: `${analyticsQuery.data.summary.profitableVehicleCount} profitable`,
+                      })}
+                    </span>
+                  }
+                />
+                <Kpi
+                  label={t('fleetAnalytics.kpiLoss', { defaultValue: 'Loss' })}
+                  value={formatDollarsAmount(analyticsQuery.data.summary.totalLossAud)}
+                  urgent={analyticsQuery.data.summary.totalLossAud > 0}
+                  delta={
+                    <span className="inline-flex items-center gap-1">
+                      <TrendingDown className="h-3.5 w-3.5" aria-hidden />
+                      {t('fleetAnalytics.kpiLossCount', {
+                        count: analyticsQuery.data.summary.lossVehicleCount,
+                        defaultValue: `${analyticsQuery.data.summary.lossVehicleCount} in loss`,
+                      })}
+                    </span>
+                  }
                 />
                 <Kpi
                   label={t('fleetAnalytics.kpiFlagged', { defaultValue: 'Flagged vehicles' })}
@@ -355,73 +531,195 @@ export function CarrierFleetAnalyticsPage() {
                   />
                 </div>
               ) : (
-                <ResponsiveDataView
-                  className="mt-6"
-                  cards={
-                    <DataCardList
-                      items={vehicles}
-                      getKey={(row) => row.vehicleId}
-                      mode="list"
-                      renderItem={renderVehicleCard}
-                    />
-                  }
-                  table={
-                    <DataTable
-                      minWidthClassName="min-w-[56rem]"
-                      headers={[
-                        t('fleetAnalytics.colVehicle', { defaultValue: 'Vehicle' }),
-                        t('fleetAnalytics.colStatus', { defaultValue: 'Status' }),
-                        t('fleetAnalytics.colRevenueNet', { defaultValue: 'Revenue (net)' }),
-                        t('fleetAnalytics.colProfit', { defaultValue: 'Profit' }),
-                        t('fleetAnalytics.colMargin', { defaultValue: 'Margin' }),
-                        t('fleetAnalytics.colIdle', { defaultValue: 'Idle' }),
-                        t('fleetAnalytics.colFlags', { defaultValue: 'Flags' }),
-                      ]}
-                    >
-                      {vehicles.map((row) => (
-                        <tr
-                          key={row.vehicleId}
-                          className="border-t border-clox-border-soft hover:bg-clox-surface-alt/60"
-                        >
-                          <td className="px-4 py-3 align-middle">
-                            <p className="font-mono text-sm text-clox-ink">
-                              {row.registration ?? t('dash')}
-                            </p>
-                            <p className="text-xs text-clox-mute">{row.label ?? t('dash')}</p>
-                          </td>
-                          <td className="px-4 py-3 align-middle">
-                            <StatusPill tone={vehicleStatusTone(row.status)}>
-                              {t(`fleet.statuses.${row.status}`, { defaultValue: row.status })}
-                            </StatusPill>
-                          </td>
-                          <td className="px-4 py-3 align-middle font-mono text-sm text-clox-ink">
-                            {formatDollarsAmount(row.revenueNetAud)}
-                          </td>
-                          <td
+                <>
+                  <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
+                    <div className="inline-flex rounded-clox-sm border border-clox-border bg-clox-surface p-1 shadow-clox-1">
+                      {PROFIT_FILTERS.map((key) => {
+                        const count =
+                          key === 'all'
+                            ? vehicles.length
+                            : key === 'profit'
+                              ? analyticsQuery.data.summary.profitableVehicleCount
+                              : analyticsQuery.data.summary.lossVehicleCount;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setProfitFilter(key)}
                             className={cn(
-                              'px-4 py-3 align-middle font-mono text-sm',
-                              row.profitAud < 0 ? 'text-[var(--status-danger)]' : 'text-clox-ink',
+                              'rounded-[4px] px-3 py-1.5 text-xs font-semibold transition',
+                              profitFilter === key
+                                ? 'bg-clox-navy-ink text-white shadow-sm'
+                                : 'text-clox-mute hover:text-clox-ink',
                             )}
                           >
-                            {formatDollarsAmount(row.profitAud)}
-                          </td>
-                          <td className="px-4 py-3 align-middle font-mono text-sm text-clox-mute">
-                            {row.marginPct == null ? t('dash') : `${row.marginPct.toFixed(1)}%`}
-                          </td>
-                          <td className="px-4 py-3 align-middle font-mono text-sm text-clox-mute">
-                            {row.idlePct.toFixed(1)}%
-                          </td>
-                          <td className="px-4 py-3 align-middle">{renderFlags(row)}</td>
-                        </tr>
-                      ))}
-                    </DataTable>
-                  }
-                />
+                            {t(`fleetAnalytics.filter.${key}`, {
+                              defaultValue:
+                                key === 'all'
+                                  ? 'All'
+                                  : key === 'profit'
+                                    ? 'Profitable'
+                                    : 'In loss',
+                            })}{' '}
+                            ({count})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {filteredVehicles.length === 0 ? (
+                    <div className="mt-4">
+                      <EmptyBlock
+                        title={t('fleetAnalytics.emptyFilterTitle', {
+                          defaultValue: 'No vehicles match this filter.',
+                        })}
+                        description={t('fleetAnalytics.emptyFilterHint', {
+                          defaultValue: 'Switch filter or period to view other vehicles.',
+                        })}
+                      />
+                    </div>
+                  ) : (
+                    <ResponsiveDataView
+                      className="mt-4"
+                      cards={
+                        <DataCardList
+                          items={filteredVehicles}
+                          getKey={(row) => row.vehicleId}
+                          mode="list"
+                          renderItem={renderVehicleCard}
+                        />
+                      }
+                      table={
+                        <DataTable
+                          minWidthClassName="min-w-[78rem]"
+                          headers={[
+                            t('fleetAnalytics.colVehicle', { defaultValue: 'Vehicle' }),
+                            t('fleetAnalytics.colStatus', { defaultValue: 'Status' }),
+                            t('fleetAnalytics.colRevenueNet', { defaultValue: 'Revenue (net)' }),
+                            t('fleetAnalytics.colCosts', { defaultValue: 'Costs' }),
+                            t('fleetAnalytics.colProfit', { defaultValue: 'Profit' }),
+                            t('fleetAnalytics.colLoss', { defaultValue: 'Loss' }),
+                            t('fleetAnalytics.colMargin', { defaultValue: 'Margin' }),
+                            t('fleetAnalytics.colEfficiency', { defaultValue: '$/km · L/100km' }),
+                            t('fleetAnalytics.colIdle', { defaultValue: 'Idle' }),
+                            t('fleetAnalytics.colFlags', { defaultValue: 'Flags' }),
+                            t('fleetAnalytics.colActions', { defaultValue: 'Actions' }),
+                          ]}
+                        >
+                          {filteredVehicles.map((row) => (
+                            <tr
+                              key={row.vehicleId}
+                              className="border-t border-clox-border-soft hover:bg-clox-surface-alt/60"
+                            >
+                              <td className="px-4 py-3 align-middle">
+                                <p className="font-mono text-sm text-clox-ink">
+                                  {row.registration ?? t('dash')}
+                                </p>
+                                <p className="text-xs text-clox-mute">{row.label ?? t('dash')}</p>
+                              </td>
+                              <td className="px-4 py-3 align-middle">
+                                <StatusPill tone={vehicleStatusTone(row.status)}>
+                                  {t(`fleet.statuses.${row.status}`, { defaultValue: row.status })}
+                                </StatusPill>
+                              </td>
+                              <td className="px-4 py-3 align-middle font-mono text-sm text-clox-ink">
+                                {formatDollarsAmount(row.revenueNetAud)}
+                              </td>
+                              <td className="px-4 py-3 align-middle font-mono text-sm text-clox-mute">
+                                {formatDollarsAmount(row.totalCostsAud)}
+                              </td>
+                              <td
+                                className={cn(
+                                  'px-4 py-3 align-middle font-mono text-sm',
+                                  row.profitAud > 0
+                                    ? 'font-semibold text-[var(--status-ok)]'
+                                    : 'text-clox-mute',
+                                )}
+                              >
+                                {row.profitAud >= 0 ? formatDollarsAmount(row.profitAud) : t('dash')}
+                              </td>
+                              <td
+                                className={cn(
+                                  'px-4 py-3 align-middle font-mono text-sm',
+                                  row.lossAud > 0
+                                    ? 'font-semibold text-[var(--status-danger)]'
+                                    : 'text-clox-mute',
+                                )}
+                              >
+                                {row.lossAud > 0 ? formatDollarsAmount(row.lossAud) : t('dash')}
+                              </td>
+                              <td className="px-4 py-3 align-middle font-mono text-sm text-clox-mute">
+                                {row.marginPct == null ? t('dash') : `${row.marginPct.toFixed(1)}%`}
+                              </td>
+                              <td className="px-4 py-3 align-middle font-mono text-xs text-clox-mute">
+                                <p>
+                                  {row.costPerKmAud != null
+                                    ? `$${row.costPerKmAud.toFixed(2)}/km`
+                                    : t('dash')}
+                                </p>
+                                <p className="text-[11px] text-clox-faint">
+                                  {row.fuelLitersPer100Km != null
+                                    ? `${row.fuelLitersPer100Km.toFixed(1)} L/100km`
+                                    : t('dash')}
+                                </p>
+                              </td>
+                              <td className="px-4 py-3 align-middle font-mono text-sm text-clox-mute">
+                                {row.idlePct.toFixed(1)}%
+                              </td>
+                              <td className="px-4 py-3 align-middle">{renderFlags(row)}</td>
+                              <td className="px-4 py-3 align-middle">
+                                <div className="flex flex-wrap gap-1.5">
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    className="gap-1.5"
+                                    onClick={() => setBreakdownTargetId(row.vehicleId)}
+                                  >
+                                    <ListTree className="h-3.5 w-3.5" aria-hidden />
+                                    {t('fleetAnalytics.breakdownCta', { defaultValue: 'Breakdown' })}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    className="gap-1.5"
+                                    onClick={() =>
+                                      setCostModalTarget({
+                                        id: row.vehicleId,
+                                        registration: row.registration,
+                                        label: row.label,
+                                      })
+                                    }
+                                  >
+                                    <Receipt className="h-3.5 w-3.5" aria-hidden />
+                                    {t('fleetPlus.logCostCta', { defaultValue: 'Log fuel / cost' })}
+                                  </Button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </DataTable>
+                      }
+                    />
+                  )}
+                </>
               )}
             </>
           ) : null}
         </>
       ) : null}
+
+      <FleetLogCostModal
+        vehicle={costModalTarget}
+        onClose={() => setCostModalTarget(null)}
+      />
+      <FleetCostBreakdownModal
+        row={breakdownRow}
+        windowParams={analyticsQuery.data?.window ?? rangeToParams(range)}
+        onClose={() => setBreakdownTargetId(null)}
+      />
     </div>
   );
 }

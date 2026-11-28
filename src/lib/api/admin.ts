@@ -1040,6 +1040,53 @@ export type AdminJobDetail = AdminJobListItem & {
     stripePaymentIntentId: string | null;
     createdAt: string;
   }>;
+  pricingBreakdown?: {
+    pricingModel: string;
+    distanceKm: number | null;
+    billableHours: number | null;
+    minVehicleClass: string | null;
+    nationalCarrierPercent: number;
+    estimate: {
+      exGstCents: number | null;
+      gstCents: number | null;
+      incGstCents: number | null;
+    };
+    rateFloor: {
+      versionId: string | null;
+      versionLabel: string | null;
+      exGstCents: number | null;
+      incGstCents: number | null;
+      breakdown: Record<string, unknown> | null;
+    };
+    senderFee: {
+      mode: string;
+      feePercent: number;
+      isOverride: boolean;
+    };
+    proposals: Array<{
+      proposalId: string;
+      status: string;
+      carrierCompanyId: string;
+      carrierName: string;
+      vehicleClass: string | null;
+      vehicleRegistration: string | null;
+      amountExGstCents: number;
+      amountGstCents: number;
+      amountIncGstCents: number;
+      carrierPercent: number;
+      carrierBonusPercent: number;
+      platformPercent: number;
+      carrierNetExGstCents: number;
+      carrierNetIncGstCents: number;
+      platformCommissionIncGstCents: number;
+      senderFeeMode: string;
+      senderFeePercent: number;
+      senderFeeIncGstCents: number;
+      totalSenderPayableIncGstCents: number;
+      cloxTotalRevenueIncGstCents: number;
+      meetsRateFloor: boolean;
+    }>;
+  };
 };
 
 export type AdminJobListQuery = {

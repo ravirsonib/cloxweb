@@ -689,6 +689,24 @@ export function MarketBoardPage() {
                   const bucket = marketBucket(j);
                   const tone = MARKET_TONE[bucket];
                   const selected = jobId === j.id;
+                  const netPayoutCents =
+                    j.alreadyBid && j.myNetToCarrierCents != null
+                      ? j.myNetToCarrierCents
+                      : (j.displayNetToCarrierCents ?? j.estimateNetToCarrierCents);
+                  const netExGstCents =
+                    netPayoutCents != null ? Math.round(netPayoutCents / 1.1) : null;
+                  const unitRateLabel =
+                    netPayoutCents != null &&
+                    j.pricingModel === 'PER_KM' &&
+                    j.routeDistanceKm != null &&
+                    j.routeDistanceKm > 0
+                      ? `$${(netPayoutCents / 100 / j.routeDistanceKm).toFixed(2)}/km`
+                      : netPayoutCents != null &&
+                          j.pricingModel === 'HOURLY' &&
+                          j.billableHours != null &&
+                          j.billableHours > 0
+                        ? `$${(netPayoutCents / 100 / j.billableHours).toFixed(2)}/hr`
+                        : null;
                   return (
                     <div className="space-y-3">
                     <div
@@ -709,13 +727,30 @@ export function MarketBoardPage() {
                         }
                       }}
                     >
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-semibold text-clox-ink">
-                          {j.title ?? j.id.slice(0, 8)}
-                        </p>
-                        <StatusPill tone={tone}>{t(`market.bucket.${bucket}`)}</StatusPill>
-                        {j.requiresDg ? (
-                          <StatusPill tone="warn">DG</StatusPill>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-semibold text-clox-ink">
+                            {j.title ?? j.id.slice(0, 8)}
+                          </p>
+                          <StatusPill tone={tone}>{t(`market.bucket.${bucket}`)}</StatusPill>
+                          {j.requiresDg ? (
+                            <StatusPill tone="warn">DG</StatusPill>
+                          ) : null}
+                        </div>
+                        {netPayoutCents != null ? (
+                          <div className="flex flex-wrap items-center gap-1.5 text-right font-mono text-xs">
+                            <span className="font-semibold text-clox-ink">
+                              {formatDollars(netExGstCents ?? netPayoutCents)} ex GST
+                            </span>
+                            <span className="text-clox-mute">
+                              ({formatDollars(netPayoutCents)} inc GST)
+                            </span>
+                            {unitRateLabel ? (
+                              <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-sans text-[11px] font-semibold text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
+                                {unitRateLabel}
+                              </span>
+                            ) : null}
+                          </div>
                         ) : null}
                       </div>
                       <p className="mt-0.5 font-mono text-[11px] text-clox-faint">
@@ -774,13 +809,25 @@ export function MarketBoardPage() {
                             })}`
                           : ''}
                       </p>
-                      {(j.siteManeuverability || j.siteFacility) && (
+                      {(j.siteManeuverability || j.siteFacility || j.dropoffWindowStart || j.dropoffWindowEnd) && (
                         <p className="mt-1 text-xs text-clox-mute">
-                          <span className="font-semibold text-clox-ink">
-                            {t('jobs.siteAccess.badge', { defaultValue: 'Site' })}:
-                          </span>{' '}
-                          {formatManeuverabilityLabel(j.siteManeuverability)} ·{' '}
-                          {formatFacilityLabel(j.siteFacility)}
+                          {(j.siteManeuverability || j.siteFacility) ? (
+                            <>
+                              <span className="font-semibold text-clox-ink">
+                                {t('jobs.siteAccess.badge', { defaultValue: 'Site' })}:
+                              </span>{' '}
+                              {formatManeuverabilityLabel(j.siteManeuverability)} ·{' '}
+                              {formatFacilityLabel(j.siteFacility)}
+                            </>
+                          ) : null}
+                          {(j.dropoffWindowStart || j.dropoffWindowEnd) ? (
+                            <span className={cn((j.siteManeuverability || j.siteFacility) && 'ml-2')}>
+                              <span className="font-semibold text-clox-ink">
+                                {t('jobs.receivingWindowBadge', { defaultValue: 'Receiving' })}:
+                              </span>{' '}
+                              {j.dropoffWindowStart || '—'}–{j.dropoffWindowEnd || '—'}
+                            </span>
+                          ) : null}
                         </p>
                       )}
                       {j.requiresDg && j.dgDocumentId ? (
@@ -1124,6 +1171,24 @@ export function MarketBoardPage() {
                   amount: formatDollars(minBidNetCents),
                 })}
               </p>
+              <p className="mt-1 text-xs text-clox-mute">
+                {t('market.minPayoutReasonLine', {
+                  defaultValue: 'Based on {{vehicleClass}} rate floor{{metric}}{{dg}} ({{exGst}} ex GST).',
+                  vehicleClass: selectedVehicle?.vehicleClass ?? selectedJob.minVehicleClass ?? 'selected class',
+                  metric:
+                    selectedJob.pricingModel === 'PER_KM' &&
+                    selectedJob.routeDistanceKm != null &&
+                    selectedJob.routeDistanceKm > 0
+                      ? ` · ${selectedJob.routeDistanceKm} km`
+                      : selectedJob.pricingModel === 'HOURLY' &&
+                          selectedJob.billableHours != null &&
+                          selectedJob.billableHours > 0
+                        ? ` · ${selectedJob.billableHours} billable hrs`
+                        : '',
+                  dg: selectedJob.requiresDg ? ' · DG load' : '',
+                  exGst: formatDollars(Math.round(minBidNetCents / 1.1)),
+                })}
+              </p>
               {bidMinQuery.isFetching ? (
                 <p className="mt-1 text-xs text-clox-mute">
                   {t('market.minPayoutUpdating', {
@@ -1154,6 +1219,40 @@ export function MarketBoardPage() {
             error={form.formState.errors.amountAud?.message}
             {...form.register('amountAud', { valueAsNumber: true })}
           />
+          {Number.isFinite(amountWatch) && Number(amountWatch) > 0 ? (
+            <div className="mb-3 rounded-clox-sm border border-clox-border bg-clox-surface-alt px-3 py-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-clox-mute">
+                  {t('market.livePayoutPreviewLabel', { defaultValue: 'Your take-home' })}
+                </span>
+                <span className="font-mono font-semibold text-clox-ink">
+                  {formatDollars(Math.round((Number(amountWatch) * 100) / 1.1))} ex GST (
+                  {formatDollars(Math.round(Number(amountWatch) * 100))} inc GST)
+                </span>
+              </div>
+              {selectedJob.pricingModel === 'PER_KM' &&
+              selectedJob.routeDistanceKm != null &&
+              selectedJob.routeDistanceKm > 0 ? (
+                <div className="mt-1 flex items-center justify-between text-clox-mute">
+                  <span>{t('market.liveUnitRateLabel', { defaultValue: 'Effective rate' })}</span>
+                  <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                    ${(Number(amountWatch) / selectedJob.routeDistanceKm).toFixed(2)}/km inc GST · $
+                    {(Number(amountWatch) / 1.1 / selectedJob.routeDistanceKm).toFixed(2)}/km ex GST
+                  </span>
+                </div>
+              ) : selectedJob.pricingModel === 'HOURLY' &&
+                selectedJob.billableHours != null &&
+                selectedJob.billableHours > 0 ? (
+                <div className="mt-1 flex items-center justify-between text-clox-mute">
+                  <span>{t('market.liveUnitRateLabel', { defaultValue: 'Effective rate' })}</span>
+                  <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                    ${(Number(amountWatch) / selectedJob.billableHours).toFixed(2)}/hr inc GST · $
+                    {(Number(amountWatch) / 1.1 / selectedJob.billableHours).toFixed(2)}/hr ex GST
+                  </span>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           <Field
             type="number"
             label={t('validation.etaMinutesLabel')}

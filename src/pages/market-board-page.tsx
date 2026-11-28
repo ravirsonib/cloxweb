@@ -284,13 +284,25 @@ export function MarketBoardPage() {
   const driverEligibilityMap = useMemo(() => {
     const map = new Map<
       string,
-      { isEligible: boolean; reason?: string | null; code?: string | null }
+      {
+        isEligible: boolean;
+        reason?: string | null;
+        code?: string | null;
+        pendingLeaveWarning?: {
+          scheduleEntryId: string;
+          type: string;
+          startAt: string;
+          endAt: string;
+          message: string;
+        } | null;
+      }
     >();
     for (const d of driverBidCheckQuery.data?.drivers ?? []) {
       map.set(d.id, {
         isEligible: d.isEligible,
         reason: d.reason,
         code: d.code,
+        pendingLeaveWarning: d.pendingLeaveWarning ?? null,
       });
     }
     return map;
@@ -302,7 +314,21 @@ export function MarketBoardPage() {
     driver: (typeof activeDrivers)[number],
     vehicleClass: string | null | undefined,
   ): { ok: boolean; reason: string } => {
-    if (driver.bidAvailable === false) {
+    const check = driverEligibilityMap.get(driver.id);
+    // When window-aware bid-check has loaded for this job, trust its schedule/window overlap result
+    // so drivers busy today can still be assigned to non-overlapping future jobs (e.g. 15 days out).
+    if (check) {
+      if (!check.isEligible) {
+        return {
+          ok: false,
+          reason:
+            check.reason ||
+            t('market.driverUnavailableScheduled', {
+              defaultValue: 'Unavailable for this job window',
+            }),
+        };
+      }
+    } else if (driver.bidAvailable === false) {
       return { ok: false, reason: t('market.errorDriverBusy') };
     }
     if (!isDriverLicenceExpiryValid(driver.licenceExpiry)) {
@@ -323,27 +349,18 @@ export function MarketBoardPage() {
         }),
       };
     }
-    const check = driverEligibilityMap.get(driver.id);
-    if (check && !check.isEligible) {
-      return {
-        ok: false,
-        reason:
-          check.reason ||
-          t('market.driverUnavailableScheduled', {
-            defaultValue: 'Unavailable (scheduled leave)',
-          }),
-      };
-    }
     return { ok: true, reason: '' };
   };
 
   const suggestedDriverId = useMemo(() => {
     const vehicleClass =
       selectedVehicle?.vehicleClass ?? selectedJob?.minVehicleClass ?? null;
-    const match = selectableDrivers.find((d) => assessDriverForBid(d, vehicleClass).ok);
+    const pool = driverEligibilityMap.size > 0 ? activeDrivers : selectableDrivers;
+    const match = pool.find((d) => assessDriverForBid(d, vehicleClass).ok);
     return match?.id ?? '';
     // eslint-disable-next-line react-hooks/exhaustive-deps -- assess uses stable t/maps; deps list the inputs
   }, [
+    activeDrivers,
     selectableDrivers,
     selectedVehicle?.vehicleClass,
     selectedJob?.minVehicleClass,
@@ -1110,6 +1127,13 @@ export function MarketBoardPage() {
                 })}
             </Notice>
           ) : null}
+          {driverIdWatch &&
+          selectedDriverAssessment.ok &&
+          driverEligibilityMap.get(driverIdWatch)?.pendingLeaveWarning ? (
+            <Notice tone="warn" className="mb-3">
+              {driverEligibilityMap.get(driverIdWatch)?.pendingLeaveWarning?.message}
+            </Notice>
+          ) : null}
 
           {vehicleIdWatch && selectedVehicle?.bidAvailable === false ? (
             <Notice tone="warn" className="mb-3">
@@ -1145,13 +1169,14 @@ export function MarketBoardPage() {
               {t('market.errorVehicleUndersize')}
             </Notice>
           ) : null}
-          {selectableVehicles.length === 0 || selectableDrivers.length === 0 ? (
+          {selectableVehicles.length === 0 ||
+          (driverEligibilityMap.size === 0 && selectableDrivers.length === 0) ? (
             <Notice tone="info" className="mb-3">
               {t('market.noFleetAvailable')}
             </Notice>
           ) : null}
           {vehicleIdWatch &&
-          selectableDrivers.length > 0 &&
+          activeDrivers.length > 0 &&
           !suggestedDriverId &&
           !driverBidCheckQuery.isLoading ? (
             <Notice tone="warn" className="mb-3">
@@ -1270,7 +1295,7 @@ export function MarketBoardPage() {
               !vehicleEligible ||
               !driverEligible ||
               selectableVehicles.length === 0 ||
-              selectableDrivers.length === 0 ||
+              (driverEligibilityMap.size === 0 && selectableDrivers.length === 0) ||
               (minBidAud != null &&
                 Number.isFinite(amountWatch) &&
                 Number(amountWatch) + 1e-9 < minBidAud)

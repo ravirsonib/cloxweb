@@ -477,6 +477,13 @@ export type DriverBidEligibilityItem = {
   code: string | null;
   reason: string | null;
   conflictingWindow: { startAt: string; endAt: string } | null;
+  pendingLeaveWarning?: {
+    scheduleEntryId: string;
+    type: string;
+    startAt: string;
+    endAt: string;
+    message: string;
+  } | null;
 };
 
 export type FleetBidCheckResult = {

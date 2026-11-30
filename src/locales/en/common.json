@@ -79,8 +79,10 @@
   "goHome": "Go home",
   "unexpectedError": "Unexpected error",
   "errors": {
-    "requestTimeout": "Request timed out. If uploading a photo, try a smaller JPEG/PNG under 10 MB.",
-    "networkOrTooLarge": "Could not complete the request. If uploading a photo, use a JPEG/PNG under 10 MB, or check your connection.",
+    "requestTimeout": "Request timed out. Please check your connection and try again.",
+    "uploadTimeout": "Upload timed out. If uploading a photo, try a smaller JPEG/PNG under 10 MB.",
+    "networkError": "Unable to reach the server. Please check your internet connection and try again.",
+    "networkOrTooLarge": "Could not upload the file. Use a JPEG/PNG or PDF under 10 MB, or check your connection.",
     "fileTooLarge": "This file is too large. Please choose a document or photo under 10 MB.",
     "unsupportedFileType": "Unsupported file type. Please use PDF, JPEG, PNG, or WebP.",
     "uploadMissingFile": "No file was received. Please try uploading again."

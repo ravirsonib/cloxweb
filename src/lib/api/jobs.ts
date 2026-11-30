@@ -486,16 +486,25 @@ export type RateFloorPreviewInput = {
   backhaul?: boolean | null;
 };
 
-export function previewRateFloor(payload: RateFloorPreviewInput) {
-  return http.post<RateFloorPreview>('/jobs/pricing/floor', payload).then((r) => r.data);
+/** `guest: true` uses the public rate-limited preview (compose before an account exists). */
+export function previewRateFloor(
+  payload: RateFloorPreviewInput,
+  options?: { guest?: boolean },
+) {
+  const path = options?.guest ? '/jobs/public/pricing-floor' : '/jobs/pricing/floor';
+  return http.post<RateFloorPreview>(path, payload).then((r) => r.data);
 }
 
-export function previewJobRoute(payload: {
-  pricingModel: 'PER_KM' | 'HOURLY';
-  stops: Array<Record<string, unknown>>;
-  vehicleClass?: string;
-}) {
-  return http.post<JobRouteEstimate>('/jobs/route-estimate', payload).then((r) => r.data);
+export function previewJobRoute(
+  payload: {
+    pricingModel: 'PER_KM' | 'HOURLY';
+    stops: Array<Record<string, unknown>>;
+    vehicleClass?: string;
+  },
+  options?: { guest?: boolean },
+) {
+  const path = options?.guest ? '/jobs/public/route-estimate' : '/jobs/route-estimate';
+  return http.post<JobRouteEstimate>(path, payload).then((r) => r.data);
 }
 
 export function getMarketBoard() {
@@ -586,4 +595,14 @@ export type RegionsMetaResponse = {
 
 export function getRegionsMeta() {
   return http.get<RegionsMetaResponse>('/jobs/meta/regions').then((r) => r.data);
+}
+
+export type WaitPolicyMetaResponse = {
+  freeWaitPickupMinutes: number;
+  freeWaitDropMinutes: number;
+  waitingCentsPerMinuteIncGst: number;
+};
+
+export function getWaitPolicyMeta() {
+  return http.get<WaitPolicyMetaResponse>('/jobs/meta/wait-policy').then((r) => r.data);
 }

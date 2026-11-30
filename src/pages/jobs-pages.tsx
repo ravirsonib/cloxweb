@@ -25,6 +25,7 @@ import {
   getSenderJob,
   getSenderOnboarding,
   getRegionsMeta,
+  getWaitPolicyMeta,
   getVehicleClassesMeta,
   listSenderJobs,
   listSenderSavedAddresses,
@@ -75,6 +76,8 @@ import { cn } from '@/lib/cn';
 import { formatDollars } from '@/lib/currency';
 import {
   defaultPickupDatetimeLocal,
+  pickupPresetDatetimeLocal,
+  type PickupTimingPreset,
   formatDateTime,
   formatLocationDateTime,
   fromDatetimeLocalValue,
@@ -120,6 +123,15 @@ import {
   subtypeParentCode,
 } from '@/lib/validation';
 import { buildStopLoadProfile } from '@/lib/job-stop-load';
+import {
+  GUEST_CLAIM_QUERY,
+  clearGuestJobDraft,
+  clearSenderJobDraft,
+  loadGuestJobDraft,
+  loadSenderJobDraft,
+  saveGuestJobDraft,
+  saveSenderJobDraft,
+} from '@/lib/guest-job-draft';
 import { AppRole } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
 
@@ -635,6 +647,9 @@ export function formatFacilityLabel(val?: string | null): string {
   if (val === 'FORKLIFT_REQUIRED' || val === 'FORKLIFT') return 'Forklift Required';
   return val;
 }
+
+/** Single-stop routes beyond this distance are locked to Per-km (AU linehaul). */
+const LINEHAUL_LOCK_KM = 250;
 
 /** Form / API default when a stop weight is missing or NaN from empty number inputs. */
 const DEFAULT_STOP_WEIGHT_KG = 800;
@@ -1176,7 +1191,8 @@ function JobReceiverForm({ jobId, job }: { jobId: string; job: JobSummary }) {
   );
 }
 
-const DRAFT_WIZARD_STEPS = ['route', 'load', 'truck', 'confirm'] as const;
+/** Load-first (AU freight): what you move shapes route, vehicle and price. */
+const DRAFT_WIZARD_STEPS = ['load', 'route', 'truck', 'confirm'] as const;
 type DraftWizardStep = (typeof DRAFT_WIZARD_STEPS)[number];
 
 const DRAFT_STEP_FIELDS: Record<DraftWizardStep, (keyof JobCreateForm)[]> = {
@@ -1193,6 +1209,8 @@ const DRAFT_STEP_FIELDS: Record<DraftWizardStep, (keyof JobCreateForm)[]> = {
     'dropoffPostcode',
     'extraDropoffs',
     'distanceKm',
+    'siteManeuverability',
+    'siteFacility',
   ],
   load: [
     'pickupWeightKg',
@@ -1205,8 +1223,6 @@ const DRAFT_STEP_FIELDS: Record<DraftWizardStep, (keyof JobCreateForm)[]> = {
     'loadTypes',
     'loadTypeSubtypes',
     'dgDocumentId',
-    'siteManeuverability',
-    'siteFacility',
   ],
   truck: ['pricingModel', 'minVehicleClass'],
   confirm: [
@@ -1226,21 +1242,34 @@ const AU_CARGO_PRESETS = [
   { id: 'carton', label: 'Carton (500×400)', lengthCm: 50, widthCm: 40, heightCm: 40, defaultUnitKg: 20 },
 ] as const;
 
-function JobDraftForm({
+/**
+ * `guest`: compose before any account exists (public route). Draft is kept in this
+ * browser only; Publish sends the sender to register → OTP, then the draft is claimed.
+ */
+export function JobDraftForm({
   mode,
   jobId = '',
+  guest = false,
 }: {
   mode: 'create' | 'edit';
   jobId?: string;
+  guest?: boolean;
 }) {
   const { t } = useTranslation('common');
   const role = useAuthStore((s) => s.role);
+  const authEmail = useAuthStore((s) => s.email);
+  const principalId = useAuthStore((s) => s.principalId);
+  const senderDraftScope = (principalId || authEmail || '').trim();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const toast = useToast();
   const isEdit = mode === 'edit';
   const cloneFromId = !isEdit ? searchParams.get('cloneFrom') : null;
-  const [step, setStep] = useState<DraftWizardStep>('route');
+  const isClaimingGuestDraft =
+    !isEdit && !guest && searchParams.get(GUEST_CLAIM_QUERY) === '1';
+  /** Public read-only meta/previews work without an account (guest) or as a sender. */
+  const canUsePublicPreviews = guest || role === AppRole.SENDER;
+  const [step, setStep] = useState<DraftWizardStep>('load');
   const cancelTo = isEdit && jobId ? `/jobs/${jobId}` : '/jobs';
 
   const savedAddressesQuery = useQuery({
@@ -1268,9 +1297,17 @@ function JobDraftForm({
   const regionsMeta = useQuery({
     queryKey: ['jobs', 'meta', 'regions'],
     queryFn: getRegionsMeta,
-    enabled: role === AppRole.SENDER,
+    enabled: canUsePublicPreviews,
     staleTime: 60_000,
   });
+  const waitPolicyMeta = useQuery({
+    queryKey: ['jobs', 'meta', 'wait-policy'],
+    queryFn: getWaitPolicyMeta,
+    enabled: canUsePublicPreviews,
+    staleTime: 60_000,
+  });
+  const freeWaitPickupMinutes = waitPolicyMeta.data?.freeWaitPickupMinutes ?? 30;
+  const freeWaitDropMinutes = waitPolicyMeta.data?.freeWaitDropMinutes ?? 60;
   const senderCompanyId = senderOnboarding.data?.company.id;
   const company = senderOnboarding.data?.company;
   const enabledStateCodes = useMemo(() => {
@@ -1521,7 +1558,11 @@ function JobDraftForm({
           }),
         });
       }
-      if ((values.loadDg || values.loadTypes?.includes('DG')) && !values.dgDocumentId) {
+      if (
+        !guest && // guests attach the DG document after registering (needs a company)
+        (values.loadDg || values.loadTypes?.includes('DG')) &&
+        !values.dgDocumentId
+      ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['dgDocumentId'],
@@ -1931,7 +1972,8 @@ function JobDraftForm({
   ]);
 
   const floorPreviewQuery = useRateFloorPreview(floorPreviewInput, {
-    enabled: role === AppRole.SENDER && Boolean(floorPreviewInput),
+    enabled: canUsePublicPreviews && Boolean(floorPreviewInput),
+    guest,
   });
 
   const extraStopsSignature = JSON.stringify({
@@ -2005,7 +2047,7 @@ function JobDraftForm({
   }, [dropoffState, isEdit]);
 
   useEffect(() => {
-    if (role !== AppRole.SENDER) return;
+    if (!canUsePublicPreviews) return;
     if (isEdit && !hydratedEdit.current) return;
     let cancelled = false;
     setRouteSuggestStatus('loading');
@@ -2027,11 +2069,14 @@ function JobDraftForm({
       receiverName: receiverName.trim() || 'Receiver',
       receiverEmail: receiverEmail.trim() || 'receiver@example.com',
     });
-    const request = previewJobRoute({
-      pricingModel,
-      stops,
-      vehicleClass: minVehicleClass || undefined,
-    })
+    const request = previewJobRoute(
+      {
+        pricingModel,
+        stops,
+        vehicleClass: minVehicleClass || undefined,
+      },
+      { guest },
+    )
       .then((route) => {
         if (cancelled) return null;
         setRouteEstimate(route);
@@ -2166,6 +2211,35 @@ function JobDraftForm({
     ],
   );
   const liveLoadProfile = useMemo(() => buildStopLoadProfile(liveStops), [liveStops]);
+  const hasExtraStops =
+    extraPickupsArray.fields.length > 0 || extraDropoffsArray.fields.length > 0;
+  const isMultiStop = pricingModel === 'HOURLY' && hasExtraStops;
+  const effectiveDistanceKm =
+    routeEstimate?.distanceKm ??
+    (Number.isFinite(distanceKm) && (distanceKm as number) > 0 ? Number(distanceKm) : null);
+  const isMultiStopLockedHourly = hasExtraStops;
+  const isLinehaulLockedPerKm =
+    !hasExtraStops && effectiveDistanceKm != null && effectiveDistanceKm > LINEHAUL_LOCK_KM;
+
+  // Option A guardrails: lock multi-stop → HOURLY and long linehaul (> 250 km) → PER_KM.
+  useEffect(() => {
+    if (isMultiStopLockedHourly && pricingModel !== 'HOURLY') {
+      form.setValue('pricingModel', 'HOURLY', { shouldValidate: true });
+    } else if (isLinehaulLockedPerKm && pricingModel !== 'PER_KM') {
+      form.setValue('pricingModel', 'PER_KM', { shouldValidate: true });
+    }
+  }, [isMultiStopLockedHourly, isLinehaulLockedPerKm, pricingModel, form]);
+
+  // For single pickup → single dropoff jobs, mirror pickup weight to dropoff automatically
+  // so the sender only enters weight once.
+  useEffect(() => {
+    if (isMultiStop) return;
+    if (typeof pickupWeightKg === 'number' && Number.isFinite(pickupWeightKg) && pickupWeightKg > 0) {
+      if (form.getValues('dropoffWeightKg') !== pickupWeightKg) {
+        form.setValue('dropoffWeightKg', pickupWeightKg, { shouldValidate: true });
+      }
+    }
+  }, [isMultiStop, pickupWeightKg, form]);
 
   useEffect(() => {
     if (!liveLoadProfile.hasStopWeights || !liveLoadProfile.ok) return;
@@ -2222,7 +2296,7 @@ function JobDraftForm({
   const vehicleClassesMeta = useQuery({
     queryKey: ['jobs', 'meta', 'vehicle-classes'],
     queryFn: () => getVehicleClassesMeta(),
-    enabled: role === AppRole.SENDER,
+    enabled: canUsePublicPreviews,
     staleTime: 60_000,
   });
 
@@ -2309,15 +2383,206 @@ function JobDraftForm({
   }, [recommend.data?.recommendedVehicleClass, pricingModel]);
 
   const save = useMutation({
-    mutationFn: (values: JobCreateForm) => {
+    mutationFn: async (values: JobCreateForm) => {
       const payload = buildJobPayload(values);
-      return isEdit ? updateJob(jobId, payload) : createJob(payload);
+      if (isEdit) return { job: await updateJob(jobId, payload), publish: null };
+      const job = await createJob(payload);
+      if (!isClaimingGuestDraft) {
+        if (senderDraftScope) clearSenderJobDraft(senderDraftScope);
+        return { job, publish: null };
+      }
+      // Guest draft is now server-owned — never create it twice.
+      clearGuestJobDraft();
+      try {
+        return { job, publish: await requestPublishJob(job.id) };
+      } catch {
+        return { job, publish: null };
+      }
     },
-    onSuccess: (job) => {
+    onSuccess: ({ job, publish }) => {
+      if (isClaimingGuestDraft) {
+        if (publish?.status === 'BLOCKED' && publish.href) {
+          toast.info(
+            t('jobs.guestClaimBlockedToast', {
+              defaultValue:
+                'Job saved. Finish verification so CLOX can approve you — carriers will not see it until then.',
+            }),
+          );
+          navigate(publish.href, { replace: true });
+          return;
+        }
+        toast.success(
+          publish
+            ? t('jobs.publishLiveToast', {
+                defaultValue: 'Job published — open for carrier bids.',
+              })
+            : t('jobs.guestClaimSavedToast', {
+                defaultValue: 'Job saved as a draft. Open it to publish.',
+              }),
+        );
+        navigate(`/jobs/${job.id}`, { replace: true });
+        return;
+      }
       toast.success(isEdit ? t('jobs.draftUpdated') : t('saved'));
       navigate(`/jobs/${job.id}`, { replace: true });
     },
   });
+
+  /** Guest Publish: keep the draft in this browser, then register → OTP → claim. */
+  const submitGuest = (values: JobCreateForm) => {
+    saveGuestJobDraft({ values: values as unknown as Record<string, unknown> });
+    const qs = new URLSearchParams();
+    const email = loadGuestJobDraft()?.email;
+    if (email) qs.set('email', email);
+    const invite = searchParams.get('invite')?.trim();
+    if (invite) qs.set('invite', invite);
+    qs.set('next', `/jobs/new?${GUEST_CLAIM_QUERY}=1`);
+    navigate(`/register/sender?${qs.toString()}`);
+  };
+
+  const claimHydratedRef = useRef(false);
+  const localDraftHydratedRef = useRef(false);
+  const [restoredLocalDraft, setRestoredLocalDraft] = useState(false);
+  const shouldPersistLocalDraft = !isEdit && !cloneFromId && !isClaimingGuestDraft;
+
+  useEffect(() => {
+    if (!isClaimingGuestDraft || role !== AppRole.SENDER || claimHydratedRef.current) return;
+    claimHydratedRef.current = true;
+    const draft = loadGuestJobDraft();
+    if (!draft?.values) return;
+    const restored = { ...(draft.values as Partial<JobCreateForm>) };
+    const restoredState = restored.pickupState || senderDefaultState;
+    if (restored.pickupAt && !isDatetimeLocalNotInPast(restored.pickupAt, restoredState)) {
+      restored.pickupAt = defaultPickupDatetimeLocal(restoredState);
+    }
+    const merged = { ...form.getValues(), ...restored } as JobCreateForm;
+    pricingManuallySelectedRef.current = true;
+    form.reset(merged);
+
+    const needsDgDoc =
+      (merged.loadDg || merged.loadTypes?.includes('DG')) && !merged.dgDocumentId;
+    if (needsDgDoc) {
+      setStep('load');
+      return;
+    }
+
+    // Already validated and clicked "Register & publish" before OTP — submit automatically
+    // when valid so the sender doesn't have to click Publish a second time.
+    const parsed = schema.safeParse(merged);
+    if (parsed.success) {
+      save.mutate(merged);
+      return;
+    }
+    setStep('confirm');
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-time restore & auto-claim after login
+  }, [isClaimingGuestDraft, role]);
+
+  // Restore browser-saved draft on refresh (both guest /post-job and signed-in /jobs/new).
+  useEffect(() => {
+    if (!shouldPersistLocalDraft || localDraftHydratedRef.current) return;
+    if (!guest && !senderDraftScope) return;
+    localDraftHydratedRef.current = true;
+    const draft = guest ? loadGuestJobDraft() : loadSenderJobDraft(senderDraftScope);
+    if (!draft?.values) return;
+    const restored = { ...(draft.values as Partial<JobCreateForm>) };
+    const restoredState = restored.pickupState || senderDefaultState;
+    if (restored.pickupAt && !isDatetimeLocalNotInPast(restored.pickupAt, restoredState)) {
+      restored.pickupAt = defaultPickupDatetimeLocal(restoredState);
+    }
+    pricingManuallySelectedRef.current = true;
+    form.reset({ ...form.getValues(), ...restored });
+    if (draft.step && (DRAFT_WIZARD_STEPS as readonly string[]).includes(draft.step)) {
+      setStep(draft.step as DraftWizardStep);
+    }
+    setRestoredLocalDraft(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-time restore on mount
+  }, [shouldPersistLocalDraft, guest, senderDraftScope]);
+
+  // Debounced auto-save to localStorage so refreshing never wipes in-progress work.
+  useEffect(() => {
+    if (!shouldPersistLocalDraft) return;
+    if (!guest && !senderDraftScope) return;
+    let timer: number | undefined;
+    const subscription = form.watch((values) => {
+      if (timer != null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const snapshot = values as Record<string, unknown>;
+        if (guest) {
+          saveGuestJobDraft({ values: snapshot, step });
+        } else {
+          saveSenderJobDraft(senderDraftScope, { values: snapshot, step });
+        }
+      }, 400);
+    });
+    return () => {
+      if (timer != null) window.clearTimeout(timer);
+      subscription.unsubscribe();
+    };
+  }, [shouldPersistLocalDraft, guest, senderDraftScope, form, step]);
+
+  // Also persist current wizard step immediately when navigating between steps.
+  useEffect(() => {
+    if (!shouldPersistLocalDraft || !localDraftHydratedRef.current) return;
+    if (!guest && !senderDraftScope) return;
+    if (!form.formState.isDirty && !restoredLocalDraft) return;
+    const snapshot = form.getValues() as unknown as Record<string, unknown>;
+    if (guest) {
+      saveGuestJobDraft({ values: snapshot, step });
+    } else {
+      saveSenderJobDraft(senderDraftScope, { values: snapshot, step });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- persist step transitions
+  }, [step]);
+
+  const handleClearSavedDraft = () => {
+    if (guest) {
+      const email = loadGuestJobDraft()?.email ?? null;
+      clearGuestJobDraft();
+      if (email) saveGuestJobDraft({ email, values: null, step: 'load' });
+    } else if (senderDraftScope) {
+      clearSenderJobDraft(senderDraftScope);
+    }
+    const defaults = getStateStopDefaults(senderDefaultState);
+    pricingManuallySelectedRef.current = false;
+    form.reset({
+      pricingModel: 'PER_KM',
+      distanceKm: undefined,
+      pickupAt: defaultPickupDatetimeLocal(senderDefaultState),
+      dropoffWindowStart: '',
+      dropoffWindowEnd: '',
+      pickupAddressLine: defaults.pickupAddressLine,
+      pickupSuburb: defaults.pickupSuburb,
+      pickupState: senderDefaultState,
+      pickupPostcode: defaults.pickupPostcode,
+      pickupWeightKg: DEFAULT_STOP_WEIGHT_KG,
+      extraPickups: [],
+      dropoffAddressLine: defaults.dropoffAddressLine,
+      dropoffSuburb: defaults.dropoffSuburb,
+      dropoffState: senderDefaultState,
+      dropoffPostcode: defaults.dropoffPostcode,
+      dropoffWeightKg: DEFAULT_STOP_WEIGHT_KG,
+      extraDropoffs: [],
+      deadWeightKg: DEFAULT_STOP_WEIGHT_KG,
+      lengthCm: 120,
+      widthCm: 80,
+      heightCm: 80,
+      loadDg: false,
+      loadTypes: ['GENERAL'],
+      loadTypeSubtypes: ensureDefaultSubtypesForParents(['GENERAL'], []),
+      minVehicleClass: undefined,
+      dgDocumentId: null,
+      receiverName: '',
+      receiverEmail: '',
+      receiverPhone: '',
+      receiverAltEmail: '',
+      receiverAltPhone: '',
+      siteManeuverability: 'STANDARD_INDUSTRIAL',
+      siteFacility: 'GROUND_LEVEL',
+      siteDisclaimerAccepted: false,
+    });
+    setStep('load');
+    setRestoredLocalDraft(false);
+  };
 
   const stepIndex = DRAFT_WIZARD_STEPS.indexOf(step);
 
@@ -2395,7 +2660,7 @@ function JobDraftForm({
             })
           : t('jobs.wizard.confirmHint');
 
-  if (role !== AppRole.SENDER) return <Navigate to="/" replace />;
+  if (!guest && role !== AppRole.SENDER) return <Navigate to="/" replace />;
   if (isEdit && existing.isLoading) return <LoadingBlock label={t('jobs.loadingDetail')} />;
   if (isEdit && (existing.isError || !existing.data)) {
     return <Notice tone="error">{getErrorDetail(existing.error)}</Notice>;
@@ -2403,9 +2668,11 @@ function JobDraftForm({
 
   return (
     <div className={step === 'truck' || step === 'load' ? 'max-w-5xl' : 'max-w-2xl'}>
-      <Link to={cancelTo} className="text-sm text-clox-orange hover:underline">
-        ← {isEdit ? t('jobs.backToJob') : t('jobs.backToJobs')}
-      </Link>
+      {guest ? null : (
+        <Link to={cancelTo} className="text-sm text-clox-orange hover:underline">
+          ← {isEdit ? t('jobs.backToJob') : t('jobs.backToJobs')}
+        </Link>
+      )}
       <div className={`mt-2 flex flex-wrap items-start justify-between gap-3`}>
         <div className="min-w-0">
           <h1 className="font-display text-2xl font-bold text-clox-ink">
@@ -2415,7 +2682,7 @@ function JobDraftForm({
             {isEdit
               ? t('jobs.editHint')
               : t('jobs.createHint', {
-                  defaultValue: "Start with where the load goes, then what you're shipping.",
+              defaultValue: "Start with what you're shipping, then where it goes.",
                 })}
           </p>
         </div>
@@ -2432,8 +2699,8 @@ function JobDraftForm({
         className="mt-4"
         current={step}
         steps={[
-          { id: 'route', label: t('jobs.wizard.stepRoute', { defaultValue: 'Route' }) },
-          { id: 'load', label: t('jobs.wizard.stepLoad', { defaultValue: 'Load' }) },
+          { id: 'load', label: t('jobs.wizard.stepLoad', { defaultValue: 'What are you moving?' }) },
+          { id: 'route', label: t('jobs.wizard.stepRoute', { defaultValue: 'Route & timing' }) },
           { id: 'truck', label: t('jobs.wizard.stepTruck', { defaultValue: 'Truck & price' }) },
           { id: 'confirm', label: t('jobs.wizard.stepDelivery', { defaultValue: 'Delivery & review' }) },
         ]}
@@ -2441,6 +2708,31 @@ function JobDraftForm({
         canSelectStep={() => true}
       />
       <p className="mt-2 text-xs text-clox-mute">{stepHint}</p>
+      {isClaimingGuestDraft ? (
+        <Notice tone="info" className="mt-3 text-xs">
+          {t('jobs.guestClaimNotice', {
+            defaultValue:
+              'Welcome! We restored the job you started. Review it and press “Save & request publish” — CLOX will review your account before carriers can see it.',
+          })}
+        </Notice>
+      ) : restoredLocalDraft ? (
+        <Notice tone="info" className="mt-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {t('jobs.draftRestoredNotice', {
+                defaultValue: 'We restored your in-progress job from this browser.',
+              })}
+            </span>
+            <button
+              type="button"
+              onClick={handleClearSavedDraft}
+              className="font-semibold text-clox-orange hover:underline"
+            >
+              {t('jobs.clearSavedDraft', { defaultValue: 'Start fresh' })}
+            </button>
+          </div>
+        </Notice>
+      ) : null}
 
       <form
         className="mt-6"
@@ -2452,7 +2744,10 @@ function JobDraftForm({
           }
           repairNaNCargoNumbers();
           void form.handleSubmit(
-            (values) => save.mutate(values as JobCreateForm),
+            (values) =>
+              guest
+                ? submitGuest(values as JobCreateForm)
+                : save.mutate(values as JobCreateForm),
             (errors) => {
               const errorKeys = Object.keys(errors) as (keyof JobCreateForm)[];
               const stepWithError = DRAFT_WIZARD_STEPS.find((stepId) =>
@@ -2466,6 +2761,33 @@ function JobDraftForm({
       >
         {step === 'route' ? (
           <>
+            <div className="mb-2 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-clox-mute">
+                {t('jobs.quickTimingLabel', { defaultValue: 'Quick pickup:' })}
+              </span>
+              {(
+                [
+                  { id: 'asap', label: t('jobs.timingPresetAsap', { defaultValue: 'ASAP (+1h)' }) },
+                  { id: 'today', label: t('jobs.timingPresetToday', { defaultValue: 'Today (+2h)' }) },
+                  { id: 'tomorrow', label: t('jobs.timingPresetTomorrow', { defaultValue: 'Tomorrow 8am' }) },
+                  { id: 'next_business_day', label: t('jobs.timingPresetNextBusinessDay', { defaultValue: 'Next business day' }) },
+                ] as Array<{ id: PickupTimingPreset; label: string }>
+              ).map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    form.setValue('pickupAt', pickupPresetDatetimeLocal(preset.id, pickupState), {
+                      shouldValidate: true,
+                      shouldDirty: true,
+                    });
+                  }}
+                  className="rounded-full border border-clox-border bg-clox-surface px-2.5 py-1 text-xs font-medium text-clox-ink transition hover:border-clox-orange hover:text-clox-orange"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
             <Field
               type="datetime-local"
               label={t('jobs.pickupAtLabel', { defaultValue: 'Pickup date & time' })}
@@ -2881,7 +3203,7 @@ function JobDraftForm({
             ) : null}
 
             {routeEstimate ? (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-clox-md border border-clox-border bg-clox-surface px-3.5 py-2.5 text-xs">
+              <div className="mb-4 rounded-clox-md border border-clox-border bg-clox-surface px-3.5 py-2.5 text-xs">
                 <div className="space-y-0.5">
                   <p className="font-semibold text-clox-ink">
                     {pricingModel === 'HOURLY'
@@ -2894,37 +3216,26 @@ function JobDraftForm({
                     ) : null}
                   </p>
                   <p className="text-clox-mute">
-                    {routeEstimate.recommendationReason === 'MULTI_STOP'
+                    {isMultiStopLockedHourly
                       ? t('jobs.pricingRecMultiStop', {
-                          defaultValue: 'Multi-stop runs use Hourly pricing to cover stop and wait time.',
+                          defaultValue: 'Multi-stop runs use Hourly pricing (min 4 hrs) to cover stop and wait time.',
                         })
-                      : routeEstimate.recommendationReason === 'METRO_UNDER_100KM'
-                        ? t('jobs.pricingRecMetro', {
-                            defaultValue: 'Recommended: Hourly for metro runs (≤ 100 km). You can switch on Truck & price.',
+                      : isLinehaulLockedPerKm
+                        ? t('jobs.pricingRecLinehaul', {
+                            km: LINEHAUL_LOCK_KM,
+                            defaultValue: `Linehaul runs over ${LINEHAUL_LOCK_KM} km use Per-km pricing.`,
                           })
-                        : t('jobs.pricingRecRegional', {
-                            defaultValue: 'Recommended: Per-km for regional & linehaul runs (> 100 km).',
-                          })}
+                        : routeEstimate.recommendationReason === 'METRO_UNDER_100KM'
+                          ? t('jobs.pricingRecMetro', {
+                              defaultValue:
+                                'Recommended: Hourly for metro runs (≤ 100 km). You can compare or switch on Truck & price.',
+                            })
+                          : t('jobs.pricingRecRegional', {
+                              defaultValue:
+                                'Recommended: Per-km for regional runs. You can compare or switch on Truck & price.',
+                            })}
                   </p>
                 </div>
-                {extraPickupsArray.fields.length === 0 && extraDropoffsArray.fields.length === 0 ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      pricingManuallySelectedRef.current = true;
-                      form.setValue('pricingModel', pricingModel === 'HOURLY' ? 'PER_KM' : 'HOURLY', {
-                        shouldValidate: true,
-                        shouldDirty: true,
-                      });
-                    }}
-                  >
-                    {pricingModel === 'HOURLY'
-                      ? t('jobs.switchToPerKm', { defaultValue: 'Switch to Per-km' })
-                      : t('jobs.switchToHourly', { defaultValue: 'Switch to Hourly' })}
-                  </Button>
-                ) : null}
               </div>
             ) : null}
 
@@ -2973,257 +3284,90 @@ function JobDraftForm({
                 </button>
               </div>
             ) : null}
+
+            {/* Site Access & Loading Equipment (with route stops, informs truck selection) */}
+            <div className="mb-6 mt-5 rounded-clox-md border border-clox-border bg-clox-surface p-4 shadow-clox-1">
+              <div className="mb-4 border-b border-clox-border/60 pb-3">
+                <h3 className="font-display text-sm font-semibold text-clox-ink">
+                  {t('jobs.siteAccess.sectionTitle')}
+                </h3>
+                <p className="mt-1 text-xs text-clox-mute">
+                  {t('jobs.siteAccess.sectionDesc')}
+                </p>
+              </div>
+              <div className="space-y-4">
+                <RadioCardGroup
+                  name="siteManeuverability"
+                  label={t('jobs.siteAccess.maneuverabilityLabel')}
+                  required
+                  error={form.formState.errors.siteManeuverability?.message}
+                  value={form.watch('siteManeuverability')}
+                  onChange={(next) =>
+                    form.setValue(
+                      'siteManeuverability',
+                      next as 'TIGHT_STREET' | 'STANDARD_INDUSTRIAL' | 'WIDE_YARD',
+                      { shouldValidate: true, shouldDirty: true },
+                    )
+                  }
+                  options={[
+                    {
+                      value: 'TIGHT_STREET',
+                      title: t('jobs.siteAccess.tightStreet'),
+                      description: t('jobs.siteAccess.tightStreetDesc'),
+                    },
+                    {
+                      value: 'STANDARD_INDUSTRIAL',
+                      title: t('jobs.siteAccess.standardIndustrial'),
+                      description: t('jobs.siteAccess.standardIndustrialDesc'),
+                    },
+                    {
+                      value: 'WIDE_YARD',
+                      title: t('jobs.siteAccess.wideYard'),
+                      description: t('jobs.siteAccess.wideYardDesc'),
+                    },
+                  ]}
+                />
+
+                <RadioCardGroup
+                  name="siteFacility"
+                  label={t('jobs.siteAccess.facilityLabel')}
+                  required
+                  error={form.formState.errors.siteFacility?.message}
+                  value={form.watch('siteFacility')}
+                  onChange={(next) =>
+                    form.setValue(
+                      'siteFacility',
+                      next as 'RAISED_DOCK' | 'GROUND_LEVEL' | 'FORKLIFT_REQUIRED',
+                      { shouldValidate: true, shouldDirty: true },
+                    )
+                  }
+                  options={[
+                    {
+                      value: 'RAISED_DOCK',
+                      title: t('jobs.siteAccess.raisedDock'),
+                      description: t('jobs.siteAccess.raisedDockDesc'),
+                    },
+                    {
+                      value: 'GROUND_LEVEL',
+                      title: t('jobs.siteAccess.groundLevel'),
+                      description: t('jobs.siteAccess.groundLevelDesc'),
+                    },
+                    {
+                      value: 'FORKLIFT_REQUIRED',
+                      title: t('jobs.siteAccess.forkliftRequired'),
+                      description: t('jobs.siteAccess.forkliftRequiredDesc'),
+                    },
+                  ]}
+                />
+              </div>
+            </div>
           </>
         ) : null}
 
         {step === 'load' ? (
           <>
-            <div className="mb-4">
-              <h3 className="text-sm font-semibold text-clox-ink">
-                {t('jobs.cargoDimensionsTitle', { defaultValue: 'Cargo Dimensions & Weight' })}
-              </h3>
-              <p className="mt-0.5 text-xs text-clox-mute">
-                {t('jobs.cargoDimensionsSubtitle', {
-                  defaultValue:
-                    'Enter cargo weight and bounding dimensions to compute chargeable weight and suitable vehicles.',
-                })}
-              </p>
-              <div className="mt-3 rounded-clox-md border border-clox-border bg-clox-surface-alt p-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-clox-mute">
-                  {t('jobs.cargoPresetsTitle', { defaultValue: 'Quick AU freight presets' })}
-                </p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {AU_CARGO_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => {
-                        const qty = Math.max(1, presetQty || 1);
-                        const unitKg =
-                          typeof presetUnitKg === 'number' && presetUnitKg > 0
-                            ? presetUnitKg
-                            : preset.defaultUnitKg;
-                        const totalKg = Math.round(qty * unitKg * 10) / 10;
-                        setPresetUnitKg(unitKg);
-                        form.setValue('lengthCm', preset.lengthCm, { shouldValidate: true, shouldDirty: true });
-                        form.setValue('widthCm', preset.widthCm, { shouldValidate: true, shouldDirty: true });
-                        form.setValue('heightCm', preset.heightCm, { shouldValidate: true, shouldDirty: true });
-                        form.setValue('pickupWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
-                        form.setValue('dropoffWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
-                      }}
-                      className="rounded-full border border-clox-border bg-clox-surface px-2.5 py-1 text-xs font-medium text-clox-ink transition hover:border-clox-orange hover:text-clox-orange"
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
-                  <label className="inline-flex items-center gap-1.5 text-clox-mute">
-                    <span>{t('jobs.cargoPresetQty', { defaultValue: 'Qty' })}</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={99}
-                      value={presetQty}
-                      onChange={(e) => {
-                        const nextQty = Math.max(1, Number(e.target.value) || 1);
-                        setPresetQty(nextQty);
-                        if (typeof presetUnitKg === 'number' && presetUnitKg > 0) {
-                          const totalKg = Math.round(nextQty * presetUnitKg * 10) / 10;
-                          form.setValue('pickupWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
-                          form.setValue('dropoffWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
-                        }
-                      }}
-                      className="w-16 rounded border border-clox-border bg-clox-surface px-2 py-1 font-mono text-clox-ink"
-                    />
-                  </label>
-                  <span className="text-clox-faint">×</span>
-                  <label className="inline-flex items-center gap-1.5 text-clox-mute">
-                    <span>{t('jobs.cargoPresetUnitKg', { defaultValue: 'Unit kg' })}</span>
-                    <input
-                      type="number"
-                      min={0.5}
-                      step="0.5"
-                      placeholder="kg"
-                      value={presetUnitKg}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        if (!raw) {
-                          setPresetUnitKg('');
-                          return;
-                        }
-                        const nextUnit = Number(raw);
-                        if (Number.isFinite(nextUnit) && nextUnit > 0) {
-                          setPresetUnitKg(nextUnit);
-                          const totalKg = Math.round(Math.max(1, presetQty) * nextUnit * 10) / 10;
-                          form.setValue('pickupWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
-                          form.setValue('dropoffWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
-                        }
-                      }}
-                      className="w-20 rounded border border-clox-border bg-clox-surface px-2 py-1 font-mono text-clox-ink"
-                    />
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            {/* Primary pickup weight */}
-            <Field
-              type="number"
-              step="0.1"
-              min={0.1}
-              label={t('jobs.stopWeightKgLabel', {
-                defaultValue: 'Weight loaded here (kg)',
-              })}
-              required
-              hint={t('jobs.stopWeightPickupHint', {
-                defaultValue: 'Cargo mass added to the vehicle at this pickup.',
-              })}
-              error={form.formState.errors.pickupWeightKg?.message}
-              {...form.register('pickupWeightKg', { valueAsNumber: true })}
-            />
-
-            {/* Extra pickup weights (HOURLY only) */}
-            {pricingModel === 'HOURLY'
-              ? extraPickupsArray.fields.map((field, index) => (
-                  <Field
-                    key={field.id}
-                    type="number"
-                    step="0.1"
-                    min={0.1}
-                    label={t('jobs.additionalPickupWeightLabel', {
-                      defaultValue: `Pickup #${index + 2} — Weight loaded (kg)`,
-                      num: index + 2,
-                    })}
-                    required
-                    error={form.formState.errors.extraPickups?.[index]?.weightKg?.message}
-                    {...form.register(`extraPickups.${index}.weightKg` as const, {
-                      valueAsNumber: true,
-                    })}
-                  />
-                ))
-              : null}
-
-            {/* Primary dropoff weight */}
-            <Field
-              type="number"
-              step="0.1"
-              min={0.1}
-              label={t('jobs.stopWeightDropKgLabel', {
-                defaultValue: 'Weight unloaded here (kg)',
-              })}
-              required
-              hint={t('jobs.stopWeightDropoffHint', {
-                defaultValue: 'Cargo mass removed from the vehicle at this dropoff.',
-              })}
-              error={form.formState.errors.dropoffWeightKg?.message}
-              {...form.register('dropoffWeightKg', { valueAsNumber: true })}
-            />
-
-            {/* Extra dropoff weights (HOURLY only) */}
-            {pricingModel === 'HOURLY'
-              ? extraDropoffsArray.fields.map((field, index) => (
-                  <Field
-                    key={field.id}
-                    type="number"
-                    step="0.1"
-                    min={0.1}
-                    label={t('jobs.additionalDropoffWeightLabel', {
-                      defaultValue: `Drop-off #${index + 2} — Weight unloaded (kg)`,
-                      num: index + 2,
-                    })}
-                    required
-                    error={form.formState.errors.extraDropoffs?.[index]?.weightKg?.message}
-                    {...form.register(`extraDropoffs.${index}.weightKg` as const, {
-                      valueAsNumber: true,
-                    })}
-                  />
-                ))
-              : null}
-
-            <Field
-              type="number"
-              label={t('validation.deadWeightLabel')}
-              required
-              readOnly
-              hint={t('jobs.deadWeightFromStopsHint', {
-                defaultValue:
-                  'Synced from sum of pickup stop weights. Peak onboard drives vehicle class.',
-              })}
-              error={form.formState.errors.deadWeightKg?.message}
-              {...form.register('deadWeightKg', { valueAsNumber: true })}
-            />
-            {liveLoadProfile.hasStopWeights ? (
-              <Notice
-                tone={liveLoadProfile.ok ? 'info' : 'warn'}
-                className="mb-4"
-              >
-                <p className="text-sm font-medium text-clox-ink">
-                  {t('jobs.loadProfileSummary', {
-                    defaultValue:
-                      'Peak onboard {{peak}} kg · Total freight {{total}} kg',
-                    peak: liveLoadProfile.peakOnboardKg,
-                    total: liveLoadProfile.totalPickupKg,
-                  })}
-                </p>
-                <ul className="mt-2 space-y-0.5 text-xs text-clox-mute">
-                  {liveLoadProfile.segments.map((seg) => (
-                    <li key={`${seg.sequence}-${seg.stopType}`}>
-                      #{seg.sequence + 1}{' '}
-                      {seg.stopType === 'PICKUP'
-                        ? t('jobs.stopTypePickup', { defaultValue: 'Pickup' })
-                        : t('jobs.stopTypeDropoff', { defaultValue: 'Drop-off' })}
-                      {seg.weightKg != null ? ` ${seg.weightKg} kg` : ''} → onboard{' '}
-                      {seg.onboardKgAfter} kg
-                    </li>
-                  ))}
-                </ul>
-                {!liveLoadProfile.ok ? (
-                  <p className="mt-2 text-xs">
-                    {liveLoadProfile.errors[0]}
-                  </p>
-                ) : null}
-              </Notice>
-            ) : null}
-            <div className="grid grid-cols-3 gap-2">
-              <Field
-                type="number"
-                label={t('validation.lengthLabel')}
-                required
-                error={form.formState.errors.lengthCm?.message}
-                {...form.register('lengthCm', { valueAsNumber: true })}
-              />
-              <Field
-                type="number"
-                label={t('validation.widthLabel')}
-                required
-                error={form.formState.errors.widthCm?.message}
-                {...form.register('widthCm', { valueAsNumber: true })}
-              />
-              <Field
-                type="number"
-                label={t('validation.heightLabel')}
-                required
-                error={form.formState.errors.heightCm?.message}
-                {...form.register('heightCm', { valueAsNumber: true })}
-              />
-            </div>
-            {cargoOverLimit && localChargeable != null ? (
-              <Notice tone="error" className="mb-4">
-                {t('validation.chargeableOverLimit', {
-                  kg: localChargeable.toFixed(1),
-                  max: MAX_JOB_CHARGEABLE_WEIGHT_KG,
-                })}
-              </Notice>
-            ) : null}
-            {!cargoOverLimit && recommend.isError ? (
-              <Notice tone="error" className="mb-4">
-                {getErrorDetail(recommend.error)}
-              </Notice>
-            ) : null}
-
             {/* CLOX Load Types — one non-DG parent + optional DG; subtypes nest inside selected cards */}
-            <div className="mt-6 mb-4">
+            <div className="mb-6">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-semibold text-clox-ink">
@@ -3416,7 +3560,15 @@ function JobDraftForm({
             </div>
 
             {/* Dangerous Goods Document Upload */}
-            {loadTypes.includes('DG') ? (
+            {loadTypes.includes('DG') && guest ? (
+              <Notice tone="info" className="mb-6 text-xs">
+                {t('jobs.dgGuestNotice', {
+                  defaultValue:
+                    'Dangerous Goods: you will attach the DG declaration / SDS right after you register, before the job is published.',
+                })}
+              </Notice>
+            ) : null}
+            {loadTypes.includes('DG') && !guest ? (
               <div className="mb-6 rounded-clox-md border border-amber-300/60 bg-amber-50/50 dark:border-amber-900/50 dark:bg-amber-950/20 p-4">
                 <FileInput
                   className="mb-0"
@@ -3464,83 +3616,265 @@ function JobDraftForm({
               </div>
             ) : null}
 
-            {/* Site Access & Loading Equipment (moved earlier to inform truck selection) */}
-            <div className="mb-6 mt-5 rounded-clox-md border border-clox-border bg-clox-surface p-4 shadow-clox-1">
-              <div className="mb-4 border-b border-clox-border/60 pb-3">
-                <h3 className="font-display text-sm font-semibold text-clox-ink">
-                  {t('jobs.siteAccess.sectionTitle')}
-                </h3>
-                <p className="mt-1 text-xs text-clox-mute">
-                  {t('jobs.siteAccess.sectionDesc')}
+            <div className="mt-6 mb-4">
+              <h3 className="text-sm font-semibold text-clox-ink">
+                {t('jobs.cargoDimensionsTitle', { defaultValue: 'Cargo Dimensions & Weight' })}
+              </h3>
+              <p className="mt-0.5 text-xs text-clox-mute">
+                {t('jobs.cargoDimensionsSubtitle', {
+                  defaultValue:
+                    'Enter cargo weight and bounding dimensions to compute chargeable weight and suitable vehicles.',
+                })}
+              </p>
+              <div className="mt-3 rounded-clox-md border border-clox-border bg-clox-surface-alt p-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-clox-mute">
+                  {t('jobs.cargoPresetsTitle', { defaultValue: 'Quick AU freight presets' })}
                 </p>
-              </div>
-              <div className="space-y-4">
-                <RadioCardGroup
-                  name="siteManeuverability"
-                  label={t('jobs.siteAccess.maneuverabilityLabel')}
-                  required
-                  error={form.formState.errors.siteManeuverability?.message}
-                  value={form.watch('siteManeuverability')}
-                  onChange={(next) =>
-                    form.setValue(
-                      'siteManeuverability',
-                      next as 'TIGHT_STREET' | 'STANDARD_INDUSTRIAL' | 'WIDE_YARD',
-                      { shouldValidate: true, shouldDirty: true },
-                    )
-                  }
-                  options={[
-                    {
-                      value: 'TIGHT_STREET',
-                      title: t('jobs.siteAccess.tightStreet'),
-                      description: t('jobs.siteAccess.tightStreetDesc'),
-                    },
-                    {
-                      value: 'STANDARD_INDUSTRIAL',
-                      title: t('jobs.siteAccess.standardIndustrial'),
-                      description: t('jobs.siteAccess.standardIndustrialDesc'),
-                    },
-                    {
-                      value: 'WIDE_YARD',
-                      title: t('jobs.siteAccess.wideYard'),
-                      description: t('jobs.siteAccess.wideYardDesc'),
-                    },
-                  ]}
-                />
-
-                <RadioCardGroup
-                  name="siteFacility"
-                  label={t('jobs.siteAccess.facilityLabel')}
-                  required
-                  error={form.formState.errors.siteFacility?.message}
-                  value={form.watch('siteFacility')}
-                  onChange={(next) =>
-                    form.setValue(
-                      'siteFacility',
-                      next as 'RAISED_DOCK' | 'GROUND_LEVEL' | 'FORKLIFT_REQUIRED',
-                      { shouldValidate: true, shouldDirty: true },
-                    )
-                  }
-                  options={[
-                    {
-                      value: 'RAISED_DOCK',
-                      title: t('jobs.siteAccess.raisedDock'),
-                      description: t('jobs.siteAccess.raisedDockDesc'),
-                    },
-                    {
-                      value: 'GROUND_LEVEL',
-                      title: t('jobs.siteAccess.groundLevel'),
-                      description: t('jobs.siteAccess.groundLevelDesc'),
-                    },
-                    {
-                      value: 'FORKLIFT_REQUIRED',
-                      title: t('jobs.siteAccess.forkliftRequired'),
-                      description: t('jobs.siteAccess.forkliftRequiredDesc'),
-                    },
-                  ]}
-                />
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {AU_CARGO_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        const qty = Math.max(1, presetQty || 1);
+                        const unitKg =
+                          typeof presetUnitKg === 'number' && presetUnitKg > 0
+                            ? presetUnitKg
+                            : preset.defaultUnitKg;
+                        const totalKg = Math.round(qty * unitKg * 10) / 10;
+                        setPresetUnitKg(unitKg);
+                        form.setValue('lengthCm', preset.lengthCm, { shouldValidate: true, shouldDirty: true });
+                        form.setValue('widthCm', preset.widthCm, { shouldValidate: true, shouldDirty: true });
+                        form.setValue('heightCm', preset.heightCm, { shouldValidate: true, shouldDirty: true });
+                        form.setValue('pickupWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
+                        form.setValue('dropoffWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
+                      }}
+                      className="rounded-full border border-clox-border bg-clox-surface px-2.5 py-1 text-xs font-medium text-clox-ink transition hover:border-clox-orange hover:text-clox-orange"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
+                  <label className="inline-flex items-center gap-1.5 text-clox-mute">
+                    <span>{t('jobs.cargoPresetQty', { defaultValue: 'Qty' })}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={99}
+                      value={presetQty}
+                      onChange={(e) => {
+                        const nextQty = Math.max(1, Number(e.target.value) || 1);
+                        setPresetQty(nextQty);
+                        if (typeof presetUnitKg === 'number' && presetUnitKg > 0) {
+                          const totalKg = Math.round(nextQty * presetUnitKg * 10) / 10;
+                          form.setValue('pickupWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
+                          form.setValue('dropoffWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
+                        }
+                      }}
+                      className="w-16 rounded border border-clox-border bg-clox-surface px-2 py-1 font-mono text-clox-ink"
+                    />
+                  </label>
+                  <span className="text-clox-faint">×</span>
+                  <label className="inline-flex items-center gap-1.5 text-clox-mute">
+                    <span>{t('jobs.cargoPresetUnitKg', { defaultValue: 'Unit kg' })}</span>
+                    <input
+                      type="number"
+                      min={0.5}
+                      step="0.5"
+                      placeholder="kg"
+                      value={presetUnitKg}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (!raw) {
+                          setPresetUnitKg('');
+                          return;
+                        }
+                        const nextUnit = Number(raw);
+                        if (Number.isFinite(nextUnit) && nextUnit > 0) {
+                          setPresetUnitKg(nextUnit);
+                          const totalKg = Math.round(Math.max(1, presetQty) * nextUnit * 10) / 10;
+                          form.setValue('pickupWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
+                          form.setValue('dropoffWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
+                        }
+                      }}
+                      className="w-20 rounded border border-clox-border bg-clox-surface px-2 py-1 font-mono text-clox-ink"
+                    />
+                  </label>
+                </div>
               </div>
             </div>
 
+            {/* Primary pickup weight (single weight for 1-to-1 jobs) */}
+            <Field
+              type="number"
+              step="0.1"
+              min={0.1}
+              label={
+                isMultiStop
+                  ? t('jobs.stopWeightKgLabel', {
+                      defaultValue: 'Weight loaded here (kg)',
+                    })
+                  : t('jobs.totalWeightKgLabel', {
+                      defaultValue: 'Total cargo weight (kg)',
+                    })
+              }
+              required
+              hint={
+                isMultiStop
+                  ? t('jobs.stopWeightPickupHint', {
+                      defaultValue: 'Cargo mass added to the vehicle at this pickup.',
+                    })
+                  : t('jobs.totalWeightKgHint', {
+                      defaultValue: 'Total weight of the freight to be picked up and delivered.',
+                    })
+              }
+              error={form.formState.errors.pickupWeightKg?.message}
+              {...form.register('pickupWeightKg', { valueAsNumber: true })}
+            />
+
+            {/* Extra pickup weights (HOURLY only) */}
+            {pricingModel === 'HOURLY'
+              ? extraPickupsArray.fields.map((field, index) => (
+                  <Field
+                    key={field.id}
+                    type="number"
+                    step="0.1"
+                    min={0.1}
+                    label={t('jobs.additionalPickupWeightLabel', {
+                      defaultValue: `Pickup #${index + 2} — Weight loaded (kg)`,
+                      num: index + 2,
+                    })}
+                    required
+                    error={form.formState.errors.extraPickups?.[index]?.weightKg?.message}
+                    {...form.register(`extraPickups.${index}.weightKg` as const, {
+                      valueAsNumber: true,
+                    })}
+                  />
+                ))
+              : null}
+
+            {/* Primary dropoff weight (only needed for multi-stop jobs; auto-synced for 1-to-1) */}
+            {isMultiStop ? (
+              <Field
+                type="number"
+                step="0.1"
+                min={0.1}
+                label={t('jobs.stopWeightDropKgLabel', {
+                  defaultValue: 'Weight unloaded here (kg)',
+                })}
+                required
+                hint={t('jobs.stopWeightDropoffHint', {
+                  defaultValue: 'Cargo mass removed from the vehicle at this dropoff.',
+                })}
+                error={form.formState.errors.dropoffWeightKg?.message}
+                {...form.register('dropoffWeightKg', { valueAsNumber: true })}
+              />
+            ) : null}
+
+            {/* Extra dropoff weights (HOURLY only) */}
+            {pricingModel === 'HOURLY'
+              ? extraDropoffsArray.fields.map((field, index) => (
+                  <Field
+                    key={field.id}
+                    type="number"
+                    step="0.1"
+                    min={0.1}
+                    label={t('jobs.additionalDropoffWeightLabel', {
+                      defaultValue: `Drop-off #${index + 2} — Weight unloaded (kg)`,
+                      num: index + 2,
+                    })}
+                    required
+                    error={form.formState.errors.extraDropoffs?.[index]?.weightKg?.message}
+                    {...form.register(`extraDropoffs.${index}.weightKg` as const, {
+                      valueAsNumber: true,
+                    })}
+                  />
+                ))
+              : null}
+
+            {isMultiStop ? (
+              <Field
+                type="number"
+                label={t('validation.deadWeightLabel')}
+                required
+                readOnly
+                hint={t('jobs.deadWeightFromStopsHint', {
+                  defaultValue:
+                    'Synced from sum of pickup stop weights. Peak onboard drives vehicle class.',
+                })}
+                error={form.formState.errors.deadWeightKg?.message}
+                {...form.register('deadWeightKg', { valueAsNumber: true })}
+              />
+            ) : null}
+            {isMultiStop && liveLoadProfile.hasStopWeights ? (
+              <Notice
+                tone={liveLoadProfile.ok ? 'info' : 'warn'}
+                className="mb-4"
+              >
+                <p className="text-sm font-medium text-clox-ink">
+                  {t('jobs.loadProfileSummary', {
+                    defaultValue:
+                      'Peak onboard {{peak}} kg · Total freight {{total}} kg',
+                    peak: liveLoadProfile.peakOnboardKg,
+                    total: liveLoadProfile.totalPickupKg,
+                  })}
+                </p>
+                <ul className="mt-2 space-y-0.5 text-xs text-clox-mute">
+                  {liveLoadProfile.segments.map((seg) => (
+                    <li key={`${seg.sequence}-${seg.stopType}`}>
+                      #{seg.sequence + 1}{' '}
+                      {seg.stopType === 'PICKUP'
+                        ? t('jobs.stopTypePickup', { defaultValue: 'Pickup' })
+                        : t('jobs.stopTypeDropoff', { defaultValue: 'Drop-off' })}
+                      {seg.weightKg != null ? ` ${seg.weightKg} kg` : ''} → onboard{' '}
+                      {seg.onboardKgAfter} kg
+                    </li>
+                  ))}
+                </ul>
+                {!liveLoadProfile.ok ? (
+                  <p className="mt-2 text-xs">
+                    {liveLoadProfile.errors[0]}
+                  </p>
+                ) : null}
+              </Notice>
+            ) : null}
+            <div className="grid grid-cols-3 gap-2">
+              <Field
+                type="number"
+                label={t('validation.lengthLabel')}
+                required
+                error={form.formState.errors.lengthCm?.message}
+                {...form.register('lengthCm', { valueAsNumber: true })}
+              />
+              <Field
+                type="number"
+                label={t('validation.widthLabel')}
+                required
+                error={form.formState.errors.widthCm?.message}
+                {...form.register('widthCm', { valueAsNumber: true })}
+              />
+              <Field
+                type="number"
+                label={t('validation.heightLabel')}
+                required
+                error={form.formState.errors.heightCm?.message}
+                {...form.register('heightCm', { valueAsNumber: true })}
+              />
+            </div>
+            {cargoOverLimit && localChargeable != null ? (
+              <Notice tone="error" className="mb-4">
+                {t('validation.chargeableOverLimit', {
+                  kg: localChargeable.toFixed(1),
+                  max: MAX_JOB_CHARGEABLE_WEIGHT_KG,
+                })}
+              </Notice>
+            ) : null}
+            {!cargoOverLimit && recommend.isError ? (
+              <Notice tone="error" className="mb-4">
+                {getErrorDetail(recommend.error)}
+              </Notice>
+            ) : null}
           </>
         ) : null}
 
@@ -3567,37 +3901,59 @@ function JobDraftForm({
             ) : null}
 
             <div className="mb-4">
-              <RadioCardGroup
-                name="pricingModel"
-                label={t('validation.pricingModelLabel')}
-                required
-                error={form.formState.errors.pricingModel?.message}
-                value={pricingModel}
-                onChange={(next) => {
-                  pricingManuallySelectedRef.current = true;
-                  form.setValue('pricingModel', next, { shouldValidate: true, shouldDirty: true });
-                }}
-                options={[
-                  {
-                    value: 'PER_KM',
-                    title:
-                      routeEstimate?.recommendedPricingModel === 'PER_KM'
-                        ? `${t('jobs.pricingPerKm')} · ${t('jobs.pricingRecommendedBadge', { defaultValue: 'Recommended' })}`
-                        : t('jobs.pricingPerKm'),
-                    description: t('jobs.pricingPerKmHint'),
-                    disabled:
-                      extraPickupsArray.fields.length > 0 || extraDropoffsArray.fields.length > 0,
-                  },
-                  {
-                    value: 'HOURLY',
-                    title:
-                      routeEstimate?.recommendedPricingModel === 'HOURLY'
-                        ? `${t('jobs.pricingHourly')} · ${t('jobs.pricingRecommendedBadge', { defaultValue: 'Recommended' })}`
-                        : t('jobs.pricingHourly'),
-                    description: t('jobs.pricingHourlyHint'),
-                  },
-                ]}
-              />
+              {isMultiStopLockedHourly || isLinehaulLockedPerKm ? (
+                <div className="rounded-clox-md border border-clox-border bg-clox-surface p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-clox-ink">
+                      {isMultiStopLockedHourly ? t('jobs.pricingHourly') : t('jobs.pricingPerKm')}
+                    </p>
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
+                      {t('jobs.pricingLockedBadge', { defaultValue: 'Required for this route' })}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-clox-mute">
+                    {isMultiStopLockedHourly
+                      ? t('jobs.pricingLockedMultiStopHint', {
+                          defaultValue:
+                            'Multi-stop bookings use Hourly pricing (minimum 4 hours) to cover stop and wait time.',
+                        })
+                      : t('jobs.pricingLockedLinehaulHint', {
+                          km: LINEHAUL_LOCK_KM,
+                          defaultValue: `Single-stop linehaul runs over ${LINEHAUL_LOCK_KM} km use Per-km pricing.`,
+                        })}
+                  </p>
+                </div>
+              ) : (
+                <RadioCardGroup
+                  name="pricingModel"
+                  label={t('validation.pricingModelLabel')}
+                  required
+                  error={form.formState.errors.pricingModel?.message}
+                  value={pricingModel}
+                  onChange={(next) => {
+                    pricingManuallySelectedRef.current = true;
+                    form.setValue('pricingModel', next, { shouldValidate: true, shouldDirty: true });
+                  }}
+                  options={[
+                    {
+                      value: 'PER_KM',
+                      title:
+                        routeEstimate?.recommendedPricingModel === 'PER_KM'
+                          ? `${t('jobs.pricingPerKm')} · ${t('jobs.pricingRecommendedBadge', { defaultValue: 'Recommended' })}`
+                          : t('jobs.pricingPerKm'),
+                      description: t('jobs.pricingPerKmHint'),
+                    },
+                    {
+                      value: 'HOURLY',
+                      title:
+                        routeEstimate?.recommendedPricingModel === 'HOURLY'
+                          ? `${t('jobs.pricingHourly')} · ${t('jobs.pricingRecommendedBadge', { defaultValue: 'Recommended' })}`
+                          : t('jobs.pricingHourly'),
+                      description: t('jobs.pricingHourlyHint'),
+                    },
+                  ]}
+                />
+              )}
             </div>
 
             <JobRateFloorPanel
@@ -4244,16 +4600,31 @@ function JobDraftForm({
               <div className="flex items-center gap-2 border-t border-clox-border-soft bg-clox-surface-alt px-4 py-2.5 text-xs text-clox-ink">
                 <Clock className="h-4 w-4 shrink-0 text-clox-orange" />
                 <span className="font-medium text-clox-ink">
-                  {t('jobs.freeLoadingPrefix', { defaultValue: 'Free' })}{' '}
-                  <strong className="font-bold text-clox-ink">60 mins</strong>{' '}
-                  {t('jobs.freeLoadingSuffix', {
-                    defaultValue: 'of loading-unloading time included.',
+                  {t('jobs.freeTimeIntro', { defaultValue: 'Free time included:' })}{' '}
+                  <strong className="font-bold text-clox-ink">
+                    {t('jobs.freeTimePickup', {
+                      minutes: freeWaitPickupMinutes,
+                      defaultValue: '{{minutes}} mins at pickup',
+                    })}
+                  </strong>{' '}
+                  {t('jobs.freeTimeAnd', { defaultValue: '·' })}{' '}
+                  <strong className="font-bold text-clox-ink">
+                    {t('jobs.freeTimeDropoff', {
+                      minutes: freeWaitDropMinutes,
+                      defaultValue: '{{minutes}} mins at dropoff',
+                    })}
+                  </strong>
+                  {'. '}
+                  {t('jobs.freeTimeOverage', {
+                    defaultValue:
+                      'Waiting beyond this is charged to you as a surcharge (you approve it before the driver continues).',
                   })}
                 </span>
               </div>
             </div>
 
-            {/* Middle Card: Tax Invoice / ABN Status Card */}
+            {/* Middle Card: Tax Invoice / ABN Status Card (needs an account — hidden for guests) */}
+            {guest ? null : (
             <div className="clox-card mb-4 overflow-hidden">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 sm:p-5">
                 <div className="flex items-center gap-3 sm:gap-4 min-w-0">
@@ -4330,6 +4701,7 @@ function JobDraftForm({
                 )}
               </div>
             </div>
+            )}
 
             <div className="mb-4 rounded-clox-md border border-clox-border bg-clox-surface-alt p-4">
               <p className="font-display text-sm font-semibold text-clox-ink">
@@ -4486,10 +4858,15 @@ function JobDraftForm({
               title={t('jobs.journeyAfterDraftTitle', { defaultValue: 'What happens next?' })}
             >
               <p className="text-xs">
-                {t('jobs.journeyAfterDraft', {
-                  defaultValue:
-                    'Save draft → Publish → Carriers bid → You accept & pay → Track delivery.',
-                })}
+                {guest
+                  ? t('jobs.journeyGuest', {
+                      defaultValue:
+                        'Register & verify your email → CLOX approves your account → Publish → Carriers bid → You accept & pay → Track delivery. Your job is kept safe in this browser until then.',
+                    })
+                  : t('jobs.journeyAfterDraft', {
+                      defaultValue:
+                        'Save draft → Publish → Carriers bid → You accept & pay → Track delivery.',
+                    })}
               </p>
             </Notice>
           </>
@@ -4507,9 +4884,11 @@ function JobDraftForm({
               {t('jobs.wizard.back')}
             </Button>
           ) : null}
-          <Link to={cancelTo} className="clox-btn clox-btn-ghost">
-            {t('jobs.wizard.cancel')}
-          </Link>
+          {guest ? null : (
+            <Link to={cancelTo} className="clox-btn clox-btn-ghost">
+              {t('jobs.wizard.cancel')}
+            </Link>
+          )}
           {step !== 'confirm' ? (
             <Button type="button" variant="cta" onClick={() => void goNext()}>
               {t('jobs.wizard.next')}
@@ -4518,9 +4897,13 @@ function JobDraftForm({
             <Button type="submit" variant="cta" disabled={save.isPending || dgUploading}>
               {save.isPending
                 ? t('saving')
-                : isEdit
-                  ? t('jobs.saveDraft')
-                  : t('jobs.createDraft')}
+                : guest
+                  ? t('jobs.guestPublish', { defaultValue: 'Register & publish' })
+                  : isClaimingGuestDraft
+                    ? t('jobs.guestClaimPublish', { defaultValue: 'Save & request publish' })
+                    : isEdit
+                      ? t('jobs.saveDraft')
+                      : t('jobs.createDraft')}
             </Button>
           )}
         </div>

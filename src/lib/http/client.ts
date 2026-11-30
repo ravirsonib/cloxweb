@@ -51,6 +51,41 @@ function humanizeApiMessage(raw: string): string {
   );
 }
 
+function isUploadRequest(error: AxiosError): boolean {
+  const cfg = error.config;
+  if (!cfg) return false;
+  const data = cfg.data;
+  if (
+    (typeof FormData !== 'undefined' && data instanceof FormData) ||
+    (typeof Blob !== 'undefined' && data instanceof Blob) ||
+    data instanceof ArrayBuffer
+  ) {
+    return true;
+  }
+  const headers = cfg.headers as Record<string, unknown> | undefined;
+  const rawCt =
+    headers?.['Content-Type'] ??
+    headers?.['content-type'] ??
+    (typeof (headers as { get?: (k: string) => unknown } | undefined)?.get === 'function'
+      ? (headers as { get: (k: string) => unknown }).get('Content-Type')
+      : undefined);
+  const ct = typeof rawCt === 'string' ? rawCt.toLowerCase() : '';
+  if (
+    ct.includes('multipart/form-data') ||
+    ct.startsWith('image/') ||
+    ct.includes('application/pdf') ||
+    ct.includes('application/octet-stream')
+  ) {
+    return true;
+  }
+  const method = (cfg.method ?? '').toUpperCase();
+  const url = cfg.url ?? '';
+  if (method === 'PUT' && /upload|presign|s3\.|r2\.cloudflarestorage|storage\.googleapis/i.test(url)) {
+    return true;
+  }
+  return false;
+}
+
 export function getErrorDetail(error: unknown): string {
   if (error instanceof ApiError) return humanizeApiMessage(error.detail);
   if (isAxiosError(error)) {
@@ -61,19 +96,29 @@ export function getErrorDetail(error: unknown): string {
       return humanizeApiMessage(data.message.join('; '));
     }
     if (typeof data?.title === 'string') return humanizeApiMessage(data.title);
+    const upload = isUploadRequest(error);
     if (error.code === 'ECONNABORTED' || /timeout/i.test(error.message)) {
-      return i18n.t('errors.requestTimeout', {
-        defaultValue:
-          'Request timed out. If uploading a photo, try a smaller JPEG/PNG under 10 MB.',
-      });
+      return upload
+        ? i18n.t('errors.uploadTimeout', {
+            defaultValue:
+              'Upload timed out. If uploading a photo, try a smaller JPEG/PNG under 10 MB.',
+          })
+        : i18n.t('errors.requestTimeout', {
+            defaultValue: 'Request timed out. Please check your connection and try again.',
+          });
     }
     // Mobile Safari often reports oversized / aborted multipart uploads as
     // axios "Network Error" with no response body (not always true offline).
     if (!error.response && /Network Error/i.test(error.message)) {
-      return i18n.t('errors.networkOrTooLarge', {
-        defaultValue:
-          'Could not complete the request. If uploading a photo, use a JPEG/PNG under 10 MB, or check your connection.',
-      });
+      return upload
+        ? i18n.t('errors.networkOrTooLarge', {
+            defaultValue:
+              'Could not upload the file. Use a JPEG/PNG or PDF under 10 MB, or check your connection.',
+          })
+        : i18n.t('errors.networkError', {
+            defaultValue:
+              'Unable to reach the server. Please check your internet connection and try again.',
+          });
     }
     return humanizeApiMessage(error.message);
   }

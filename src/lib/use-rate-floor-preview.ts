@@ -28,9 +28,10 @@ function previewKey(input: RateFloorPreviewInput | null): string {
  */
 export function useRateFloorPreview(
   input: RateFloorPreviewInput | null,
-  options?: { enabled?: boolean; debounceMs?: number },
+  options?: { enabled?: boolean; debounceMs?: number; guest?: boolean },
 ) {
   const enabled = Boolean(options?.enabled ?? true) && Boolean(input?.vehicleClassCode);
+  const guest = Boolean(options?.guest);
   const debounceMs = options?.debounceMs ?? 400;
   const inputKey = previewKey(input);
   const [debounced, setDebounced] = useState<RateFloorPreviewInput | null>(input);
@@ -46,8 +47,8 @@ export function useRateFloorPreview(
   }, [enabled, debounceMs, inputKey]);
 
   return useQuery({
-    queryKey: ['jobs', 'pricing', 'floor', previewKey(debounced)],
-    queryFn: () => previewRateFloor(debounced!),
+    queryKey: ['jobs', 'pricing', 'floor', guest ? 'guest' : 'auth', previewKey(debounced)],
+    queryFn: () => previewRateFloor(debounced!, { guest }),
     enabled: enabled && Boolean(debounced?.vehicleClassCode),
     staleTime: 15_000,
     retry: 1,

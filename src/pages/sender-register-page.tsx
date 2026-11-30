@@ -1,11 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
-import { getErrorDetail, peekCompanyInvite, registerSender } from '@/lib/api';
+import { getErrorDetail, isAxiosError, peekCompanyInvite, registerSender } from '@/lib/api';
 import { clearBrowserSession } from '@/lib/auth-session';
 import { BrandLogo } from '@/components/brand-logo';
 import { Button, Field, Notice } from '@/components/ui';
@@ -25,7 +25,9 @@ export function SenderRegisterPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const inviteToken = searchParams.get('invite')?.trim() || undefined;
+  const emailPrefill = searchParams.get('email')?.trim().toLowerCase() || '';
   const nextPath = searchParams.get('next')?.trim() || undefined;
+  const [showAltContact, setShowAltContact] = useState(false);
 
   const invitePeek = useQuery({
     queryKey: ['public', 'company-invite', inviteToken],
@@ -58,7 +60,7 @@ export function SenderRegisterPage() {
     resolver: zodResolver(schema) as any,
     defaultValues: {
       name: '',
-      email: '',
+      email: emailPrefill,
       phone: '',
       alternateEmail: '',
       alternatePhone: '',
@@ -95,6 +97,7 @@ export function SenderRegisterPage() {
       const targetEmail = values.email.trim().toLowerCase();
       const qs = new URLSearchParams({
         switch: '1',
+        autoSend: '1',
         email: targetEmail,
       });
       if (nextPath?.startsWith('/')) {
@@ -165,22 +168,34 @@ export function SenderRegisterPage() {
             error={form.formState.errors.phone?.message}
             {...form.register('phone')}
           />
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field
-              label={t('alternateEmailOptional', { defaultValue: 'Alternate email (optional)' })}
-              type="email"
-              error={form.formState.errors.alternateEmail?.message}
-              {...form.register('alternateEmail')}
-            />
-            <Field
-              label={t('alternatePhoneOptional', { defaultValue: 'Alternate phone (optional)' })}
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              error={form.formState.errors.alternatePhone?.message}
-              {...form.register('alternatePhone')}
-            />
-          </div>
+          {showAltContact ? (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field
+                label={t('alternateEmailOptional', { defaultValue: 'Alternate email (optional)' })}
+                type="email"
+                error={form.formState.errors.alternateEmail?.message}
+                {...form.register('alternateEmail')}
+              />
+              <Field
+                label={t('alternatePhoneOptional', { defaultValue: 'Alternate phone (optional)' })}
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                error={form.formState.errors.alternatePhone?.message}
+                {...form.register('alternatePhone')}
+              />
+            </div>
+          ) : (
+            <div className="mb-4">
+              <button
+                type="button"
+                onClick={() => setShowAltContact(true)}
+                className="text-xs font-medium text-clox-mute hover:text-clox-orange hover:underline"
+              >
+                + {t('senderRegister.addAltContact', { defaultValue: 'Add alternate email or phone (optional)' })}
+              </button>
+            </div>
+          )}
           <label className="mb-4 flex items-start gap-2 text-sm text-clox-mute">
             <input type="checkbox" className="mt-1 accent-clox-accent" {...form.register('acceptedTerms')} />
             <span>
@@ -195,7 +210,33 @@ export function SenderRegisterPage() {
 
           {mutation.isError ? (
             <Notice tone="error" className="mb-4">
-              {getErrorDetail(mutation.error)}
+              <p>{getErrorDetail(mutation.error)}</p>
+              {(() => {
+                const status = isAxiosError(mutation.error) ? mutation.error.response?.status : undefined;
+                const detail = getErrorDetail(mutation.error);
+                const isConflict =
+                  status === 409 || /already\s+(registered|exists|in use)/i.test(detail);
+                const typedEmail = form.getValues('email')?.trim().toLowerCase();
+                if (!isConflict || !typedEmail) return null;
+                const loginQs = new URLSearchParams({
+                  switch: '1',
+                  autoSend: '1',
+                  email: typedEmail,
+                });
+                if (nextPath?.startsWith('/')) loginQs.set('next', nextPath);
+                return (
+                  <p className="mt-2">
+                    <Link
+                      to={`/login?${loginQs.toString()}`}
+                      className="font-semibold text-clox-orange hover:underline"
+                    >
+                      {t('senderRegister.signInExisting', {
+                        defaultValue: 'Sign in with this email instead →',
+                      })}
+                    </Link>
+                  </p>
+                );
+              })()}
             </Notice>
           ) : null}
 

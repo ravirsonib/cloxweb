@@ -48,6 +48,7 @@ import { DriverSchedulePage } from '@/pages/driver-schedule-page';
 import { DriverEwdPage } from '@/pages/driver-ewd-page';
 import { SenderTrackPage } from '@/pages/sender-track-page';
 import { SenderRegisterPage } from '@/pages/sender-register-page';
+import { GuestJobPage } from '@/pages/guest-job-page';
 import { SenderOnboardingPage } from '@/pages/sender-onboarding-page';
 import { SurchargesPage } from '@/pages/surcharges-page';
 import { PlatformSettingsPage } from '@/pages/platform-settings-page';
@@ -146,6 +147,7 @@ export function AppRouter() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register/sender" element={<SenderRegisterPage />} />
+      <Route path="/post-job" element={<GuestJobPage />} />
       <Route path="/register/carrier" element={<CarrierRegisterPage />} />
       <Route path="/driver/invite/:token" element={<DriverInvitePage />} />
       <Route path="/admin/invite/:token" element={<AdminInvitePage />} />

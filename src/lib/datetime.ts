@@ -283,6 +283,31 @@ export function defaultPickupDatetimeLocal(state?: string | null): string {
   return `${tomorrow.getUTCFullYear()}-${pad2(tomorrow.getUTCMonth() + 1)}-${pad2(tomorrow.getUTCDate())}T08:00`;
 }
 
+export type PickupTimingPreset = 'asap' | 'today' | 'tomorrow' | 'next_business_day';
+
+/** Quick-pick pickup wall-clock `YYYY-MM-DDTHH:mm` in the pickup state's timezone. */
+export function pickupPresetDatetimeLocal(
+  preset: PickupTimingPreset,
+  state?: string | null,
+): string {
+  if (preset === 'asap' || preset === 'today') {
+    const offsetMin = preset === 'asap' ? 60 : 120;
+    const rawMs = Date.now() + offsetMin * 60_000;
+    const roundedMs = Math.ceil(rawMs / (15 * 60_000)) * (15 * 60_000);
+    return toDatetimeLocalValue(new Date(roundedMs), state);
+  }
+  if (preset === 'tomorrow') {
+    return defaultPickupDatetimeLocal(state);
+  }
+  const nowLocal = toDatetimeLocalValue(new Date(), state);
+  const [y, m, d] = nowLocal.slice(0, 10).split('-').map(Number);
+  const candidate = new Date(Date.UTC(y, m - 1, d + 1));
+  while (candidate.getUTCDay() === 0 || candidate.getUTCDay() === 6) {
+    candidate.setUTCDate(candidate.getUTCDate() + 1);
+  }
+  return `${candidate.getUTCFullYear()}-${pad2(candidate.getUTCMonth() + 1)}-${pad2(candidate.getUTCDate())}T08:00`;
+}
+
 /** `YYYY-MM-DDTHH:mm` for “now” — use as `<input type="datetime-local" min>`. */
 export function minDatetimeLocalValue(state?: string | null): string {
   return toDatetimeLocalValue(new Date(), state);

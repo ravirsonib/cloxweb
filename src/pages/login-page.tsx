@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -13,12 +13,12 @@ import {
   roleCanAccessPath,
   safePostLoginPath,
 } from '@/lib/auth-session';
-import { getErrorDetail, requestOtp, verifyOtp } from '@/lib/api';
+import { getErrorDetail, getSenderOnboarding, requestOtp, verifyOtp } from '@/lib/api';
 import { BrandLogo } from '@/components/brand-logo';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { AppBootScreen } from '@/components/app-boot-screen';
 import { Button, Field, Notice } from '@/components/ui';
-import type { AppRole } from '@/shared/types';
+import { AppRole } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
 
 type EmailForm = { email: string };
@@ -37,6 +37,8 @@ export function LoginPage() {
   const emailFromQuery =
     (searchParams.get('email') ?? '').trim().toLowerCase() || emailFromState;
   const switchAccount = searchParams.get('switch') === '1';
+  const autoSend = searchParams.get('autoSend') === '1';
+  const autoSentRef = useRef(false);
   const accountStatus = searchParams.get('accountStatus');
   const accountStatusReason = (searchParams.get('reason') ?? '').trim();
   const safeNext = useMemo(
@@ -126,14 +128,47 @@ export function LoginPage() {
     },
   });
 
+  // When redirected from register (or existing-email handoff), send OTP automatically.
+  useEffect(() => {
+    if (!sessionReady || accessToken || !autoSend || !emailFromQuery || autoSentRef.current) return;
+    autoSentRef.current = true;
+    requestMutation.mutate({ email: emailFromQuery });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once when session is ready
+  }, [sessionReady, accessToken, autoSend, emailFromQuery]);
+
+  const senderEligibility = useQuery({
+    queryKey: ['sender', 'onboarding', 'login-redirect'],
+    queryFn: getSenderOnboarding,
+    enabled:
+      sessionReady &&
+      Boolean(accessToken) &&
+      role === AppRole.SENDER &&
+      !(safeNext && roleCanAccessPath(role, safeNext)),
+    retry: false,
+  });
+
   const verifyMutation = useMutation({
     mutationFn: (payload: OtpForm) => verifyOtp({ email, code: payload.code.trim() }),
-    onSuccess: (tokens) => {
+    onSuccess: async (tokens) => {
       applyAuthTokensToStore(tokens);
       const nextRole = (tokens.principal?.role ?? tokens.admin?.role ?? null) as AppRole | null;
       if (safeNext && roleCanAccessPath(nextRole, safeNext)) {
         navigate(safeNext, { replace: true });
         return;
+      }
+      if (nextRole === AppRole.SENDER) {
+        try {
+          const onboarding = await getSenderOnboarding();
+          const canPublishLive = Boolean(
+            onboarding.goNoGo.canPublishLive ?? onboarding.goNoGo.canBook,
+          );
+          if (canPublishLive) {
+            navigate('/', { replace: true });
+            return;
+          }
+        } catch {
+          // Fall back to default sender landing if eligibility check fails.
+        }
       }
       navigate(defaultHomeForRole(nextRole), { replace: true });
     },
@@ -146,6 +181,18 @@ export function LoginPage() {
   if (accessToken) {
     if (safeNext && roleCanAccessPath(role, safeNext)) {
       return <Navigate to={safeNext} replace />;
+    }
+    if (role === AppRole.SENDER) {
+      if (senderEligibility.isLoading) {
+        return <AppBootScreen />;
+      }
+      const canPublishLive = Boolean(
+        senderEligibility.data?.goNoGo.canPublishLive ??
+          senderEligibility.data?.goNoGo.canBook,
+      );
+      if (canPublishLive) {
+        return <Navigate to="/" replace />;
+      }
     }
     return <Navigate to={defaultHomeForRole(role)} replace />;
   }
@@ -265,11 +312,7 @@ export function LoginPage() {
         <p className="mt-6 text-center text-sm text-clox-mute">
           {t('login.newSender')}{' '}
           <Link
-            to={
-              safeNext
-                ? `/register/sender?next=${encodeURIComponent(safeNext)}`
-                : '/register/sender'
-            }
+            to="/post-job"
             className="font-semibold text-clox-orange hover:underline"
           >
             {t('login.register')}

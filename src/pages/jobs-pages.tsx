@@ -1505,7 +1505,13 @@ export function JobDraftForm({
           }),
         });
       }
-      const stopsPreview = buildStopsFromForm(values);
+      const isSingleStop =
+        values.extraPickups.length === 0 && values.extraDropoffs.length === 0;
+      const stopsPreview = buildStopsFromForm(
+        isSingleStop
+          ? { ...values, dropoffWeightKg: values.pickupWeightKg }
+          : values,
+      );
       const loadProfile = buildStopLoadProfile(stopsPreview);
       if (loadProfile.hasStopWeights && !loadProfile.ok) {
         ctx.addIssue({
@@ -1709,7 +1715,7 @@ export function JobDraftForm({
   const [routePreviewStops, setRoutePreviewStops] = useState<MapStopPin[]>([]);
   const pricingManuallySelectedRef = useRef(isEdit);
   const [showManualDistance, setShowManualDistance] = useState(false);
-  const [presetQty, setPresetQty] = useState(1);
+  const [presetQty, setPresetQty] = useState<number | ''>(1);
   const [presetUnitKg, setPresetUnitKg] = useState<number | ''>('');
   const hydratedEdit = useRef(false);
 
@@ -2230,13 +2236,23 @@ export function JobDraftForm({
     }
   }, [isMultiStopLockedHourly, isLinehaulLockedPerKm, pricingModel, form]);
 
+  // Sync both pickup & dropoff weights atomically on 1-to-1 jobs so validation
+  // never sees a mismatched pair while typing.
+  const applySingleStopWeight = (totalKg: number) => {
+    if (!isMultiStop) {
+      form.setValue('dropoffWeightKg', totalKg, { shouldValidate: false, shouldDirty: true });
+      form.setValue('deadWeightKg', totalKg, { shouldValidate: false });
+    }
+    form.setValue('pickupWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
+  };
+
   // For single pickup → single dropoff jobs, mirror pickup weight to dropoff automatically
   // so the sender only enters weight once.
   useEffect(() => {
     if (isMultiStop) return;
     if (typeof pickupWeightKg === 'number' && Number.isFinite(pickupWeightKg) && pickupWeightKg > 0) {
       if (form.getValues('dropoffWeightKg') !== pickupWeightKg) {
-        form.setValue('dropoffWeightKg', pickupWeightKg, { shouldValidate: true });
+        form.setValue('dropoffWeightKg', pickupWeightKg, { shouldValidate: false });
       }
     }
   }, [isMultiStop, pickupWeightKg, form]);
@@ -3636,18 +3652,18 @@ export function JobDraftForm({
                       key={preset.id}
                       type="button"
                       onClick={() => {
-                        const qty = Math.max(1, presetQty || 1);
+                        const qty = typeof presetQty === 'number' && presetQty >= 1 ? presetQty : 1;
                         const unitKg =
                           typeof presetUnitKg === 'number' && presetUnitKg > 0
                             ? presetUnitKg
                             : preset.defaultUnitKg;
                         const totalKg = Math.round(qty * unitKg * 10) / 10;
+                        setPresetQty(qty);
                         setPresetUnitKg(unitKg);
                         form.setValue('lengthCm', preset.lengthCm, { shouldValidate: true, shouldDirty: true });
                         form.setValue('widthCm', preset.widthCm, { shouldValidate: true, shouldDirty: true });
                         form.setValue('heightCm', preset.heightCm, { shouldValidate: true, shouldDirty: true });
-                        form.setValue('pickupWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
-                        form.setValue('dropoffWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
+                        applySingleStopWeight(totalKg);
                       }}
                       className="rounded-full border border-clox-border bg-clox-surface px-2.5 py-1 text-xs font-medium text-clox-ink transition hover:border-clox-orange hover:text-clox-orange"
                     >
@@ -3660,19 +3676,38 @@ export function JobDraftForm({
                     <span>{t('jobs.cargoPresetQty', { defaultValue: 'Qty' })}</span>
                     <input
                       type="number"
+                      inputMode="numeric"
                       min={1}
-                      max={99}
+                      max={999}
+                      step={1}
                       value={presetQty}
                       onChange={(e) => {
-                        const nextQty = Math.max(1, Number(e.target.value) || 1);
-                        setPresetQty(nextQty);
+                        const raw = e.target.value;
+                        if (!raw) {
+                          setPresetQty('');
+                          return;
+                        }
+                        const parsed = Math.floor(Number(raw));
+                        if (!Number.isFinite(parsed) || parsed < 1) {
+                          setPresetQty('');
+                          return;
+                        }
+                        const clamped = Math.min(999, parsed);
+                        setPresetQty(clamped);
                         if (typeof presetUnitKg === 'number' && presetUnitKg > 0) {
-                          const totalKg = Math.round(nextQty * presetUnitKg * 10) / 10;
-                          form.setValue('pickupWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
-                          form.setValue('dropoffWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
+                          const totalKg = Math.round(clamped * presetUnitKg * 10) / 10;
+                          applySingleStopWeight(totalKg);
                         }
                       }}
-                      className="w-16 rounded border border-clox-border bg-clox-surface px-2 py-1 font-mono text-clox-ink"
+                      onBlur={() => {
+                        if (presetQty === '' || presetQty < 1) {
+                          setPresetQty(1);
+                          if (typeof presetUnitKg === 'number' && presetUnitKg > 0) {
+                            applySingleStopWeight(Math.round(presetUnitKg * 10) / 10);
+                          }
+                        }
+                      }}
+                      className="w-20 rounded border border-clox-border bg-clox-surface px-2 py-1 font-mono text-clox-ink"
                     />
                   </label>
                   <span className="text-clox-faint">×</span>
@@ -3680,6 +3715,7 @@ export function JobDraftForm({
                     <span>{t('jobs.cargoPresetUnitKg', { defaultValue: 'Unit kg' })}</span>
                     <input
                       type="number"
+                      inputMode="decimal"
                       min={0.5}
                       step="0.5"
                       placeholder="kg"
@@ -3693,12 +3729,13 @@ export function JobDraftForm({
                         const nextUnit = Number(raw);
                         if (Number.isFinite(nextUnit) && nextUnit > 0) {
                           setPresetUnitKg(nextUnit);
-                          const totalKg = Math.round(Math.max(1, presetQty) * nextUnit * 10) / 10;
-                          form.setValue('pickupWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
-                          form.setValue('dropoffWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
+                          const effectiveQty =
+                            typeof presetQty === 'number' && presetQty >= 1 ? presetQty : 1;
+                          const totalKg = Math.round(effectiveQty * nextUnit * 10) / 10;
+                          applySingleStopWeight(totalKg);
                         }
                       }}
-                      className="w-20 rounded border border-clox-border bg-clox-surface px-2 py-1 font-mono text-clox-ink"
+                      className="w-24 rounded border border-clox-border bg-clox-surface px-2 py-1 font-mono text-clox-ink"
                     />
                   </label>
                 </div>

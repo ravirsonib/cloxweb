@@ -174,6 +174,7 @@
     "totalWeightKgHint": "पिकअप और डिलीवरी किए जाने वाले फ़्रेट का कुल वज़न।",
     "draftRestoredNotice": "हमने इस ब्राउज़र से आपका अधूरा जॉब पुनर्स्थापित कर दिया है।",
     "clearSavedDraft": "नए सिरे से शुरू करें",
+    "repostJob": "जॉब फिर से पोस्ट करें",
     "wizard": {
       "stepPricing": "मूल्य",
       "stepCargo": "कार्गो",

@@ -236,6 +236,8 @@ export {
   getDriverOnboarding,
   submitDriverProfile,
   getDriverAssignability,
+  logDriverTripFuel,
+  reportDriverTripDefect,
   getMyDriverSchedule,
   requestDriverTimeOff,
   cancelDriverSchedule,

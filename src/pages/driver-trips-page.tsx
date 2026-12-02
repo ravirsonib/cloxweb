@@ -10,7 +10,9 @@ import {
   getErrorDetail,
   getIdentityMe,
   listDriverTrips,
+  logDriverTripFuel,
   openTripException,
+  reportDriverTripDefect,
   tripBreak,
   tripLocation,
   tripMassCheck,
@@ -33,6 +35,7 @@ import {
   LockedCta,
   Notice,
   PaginationBar,
+  useToast,
   Select,
   StatusPill,
   dataCardClassName,
@@ -41,6 +44,7 @@ import {
 } from '@/components/ui';
 import { LoadingBlock } from '@/components/status-blocks';
 import { RouteMap, type MapStopPin } from '@/features/maps';
+import { CurrentStopCard, RunSheetTimeline } from '@/features/trips/DriverRunSheet';
 import { cn } from '@/lib/cn';
 import { formatDollars } from '@/lib/currency';
 import { fileToCompressedJpegDataUrl } from '@/lib/image-data-url';
@@ -51,7 +55,12 @@ import {
   hasAllTripSafetyCheckItems,
   type TripSafetyCheckItemId,
 } from '@/lib/trip-safety-checklist';
-import { arriveAtDropoffViaGeofence } from '@/lib/trip-arrive-dropoff';
+import { arriveAtDropoffViaGeofence, pingLocationTwice } from '@/lib/trip-arrive-dropoff';
+import {
+  buildOrderedRunSheet,
+  hasUnfinishedPriorPickup,
+  type RunSheetStop,
+} from '@/lib/trip-stops';
 import { AppRole } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
 import { ExternalLink } from 'lucide-react';
@@ -101,11 +110,25 @@ const EXCEPTION_KINDS: TripExceptionKind[] = [
 export function DriverTripsPage() {
   const { t } = useTranslation('common');
   const role = useAuthStore((s) => s.role);
+  const toast = useToast();
+  const [downloadingTripId, setDownloadingTripId] = useState<string | null>(null);
   const trips = useQuery({
     queryKey: ['trips', 'mine'],
     queryFn: () => listDriverTrips(),
     enabled: role === AppRole.DRIVER,
   });
+
+  const handleQuickRunSheet = async (tripId: string, jobId: string) => {
+    setDownloadingTripId(tripId);
+    try {
+      const blob = await fetchTripDocumentBlob(tripId, 'run-sheet');
+      downloadBlob(blob, `CLOX-run-sheet-${jobId.slice(0, 8)}.pdf`);
+    } catch (err) {
+      toast.error(getErrorDetail(err));
+    } finally {
+      setDownloadingTripId(null);
+    }
+  };
 
   const items = trips.data ?? [];
   const {
@@ -169,6 +192,24 @@ export function DriverTripsPage() {
                     >
                       {t('trips.gateLabelCompliance')}
                     </StatusPill>
+                  </div>
+                ) : null}
+                {tripItem.status === 'COMPLETED' && tripItem.runSheetStorageKey ? (
+                  <div className="mt-3 border-t border-clox-border-soft pt-2">
+                    <button
+                      type="button"
+                      disabled={downloadingTripId === tripItem.id}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        void handleQuickRunSheet(tripItem.id, tripItem.jobId);
+                      }}
+                      className="text-xs font-semibold text-clox-orange hover:underline disabled:opacity-50"
+                    >
+                      {downloadingTripId === tripItem.id
+                        ? t('loading')
+                        : `📄 ${t('trips.downloadRunSheetShort', { defaultValue: 'Download Run Sheet (PDF)' })}`}
+                    </button>
                   </div>
                 ) : null}
               </Link>
@@ -268,6 +309,15 @@ export function DriverTripDetailPage() {
     Partial<Record<TripSafetyCheckItemId, boolean>>
   >({});
   const [showReport, setShowReport] = useState(false);
+  const [showFuelForm, setShowFuelForm] = useState(false);
+  const [fuelLiters, setFuelLiters] = useState('');
+  const [fuelAmountAud, setFuelAmountAud] = useState('');
+  const [fuelOdometerKm, setFuelOdometerKm] = useState('');
+  const [fuelNotes, setFuelNotes] = useState('');
+  const [showDefectForm, setShowDefectForm] = useState(false);
+  const [defectSummary, setDefectSummary] = useState('');
+  const [defectSeverity, setDefectSeverity] = useState<'ADVISORY' | 'UNSAFE'>('ADVISORY');
+  const [defectOdometerKm, setDefectOdometerKm] = useState('');
   const [reportKind, setReportKind] = useState<TripExceptionKind>('DRIVER_UNAVAILABLE');
   const [reportReason, setReportReason] = useState('');
   const [reportNote, setReportNote] = useState('');
@@ -567,6 +617,60 @@ export function DriverTripDetailPage() {
     onError: (e) => setMsg(getErrorDetail(e)),
   });
 
+  const arriveAtPickup = useMutation({
+    mutationFn: async (entry: RunSheetStop) => {
+      if (entry.stop.lat == null || entry.stop.lng == null) {
+        throw new Error(t('trips.arriveAtDropoffNoCoords'));
+      }
+      const stopPoint = { lat: Number(entry.stop.lat), lng: Number(entry.stop.lng) };
+      const device = await readDevicePosition();
+      const useDevice =
+        device != null && distanceMeters(device, stopPoint) <= 200;
+      const point = useDevice && device
+        ? device
+        : { lat: stopPoint.lat + 0.00005, lng: stopPoint.lng + 0.00005 };
+      await pingLocationTwice(tripId, point.lat, point.lng);
+      return entry;
+    },
+    onSuccess: async (entry) => {
+      setMsg(
+        t('trips.msgArrivedAtPickup', {
+          defaultValue: 'Arrived at {{role}} — free-wait timer started.',
+          role: entry.roleLabel,
+        }),
+      );
+      await refresh();
+    },
+    onError: (e) => setMsg(getErrorDetail(e)),
+  });
+
+  const departStop = useMutation({
+    mutationFn: async (entry: RunSheetStop) => {
+      if (entry.stop.lat == null || entry.stop.lng == null) {
+        throw new Error(t('trips.leaveDropoffNoDwell'));
+      }
+      const stopPoint = { lat: Number(entry.stop.lat), lng: Number(entry.stop.lng) };
+      const device = await readDevicePosition();
+      const farEnough =
+        device != null && distanceMeters(device, stopPoint) >= 200;
+      const point = farEnough && device
+        ? device
+        : { lat: stopPoint.lat + 0.01, lng: stopPoint.lng + 0.01 };
+      await pingLocationTwice(tripId, point.lat, point.lng);
+      return entry;
+    },
+    onSuccess: async (entry) => {
+      await refresh();
+      setMsg(
+        t('trips.msgDepartedPickup', {
+          defaultValue: 'Departed {{role}} — proceeding to next stop.',
+          role: entry.roleLabel,
+        }),
+      );
+    },
+    onError: (e) => setMsg(getErrorDetail(e)),
+  });
+
   const notifyApproaching = useMutation({
     mutationFn: (jobStopId?: string) => tripNotifyApproaching(tripId, jobStopId),
     onSuccess: async () => {
@@ -658,6 +762,13 @@ export function DriverTripDetailPage() {
       const status =
         (result as { status?: string } | undefined)?.status ??
         (await refreshTripStatus());
+      if (status !== 'COMPLETED') {
+        setPodStopId(null);
+        setSignerName('');
+        setAttestPresent(false);
+        setLocalSignaturePreview(null);
+        setLocalPhotoPreviews([]);
+      }
       setMsg(
         status === 'COMPLETED'
           ? t('trips.podFinalizedTripComplete', {
@@ -713,6 +824,76 @@ export function DriverTripDetailPage() {
     onError: (e) => setMsg(getErrorDetail(e) || t('trips.leaveDropoffFailed')),
   });
 
+  const toast = useToast();
+
+  const fuelLogMutation = useMutation({
+    mutationFn: () => {
+      const liters = Number(fuelLiters);
+      const amountAud = Number(fuelAmountAud);
+      const odo = fuelOdometerKm.trim() ? Math.round(Number(fuelOdometerKm)) : undefined;
+      if (!Number.isFinite(liters) || liters <= 0) {
+        throw new Error(t('trips.fuelLitersInvalid', { defaultValue: 'Enter valid fuel litres.' }));
+      }
+      if (!Number.isFinite(amountAud) || amountAud <= 0) {
+        throw new Error(t('trips.fuelAmountInvalid', { defaultValue: 'Enter valid total amount (AUD).' }));
+      }
+      return logDriverTripFuel(tripId, {
+        liters,
+        amountAud,
+        ...(odo && Number.isFinite(odo) && odo > 0 ? { odometerKm: odo } : {}),
+        ...(fuelNotes.trim() ? { notes: fuelNotes.trim() } : {}),
+      });
+    },
+    onSuccess: () => {
+      toast.success(
+        t('trips.fuelLoggedSuccess', {
+          defaultValue: 'Fuel fill-up logged and sent to your carrier’s fleet records.',
+        }),
+      );
+      setShowFuelForm(false);
+      setFuelLiters('');
+      setFuelAmountAud('');
+      setFuelOdometerKm('');
+      setFuelNotes('');
+    },
+    onError: (err) => toast.error(getErrorDetail(err)),
+  });
+
+  const defectMutation = useMutation({
+    mutationFn: () => {
+      const summary = defectSummary.trim();
+      const odo = defectOdometerKm.trim() ? Math.round(Number(defectOdometerKm)) : undefined;
+      if (summary.length < 3) {
+        throw new Error(
+          t('trips.defectSummaryRequired', {
+            defaultValue: 'Describe the vehicle defect (at least 3 characters).',
+          }),
+        );
+      }
+      return reportDriverTripDefect(tripId, {
+        summary,
+        severity: defectSeverity,
+        ...(odo && Number.isFinite(odo) && odo > 0 ? { odometerKm: odo } : {}),
+      });
+    },
+    onSuccess: (res) => {
+      toast.success(
+        res.vehicleGrounded
+          ? t('trips.defectUnsafeSuccess', {
+              defaultValue: 'Unsafe defect reported — carrier notified and truck placed in maintenance.',
+            })
+          : t('trips.defectAdvisorySuccess', {
+              defaultValue: 'Defect reported and added to your carrier’s maintenance queue.',
+            }),
+      );
+      setShowDefectForm(false);
+      setDefectSummary('');
+      setDefectSeverity('ADVISORY');
+      setDefectOdometerKm('');
+    },
+    onError: (err) => toast.error(getErrorDetail(err)),
+  });
+
   const downloadDocMutation = useMutation({
     mutationFn: async (kind: TripDocumentKind) => {
       const blob = await fetchTripDocumentBlob(tripId, kind);
@@ -748,6 +929,14 @@ export function DriverTripDetailPage() {
   const declared =
     tripData.declaredMassKg ?? tripData.job?.chargeableWeightKg ?? tripData.job?.deadWeightKg ?? 0;
   const startLocked = !tripData.gates.canStart;
+  const runSheet = buildOrderedRunSheet(tripData.job?.stops, tripData.stopsProgress, {
+    tripCompleted: tripData.status === 'COMPLETED',
+  });
+  const activeRunSheetStop = runSheet.find((s) => s.isActive) ?? null;
+  const isLastRunSheetStop =
+    Boolean(activeRunSheetStop) &&
+    runSheet.length > 0 &&
+    activeRunSheetStop?.key === runSheet[runSheet.length - 1]?.key;
   const dropoffStops = (tripData.job?.stops ?? []).filter(
     (s) => String(s.stopType).toUpperCase() === 'DROPOFF',
   );
@@ -768,30 +957,57 @@ export function DriverTripDetailPage() {
     if (p?.enteredAt || p?.exitedAt) return false;
     return true;
   });
+  const eligibleNotifyRunSheetStop = eligibleNotifyStop
+    ? runSheet.find(
+        (entry) =>
+          (eligibleNotifyStop.id && entry.stop.id === eligibleNotifyStop.id) ||
+          entry.stop.sequence === eligibleNotifyStop.sequence,
+      ) ?? null
+    : null;
+  const notifyBlockedByPriorPickup = hasUnfinishedPriorPickup(
+    runSheet,
+    eligibleNotifyRunSheetStop,
+  );
   const notifyDisabledReason = !tripData.startedAt
     ? 'not_started'
     : tripData.status === 'COMPLETED' || tripData.status === 'CANCELLED'
       ? 'finished'
       : dropoffStops.length === 0
         ? 'no_dropoff'
-        : dropoffStops.every((s) => {
-              const p = s.id
-                ? progressByStop.get(s.id)
-                : dropoffProgress.find((sp) => sp.stop?.sequence === s.sequence);
-              return Boolean(p?.approachingNotifiedAt);
-            })
-          ? 'already_sent'
+        : notifyBlockedByPriorPickup
+          ? 'prior_pickup_pending'
           : dropoffStops.every((s) => {
                 const p = s.id
                   ? progressByStop.get(s.id)
                   : dropoffProgress.find((sp) => sp.stop?.sequence === s.sequence);
-                return Boolean(p?.enteredAt || p?.exitedAt);
+                return Boolean(p?.approachingNotifiedAt);
               })
-            ? 'already_at_drop'
-            : eligibleNotifyStop
-              ? null
-              : 'unavailable';
+            ? 'already_sent'
+            : dropoffStops.every((s) => {
+                  const p = s.id
+                    ? progressByStop.get(s.id)
+                    : dropoffProgress.find((sp) => sp.stop?.sequence === s.sequence);
+                  return Boolean(p?.enteredAt || p?.exitedAt);
+                })
+              ? 'already_at_drop'
+              : eligibleNotifyStop
+                ? null
+                : 'unavailable';
   const canNotifyApproaching = notifyDisabledReason === null;
+
+  const dwellingProgress =
+    (tripData.stopsProgress ?? []).find((p) => Boolean(p.enteredAt) && !p.exitedAt) ??
+    null;
+  const dwellingStopMeta = dwellingProgress
+    ? (tripData.job?.stops ?? []).find((s) => s.id === dwellingProgress.jobStopId) ??
+      dwellingProgress.stop
+    : null;
+  const dwellingIsDropoff =
+    String(
+      dwellingStopMeta && 'stopType' in dwellingStopMeta
+        ? dwellingStopMeta.stopType
+        : dwellingProgress?.stop?.stopType ?? '',
+    ).toUpperCase() === 'DROPOFF';
 
   /** Next dropoff that has not entered geofence yet — target for “I’ve arrived”. */
   const eligibleArriveStop = dropoffStops.find((s) => {
@@ -807,7 +1023,7 @@ export function DriverTripDetailPage() {
       ? 'finished'
       : dropoffStops.length === 0
         ? 'no_dropoff'
-        : tripData.status === 'AT_DROPOFF' ||
+        : dwellingIsDropoff ||
             dropoffProgress.some((p) => Boolean(p.enteredAt) && !p.exitedAt)
           ? 'already_at_drop'
           : !eligibleArriveStop
@@ -822,13 +1038,18 @@ export function DriverTripDetailPage() {
             : null;
   const canArriveAtDropoff = arriveDisabledReason === null;
 
+  /**
+   * Show POD capture ONLY while dwelling at a drop-off (so multi-drop jobs never show
+   * Drop-off 2's POD form while still driving from Drop-off 1), or read-only when completed.
+   */
   const showPodCapture =
     Boolean(tripData.startedAt) &&
-    (tripData.status === 'AT_DROPOFF' ||
-      tripData.status === 'COMPLETED' ||
-      dropoffProgress.some((p) => Boolean(p.enteredAt) || p.podStatus !== 'PENDING'));
+    ((dwellingIsDropoff && Boolean(dwellingProgress)) ||
+      (tripData.status === 'COMPLETED' &&
+        dropoffProgress.some((p) => Boolean(p.enteredAt) || p.podStatus !== 'PENDING')));
 
   const activePodStopIdResolved =
+    (dwellingIsDropoff && dwellingProgress?.jobStopId) ||
     podStopId ||
     dropoffProgress.find((p) => p.podStatus !== 'FINALIZED')?.jobStopId ||
     dropoffProgress[0]?.jobStopId ||
@@ -847,6 +1068,10 @@ export function DriverTripDetailPage() {
     dropoffProgress[0] ??
     null;
   const activePodStopId = activePodStopIdResolved;
+  const activePodRunSheetStop =
+    (activePodStopId
+      ? runSheet.find((entry) => entry.stop.id === activePodStopId) ?? null
+      : null) ?? null;
   const activePodStatus = activePodStop?.podStatus ?? 'PENDING';
   const activePhotoCount = activePodStop?.goodsPhotoCount ?? 0;
   const hasPendingSurcharges =
@@ -869,19 +1094,6 @@ export function DriverTripDetailPage() {
     activePhotoCount >= 1 &&
     endOdoOk;
 
-  const dwellingProgress =
-    (tripData.stopsProgress ?? []).find((p) => Boolean(p.enteredAt) && !p.exitedAt) ??
-    null;
-  const dwellingStopMeta = dwellingProgress
-    ? (tripData.job?.stops ?? []).find((s) => s.id === dwellingProgress.jobStopId) ??
-      dwellingProgress.stop
-    : null;
-  const dwellingIsDropoff =
-    String(
-      dwellingStopMeta && 'stopType' in dwellingStopMeta
-        ? dwellingStopMeta.stopType
-        : dwellingProgress?.stop?.stopType ?? '',
-    ).toUpperCase() === 'DROPOFF';
   const allDropoffsPodFinalized =
     dropoffStops.length > 0 &&
     dropoffStops.every((s) => {
@@ -914,8 +1126,7 @@ export function DriverTripDetailPage() {
               title: t('trips.phasePodDoneLeaveTitle'),
               body: t('trips.phasePodDoneLeaveBody'),
             }
-          : tripData.status === 'AT_DROPOFF' ||
-              (dwellingIsDropoff && Boolean(dwellingProgress))
+          : dwellingIsDropoff && Boolean(dwellingProgress)
             ? {
                 tone: 'info',
                 title: t('trips.phaseAtDropoffTitle'),
@@ -1079,49 +1290,6 @@ export function DriverTripDetailPage() {
           </div>
         );
       })()}
-
-      {tripData.stopsProgress && tripData.stopsProgress.length > 0 ? (
-        <div className="mt-6">
-          <h2 className="font-display font-semibold text-clox-ink">{t('trips.stopsProgressTitle')}</h2>
-          <ul className="mt-2 space-y-1.5">
-            {tripData.stopsProgress.map((row) => {
-              const stop = row.stop;
-              const seq = stop?.sequence ?? 0;
-              const overage = row.waitOverageMinutes > 0;
-              return (
-                <li
-                  key={row.id}
-                  className="rounded-clox-md border border-clox-border bg-clox-surface px-3 py-2 text-xs text-clox-mute"
-                >
-                  <span className="font-medium text-clox-ink">
-                    #{seq} {stop?.stopType ?? '—'}
-                    {stop?.suburb ? ` · ${stop.suburb}` : ''}
-                  </span>
-                  {row.enteredAt ? (
-                    <span className="ml-2">
-                      {t('trips.stopEntered', {
-                        time: new Date(row.enteredAt).toLocaleTimeString(),
-                      })}
-                    </span>
-                  ) : null}
-                  {row.freeWaitEndsAt && !overage ? (
-                    <span className="ml-2 font-medium text-[var(--status-warn)]">
-                      {t('trips.stopFreeWaitEnds', {
-                        time: new Date(row.freeWaitEndsAt).toLocaleTimeString(),
-                      })}
-                    </span>
-                  ) : null}
-                  {overage ? (
-                    <span className="ml-2 font-medium text-[var(--status-danger)]">
-                      {t('trips.stopOverage', { min: row.waitOverageMinutes })}
-                    </span>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ) : null}
 
       {tripData.surcharges && tripData.surcharges.some((s) => s.status === 'PENDING_PAYMENT') ? (
         <Notice tone="warn" className="mt-4" title={t('trips.pendingSurchargesTitle')}>
@@ -1374,6 +1542,27 @@ export function DriverTripDetailPage() {
               })()}
             </div>
           ) : null}
+          {activeRunSheetStop ? (
+            <CurrentStopCard
+              activeStop={activeRunSheetStop}
+              isLastStop={isLastRunSheetStop}
+              actionsLocked={tripActionsLocked}
+              arrivePickupPending={arriveAtPickup.isPending}
+              onArrivePickup={(entry) => arriveAtPickup.mutate(entry)}
+              departStopPending={departStop.isPending}
+              onDepartStop={(entry) => departStop.mutate(entry)}
+              canNotifyApproaching={canNotifyApproaching}
+              notifyDisabledReason={notifyDisabledReason}
+              notifyPending={notifyApproaching.isPending}
+              onNotifyApproaching={(stopId) => notifyApproaching.mutate(stopId)}
+              canArriveAtDropoff={canArriveAtDropoff}
+              arriveDropoffPending={arriveAtDropoff.isPending}
+              onArriveAtDropoff={() => arriveAtDropoff.mutate()}
+              canLeaveDropoff={canLeaveDropoff}
+              leaveDropoffPending={leaveDropoff.isPending}
+              onLeaveDropoff={() => leaveDropoff.mutate()}
+            />
+          ) : null}
           <Button
             type="button"
             variant="secondary"
@@ -1396,67 +1585,6 @@ export function DriverTripDetailPage() {
           >
             {tripData.onBreak ? t('trips.endBreak') : t('trips.takingBreak')}
           </Button>
-          <Button
-            type="button"
-            variant="cta"
-            size="block"
-            disabled={tripActionsLocked || loc.isPending}
-            onClick={() => loc.mutate()}
-          >
-            {t('trips.sendMockLocation')}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="block"
-            disabled={
-              tripActionsLocked || !canNotifyApproaching || notifyApproaching.isPending
-            }
-            onClick={() => notifyApproaching.mutate(eligibleNotifyStop?.id)}
-          >
-            {canNotifyApproaching
-              ? t('trips.notifyApproaching')
-              : notifyDisabledReason === 'already_sent'
-                ? t('trips.notifyApproachingDone')
-                : t('trips.notifyApproaching')}
-          </Button>
-          <p className="text-xs text-clox-mute">
-            {canNotifyApproaching
-              ? t('trips.notifyApproachingHint')
-              : notifyDisabledReason === 'already_sent'
-                ? t('trips.notifyApproachingDoneHint')
-                : notifyDisabledReason === 'already_at_drop'
-                  ? t('trips.notifyApproachingAtDropHint')
-                  : notifyDisabledReason === 'no_dropoff'
-                    ? t('trips.notifyApproachingNoDropHint')
-                    : t('trips.notifyApproachingHint')}
-          </p>
-          <Button
-            type="button"
-            variant="cta"
-            size="block"
-            disabled={
-              tripActionsLocked || !canArriveAtDropoff || arriveAtDropoff.isPending
-            }
-            onClick={() => arriveAtDropoff.mutate()}
-          >
-            {arriveAtDropoff.isPending
-              ? t('loading')
-              : arriveDisabledReason === 'already_at_drop'
-                ? t('trips.arriveAtDropoffDone')
-                : t('trips.arriveAtDropoff')}
-          </Button>
-          <p className="text-xs text-clox-mute">
-            {canArriveAtDropoff
-              ? t('trips.arriveAtDropoffHint')
-              : arriveDisabledReason === 'already_at_drop'
-                ? t('trips.arriveAtDropoffDoneHint')
-                : arriveDisabledReason === 'no_coords'
-                  ? t('trips.arriveAtDropoffNoCoords')
-                  : arriveDisabledReason === 'no_dropoff'
-                    ? t('trips.arriveAtDropoffNoDropHint')
-                    : t('trips.arriveAtDropoffHint')}
-          </p>
           {notifyDisabledReason === 'already_sent' &&
           tripData.status !== 'AT_DROPOFF' &&
           tripData.status !== 'COMPLETED' &&
@@ -1468,7 +1596,17 @@ export function DriverTripDetailPage() {
 
           {showPodCapture && activePodStopId ? (
             <div className="clox-card space-y-3 p-4">
-              <h2 className="font-display font-semibold text-clox-ink">{t('trips.podTitle')}</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display font-semibold text-clox-ink">
+                  {t('trips.podTitle')}
+                  {activePodRunSheetStop
+                    ? ` — ${activePodRunSheetStop.heading}`
+                    : ''}
+                </h2>
+                {activePodRunSheetStop?.placeLabel ? (
+                  <StatusPill tone="info">{activePodRunSheetStop.placeLabel}</StatusPill>
+                ) : null}
+              </div>
               <p className="text-sm text-clox-mute">{t('trips.podHint')}</p>
               <p className="text-xs text-clox-mute">
                 {t('trips.podStatus')}:{' '}
@@ -1708,7 +1846,7 @@ export function DriverTripDetailPage() {
             </div>
           ) : null}
 
-          {canLeaveDropoff ? (
+          {canLeaveDropoff && (!activeRunSheetStop || !activeRunSheetStop.isDropoff) ? (
             <div className="space-y-2">
               <Button
                 type="button"
@@ -1731,36 +1869,232 @@ export function DriverTripDetailPage() {
             </div>
           ) : null}
 
+          <div className="pt-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={tripActionsLocked || loc.isPending}
+              onClick={() => loc.mutate()}
+            >
+              {t('trips.sendMockLocation')}
+            </Button>
+          </div>
+
         </div>
       )}
 
-      {tripData.taxInvoiceStorageKey || tripData.runSheetStorageKey ? (
-        <Notice tone="info" className="mt-6" title={t('trips.completionDocsTitle')}>
-          <div className="mt-2 flex flex-wrap gap-2">
+      <RunSheetTimeline stops={runSheet} tripStarted={Boolean(tripData.startedAt)} />
+
+      {tripData.runSheetStorageKey || tripData.podStorageKey ? (
+        <Notice
+          tone="info"
+          className="mt-6"
+          title={t('trips.driverRunSheetTitle', {
+            defaultValue: 'My Run Sheet & Trip Proof',
+          })}
+        >
+          <p className="text-xs text-clox-mute">
+            {t('trips.driverRunSheetHint', {
+              defaultValue:
+                'Download your official CLOX Run Sheet (stop timestamps, odometer, waiting time, breaks & POD) for your pay and NHVR records.',
+            })}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
             {tripData.runSheetStorageKey ? (
               <Button
                 type="button"
-                variant="secondary"
+                variant="cta"
+                size="sm"
                 className="text-xs"
                 disabled={downloadDocMutation.isPending}
                 onClick={() => downloadDocMutation.mutate('run-sheet')}
               >
-                📄 {t('trips.downloadRunSheet', { defaultValue: 'Download Hourly Run Sheet (Document)' })}
+                📄 {t('trips.downloadRunSheet', { defaultValue: 'Download Official Run Sheet (PDF)' })}
               </Button>
             ) : null}
-            {tripData.taxInvoiceStorageKey ? (
+            {tripData.podStorageKey ? (
               <Button
                 type="button"
                 variant="secondary"
+                size="sm"
                 className="text-xs"
                 disabled={downloadDocMutation.isPending}
-                onClick={() => downloadDocMutation.mutate('tax-invoice')}
+                onClick={() => downloadDocMutation.mutate('pod')}
               >
-                🧾 {t('trips.downloadTaxInvoice', { defaultValue: 'Download Tax Invoice (Document)' })}
+                ✅ {t('trips.downloadPod', { defaultValue: 'Download Proof of Delivery (PDF)' })}
               </Button>
             ) : null}
           </div>
         </Notice>
+      ) : null}
+
+      {tripData.status !== 'CANCELLED' ? (
+        <div className="mt-6 rounded-clox-md border border-clox-border bg-clox-surface p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-sm font-semibold text-clox-ink">
+                {t('trips.truckCareTitle', { defaultValue: 'Truck Log — Fuel & Defects' })}
+              </h2>
+              <p className="mt-0.5 text-xs text-clox-mute">
+                {t('trips.truckCareHint', {
+                  defaultValue:
+                    'Log a roadside fuel fill-up or report a mechanical defect straight to your carrier.',
+                })}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant={showFuelForm ? 'cta' : 'secondary'}
+                size="sm"
+                onClick={() => {
+                  setShowFuelForm((v) => !v);
+                  setShowDefectForm(false);
+                }}
+              >
+                ⛽ {t('trips.logFuelBtn', { defaultValue: 'Log Fuel' })}
+              </Button>
+              <Button
+                type="button"
+                variant={showDefectForm ? 'cta' : 'secondary'}
+                size="sm"
+                onClick={() => {
+                  setShowDefectForm((v) => !v);
+                  setShowFuelForm(false);
+                }}
+              >
+                🔧 {t('trips.reportDefectBtn', { defaultValue: 'Report Defect' })}
+              </Button>
+            </div>
+          </div>
+
+          {showFuelForm ? (
+            <form
+              className="space-y-3 border-t border-clox-border-soft pt-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                fuelLogMutation.mutate();
+              }}
+            >
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <Field
+                  type="number"
+                  step="0.1"
+                  min={0.1}
+                  label={t('trips.fuelLitersLabel', { defaultValue: 'Litres' })}
+                  required
+                  value={fuelLiters}
+                  onChange={(e) => setFuelLiters(e.target.value)}
+                />
+                <Field
+                  type="number"
+                  step="0.01"
+                  min={0.01}
+                  label={t('trips.fuelAmountLabel', { defaultValue: 'Total Cost (AUD)' })}
+                  required
+                  value={fuelAmountAud}
+                  onChange={(e) => setFuelAmountAud(e.target.value)}
+                />
+                <Field
+                  type="number"
+                  min={1}
+                  label={t('trips.fuelOdometerLabel', { defaultValue: 'Odometer (km, optional)' })}
+                  value={fuelOdometerKm}
+                  onChange={(e) => setFuelOdometerKm(e.target.value)}
+                />
+              </div>
+              <Field
+                label={t('trips.fuelNotesLabel', { defaultValue: 'Station / receipt note (optional)' })}
+                placeholder={t('trips.fuelNotesPlaceholder', {
+                  defaultValue: 'e.g. BP Hume Hwy, Receipt #4821',
+                })}
+                value={fuelNotes}
+                onChange={(e) => setFuelNotes(e.target.value)}
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" variant="cta" size="sm" disabled={fuelLogMutation.isPending}>
+                  {fuelLogMutation.isPending
+                    ? t('saving')
+                    : t('trips.saveFuelBtn', { defaultValue: 'Save Fuel Log' })}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowFuelForm(false)}
+                >
+                  {t('cancel')}
+                </Button>
+              </div>
+            </form>
+          ) : null}
+
+          {showDefectForm ? (
+            <form
+              className="space-y-3 border-t border-clox-border-soft pt-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                defectMutation.mutate();
+              }}
+            >
+              <Field
+                label={t('trips.defectSummaryLabel', { defaultValue: 'What is the defect?' })}
+                placeholder={t('trips.defectSummaryPlaceholder', {
+                  defaultValue: 'e.g. Left steer tyre wearing, trailer air leak, cracked mirror',
+                })}
+                required
+                value={defectSummary}
+                onChange={(e) => setDefectSummary(e.target.value)}
+              />
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <label className="block text-xs font-medium text-clox-ink">
+                  <span className="mb-1 block">
+                    {t('trips.defectSeverityLabel', { defaultValue: 'Severity' })}
+                  </span>
+                  <select
+                    value={defectSeverity}
+                    onChange={(e) => setDefectSeverity(e.target.value as 'ADVISORY' | 'UNSAFE')}
+                    className="clox-field-control w-full"
+                  >
+                    <option value="ADVISORY">
+                      {t('trips.defectSeverityAdvisory', {
+                        defaultValue: 'Advisory — book service soon',
+                      })}
+                    </option>
+                    <option value="UNSAFE">
+                      {t('trips.defectSeverityUnsafe', {
+                        defaultValue: 'Unsafe — ground truck for maintenance',
+                      })}
+                    </option>
+                  </select>
+                </label>
+                <Field
+                  type="number"
+                  min={1}
+                  label={t('trips.fuelOdometerLabel', { defaultValue: 'Odometer (km, optional)' })}
+                  value={defectOdometerKm}
+                  onChange={(e) => setDefectOdometerKm(e.target.value)}
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" variant="cta" size="sm" disabled={defectMutation.isPending}>
+                  {defectMutation.isPending
+                    ? t('submitting')
+                    : t('trips.submitDefectBtn', { defaultValue: 'Submit Defect Report' })}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowDefectForm(false)}
+                >
+                  {t('cancel')}
+                </Button>
+              </div>
+            </form>
+          ) : null}
+        </div>
       ) : null}
 
       {tripData.status !== 'COMPLETED' && tripData.status !== 'CANCELLED' ? (

@@ -13,9 +13,9 @@ export type CombinationConfigCode =
   | 'RT_TRIPLE';
 
 export const VEHICLE_UNIT_ROLE_LABELS: Record<VehicleUnitRoleCode, string> = {
-  POWERED: 'Powered unit (prime mover / truck)',
-  TRAILER_1: 'Trailer 1',
-  TRAILER_2: 'Trailer 2',
+  POWERED: 'Prime Vehicle',
+  TRAILER_1: 'Trailer 1 (Lead)',
+  TRAILER_2: 'Trailer 2 (Rear)',
   TRAILER_3: 'Trailer 3',
 };
 

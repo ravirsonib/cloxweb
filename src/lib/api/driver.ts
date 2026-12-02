@@ -40,6 +40,8 @@ export type DriverOnboarding = {
     state: string | null;
     postcode: string | null;
     facePhotoDocumentId?: string | null;
+    bfmDocument?: { id: string; status: string; expiresAt: string | null } | null;
+    dgDocument?: { id: string; status: string; expiresAt: string | null } | null;
   };
   company: { id: string; legalName: string; status: string } | null;
   goNoGo: {
@@ -84,6 +86,10 @@ export function submitDriverProfile(payload: {
   licenceDocumentId: string;
   /** Optional face / profile photo (SELFIE) — not the licence scan */
   facePhotoDocumentId?: string | null;
+  /** Optional Basic Fatigue Management (BFM) certificate document id */
+  bfmDocumentId?: string | null;
+  /** Optional Dangerous Goods (DG) driver licence document id */
+  dgDocumentId?: string | null;
 }) {
   return http.put<DriverOnboarding>('/driver/profile', payload).then((r) => r.data);
 }
@@ -93,6 +99,36 @@ export function getDriverAssignability() {
     .get<{ canBeAssigned: boolean; reason: string | null; goNoGo: DriverOnboarding['goNoGo'] }>(
       '/driver/assignability',
     )
+    .then((r) => r.data);
+}
+
+export function logDriverTripFuel(
+  tripId: string,
+  payload: { liters: number; amountAud: number; odometerKm?: number; notes?: string },
+) {
+  return http
+    .post<{
+      id: string;
+      vehicleId: string;
+      liters: number;
+      amountAud: number;
+      odometerKm: number | null;
+      loggedAt: string;
+    }>(`/driver/trips/${tripId}/fuel-logs`, payload)
+    .then((r) => r.data);
+}
+
+export function reportDriverTripDefect(
+  tripId: string,
+  payload: { summary: string; severity: 'ADVISORY' | 'UNSAFE'; odometerKm?: number },
+) {
+  return http
+    .post<{
+      workOrderId: string;
+      vehicleId: string;
+      severity: 'ADVISORY' | 'UNSAFE';
+      vehicleGrounded: boolean;
+    }>(`/driver/trips/${tripId}/defects`, payload)
     .then((r) => r.data);
 }
 

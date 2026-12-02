@@ -70,7 +70,16 @@
     },
     "readyChecklistTitle": "ਤਿਆਰੀ ਸੂਚੀ",
     "readyForTrips": "ਟ੍ਰਿਪਾਂ ਲਈ ਤਿਆਰ",
-    "notReadyForTrips": "ਅਜੇ ਟ੍ਰਿਪਾਂ ਲਈ ਤਿਆਰ ਨਹੀਂ"
+    "notReadyForTrips": "ਅਜੇ ਟ੍ਰਿਪਾਂ ਲਈ ਤਿਆਰ ਨਹੀਂ",
+    "hasBfmLabel": "ਮੇਰੇ ਕੋਲ Basic Fatigue Management (BFM) ਸਰਟੀਫਿਕੇਟ ਹੈ",
+    "hasBfmHint": "ਵਿਕਲਪਿਕ — ਸਿਰਫ਼ ਤਦ ਲੋੜੀਂਦਾ ਹੈ ਜੇ ਤੁਸੀਂ NHVAS BFM ਘੰਟਿਆਂ ਅਧੀਨ ਡਰਾਈਵ ਕਰਦੇ ਹੋ। Standard Hours ਡਰਾਈਵਰ ਇਸਨੂੰ ਅਣਚੁਣਿਆ ਛੱਡ ਸਕਦੇ ਹਨ।",
+    "bfmUploadLabel": "BFM ਸਰਟੀਫਿਕੇਟ (PDF ਜਾਂ ਫ਼ੋਟੋ)",
+    "errorBfmFileRequired": "ਆਪਣਾ BFM ਸਰਟੀਫਿਕੇਟ ਅੱਪਲੋਡ ਕਰੋ ਜਾਂ BFM ਵਿਕਲਪ ਅਣਚੁਣੋ।",
+    "hasDgLabel": "ਮੇਰੇ ਕੋਲ Dangerous Goods (DG) ਡਰਾਈਵਰ ਲਾਇਸੈਂਸ ਹੈ",
+    "hasDgHint": "ਵਿਕਲਪਿਕ — ਤਦ ਲੋੜੀਂਦਾ ਹੈ ਜੇ ਤੁਹਾਨੂੰ ਖ਼ਤਰਨਾਕ ਸਮਾਨ (ADG 7.9) ਦੇ ਲੋਡ ਦਿੱਤੇ ਜਾਣਗੇ।",
+    "dgUploadLabel": "Dangerous Goods (DG) ਡਰਾਈਵਰ ਲਾਇਸੈਂਸ (PDF ਜਾਂ ਫ਼ੋਟੋ)",
+    "errorDgFileRequired": "ਆਪਣਾ DG ਡਰਾਈਵਰ ਲਾਇਸੈਂਸ ਅੱਪਲੋਡ ਕਰੋ ਜਾਂ DG ਵਿਕਲਪ ਅਣਚੁਣੋ।",
+    "docAlreadyOnFile": "ਸਰਟੀਫਿਕੇਟ ਪਹਿਲਾਂ ਤੋਂ ਫ਼ਾਈਲ 'ਤੇ ਹੈ — ਸਿਰਫ਼ ਬਦਲਣ ਲਈ ਨਵੀਂ ਫ਼ਾਈਲ ਚੁਣੋ।"
   },
   "driverInvite": {
     "missingToken": "ਗ਼ਲਤ ਜਾਂ ਗਾਇਬ ਸੱਦਾ token।",

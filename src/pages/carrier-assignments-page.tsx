@@ -155,11 +155,6 @@ function AssignmentPodPanel({ tripId }: { tripId: string }) {
       ready: Boolean(pod.data.podStorageKey),
     },
     {
-      kind: 'tax-invoice',
-      label: t('trips.downloadTaxInvoice'),
-      ready: Boolean(pod.data.taxInvoiceStorageKey),
-    },
-    {
       kind: 'run-sheet',
       label: t('trips.downloadRunSheet'),
       ready: Boolean(pod.data.runSheetStorageKey),

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router-dom';
 import {
@@ -63,6 +63,93 @@ function fuelConfirmRequired(err: unknown): boolean {
 
 function holidayDateIso(value: string): string {
   return value.slice(0, 10);
+}
+
+const AU_HOLIDAY_STATES = ['NATIONAL', 'NSW', 'VIC', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT'] as const;
+
+const VEHICLE_CLASS_ORDER: Record<string, number> = {
+  MOTORBIKE: 1,
+  CAR: 2,
+  UTE: 3,
+  VAN_SWB: 4,
+  VAN_MWB: 5,
+  VAN: 6,
+  RIGID_1_2T: 7,
+  RIGID_3_4T: 8,
+  RIGID_4_6T: 9,
+  RIGID_8_10T: 10,
+  RIGID_12_14: 11,
+  FLATBED: 12,
+  REEFER: 13,
+  CRANE: 14,
+  CONTAINER: 15,
+  SEMI: 16,
+  BDOUBLE: 17,
+  ROAD_TRAIN: 18,
+};
+
+const VEHICLE_CLASS_LABELS: Record<string, string> = {
+  MOTORBIKE: 'Motorbike / Scooter',
+  CAR: 'Car / Courier',
+  UTE: 'Ute (1t)',
+  VAN_SWB: 'Van (SWB)',
+  VAN_MWB: 'Van (MWB)',
+  VAN: 'Van (LWB / Hi-Roof)',
+  RIGID_1_2T: 'Rigid 1–2t',
+  RIGID_3_4T: 'Rigid 3–4t',
+  RIGID_4_6T: 'Rigid 4–6t',
+  RIGID_8_10T: 'Rigid 8–10t',
+  RIGID_12_14: 'Rigid 12–14t',
+  FLATBED: 'Flatbed / Tray',
+  REEFER: 'Refrigerated Truck',
+  CRANE: 'Crane Truck (Hiab)',
+  CONTAINER: 'Container / Sideloader',
+  SEMI: 'Semi-Trailer',
+  BDOUBLE: 'B-Double',
+  ROAD_TRAIN: 'Road Train',
+};
+
+const BODY_LABELS: Record<string, string> = {
+  DRY: 'Dry / General',
+  TAILLIFT: 'Tail-lift',
+  TIPPER: 'Tipper',
+  TANKER: 'Tanker',
+  LIVESTOCK: 'Livestock',
+  DG: 'Dangerous Goods (DG)',
+  REEFER: 'Refrigerated (Reefer)',
+  CRANE: 'Crane / Hiab',
+};
+
+const LABOUR_PERIOD_LABELS: Record<string, string> = {
+  WEEKDAY_ORDINARY: 'Weekday',
+  AFTERNOON: 'Afternoon',
+  NIGHT: 'Night',
+  SATURDAY: 'Saturday',
+  SUNDAY: 'Sunday',
+  PUBLIC_HOLIDAY: 'Public Holiday',
+};
+
+const BASIS_DESCRIPTIONS: Record<string, string> = {
+  V: 'VIC schedule anchor adjusted',
+  W: 'WA guideline interpolation',
+  D: 'Derived — validate with operators',
+};
+
+function formatVehicleClassLabel(code: string): string {
+  return VEHICLE_CLASS_LABELS[code] ?? code.replace(/_/g, ' ');
+}
+
+function formatBodyLabel(code: string): string {
+  return BODY_LABELS[code] ?? code.replace(/_/g, ' ');
+}
+
+function formatLabourPeriodLabel(code: string): string {
+  return LABOUR_PERIOD_LABELS[code] ?? code.replace(/_/g, ' ');
+}
+
+function toLocalDateTimeInputValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 function FuelHistoryChart({ rows }: { rows: FuelIndexDto[] }) {
@@ -332,7 +419,23 @@ export function AdminRateFloorPage() {
   });
 
   const versions = versionsQuery.data ?? [];
-  const lines = useMemo(() => detailQuery.data?.lines ?? [], [detailQuery.data?.lines]);
+
+  useEffect(() => {
+    if (selectedId || versions.length === 0) return;
+    const active = versions.find((v) => v.status === 'PUBLISHED') ?? versions[0];
+    if (active) setSelectedId(active.id);
+  }, [selectedId, versions]);
+
+  const lines = useMemo(
+    () =>
+      [...(detailQuery.data?.lines ?? [])].sort((a, b) => {
+        const orderA = VEHICLE_CLASS_ORDER[a.vehicleClassCode] ?? 999;
+        const orderB = VEHICLE_CLASS_ORDER[b.vehicleClassCode] ?? 999;
+        if (orderA !== orderB) return orderA - orderB;
+        return a.vehicleClassCode.localeCompare(b.vehicleClassCode);
+      }),
+    [detailQuery.data?.lines],
+  );
   const bodyLoadings = useMemo(
     () => detailQuery.data?.bodyLoadings ?? [],
     [detailQuery.data?.bodyLoadings],
@@ -489,12 +592,26 @@ export function AdminRateFloorPage() {
 
       {fuelStatus?.isStale ? (
         <Notice tone="warn">
-          {t('adminRateFloor.fuelStale', {
-            defaultValue:
-              'Diesel index is stale ({{ageDays}} days old; threshold {{staleDays}}). Enter this week’s AIP national average.',
-            ageDays: fuelStatus.ageDays ?? '—',
-            staleDays: fuelStatus.fuelStaleDays,
-          })}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {t('adminRateFloor.fuelStale', {
+                defaultValue:
+                  'Diesel index is stale ({{ageDays}} days old; threshold {{staleDays}}). Enter this week’s AIP national average.',
+                ageDays: fuelStatus.ageDays ?? '—',
+                staleDays: fuelStatus.fuelStaleDays,
+              })}
+            </span>
+            {tab !== 'fuel' ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => setTab('fuel')}
+              >
+                {t('adminRateFloor.updateFuelCta', { defaultValue: 'Update fuel index →' })}
+              </Button>
+            ) : null}
+          </div>
         </Notice>
       ) : null}
 
@@ -520,15 +637,46 @@ export function AdminRateFloorPage() {
               value={overrideJobId}
               onChange={(e) => setOverrideJobId(e.target.value)}
             />
+            <div className="space-y-1.5">
+              <Field
+                type="datetime-local"
+                label={t('adminRateFloor.overrideExpires', {
+                  defaultValue: 'Expires at (local time)',
+                })}
+                value={overrideExpires}
+                onChange={(e) => setOverrideExpires(e.target.value)}
+              />
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    setOverrideExpires(
+                      toLocalDateTimeInputValue(new Date(Date.now() + 24 * 60 * 60 * 1000)),
+                    )
+                  }
+                >
+                  +24h
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    setOverrideExpires(
+                      toLocalDateTimeInputValue(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)),
+                    )
+                  }
+                >
+                  +7 days
+                </Button>
+              </div>
+            </div>
             <Field
-              label={t('adminRateFloor.overrideExpires', {
-                defaultValue: 'Expires (ISO datetime)',
-              })}
-              value={overrideExpires}
-              onChange={(e) => setOverrideExpires(e.target.value)}
-              placeholder="2026-12-01T00:00:00+11:00"
-            />
-            <Field
+              type="number"
+              step="0.01"
+              min={0.01}
               label={t('adminRateFloor.overrideFloor', {
                 defaultValue: 'Floor override (ex GST $)',
               })}
@@ -546,7 +694,13 @@ export function AdminRateFloorPage() {
                 disabled={overrideMutation.isPending}
                 onClick={() => {
                   const cents = dollarsToCents(overrideFloorDollars);
-                  if (!overrideJobId.trim() || cents == null || !overrideExpires.trim()) {
+                  const expiresDate = overrideExpires.trim() ? new Date(overrideExpires.trim()) : null;
+                  if (
+                    !overrideJobId.trim() ||
+                    cents == null ||
+                    !expiresDate ||
+                    Number.isNaN(expiresDate.getTime())
+                  ) {
                     toast.error(
                       t('adminRateFloor.overrideInvalid', {
                         defaultValue: 'Job ID, future expiry, and floor $ required',
@@ -557,7 +711,7 @@ export function AdminRateFloorPage() {
                   overrideMutation.mutate({
                     jobId: overrideJobId.trim(),
                     reason: overrideReason.trim() || 'Ops floor override',
-                    expiresAt: overrideExpires.trim(),
+                    expiresAt: expiresDate.toISOString(),
                     floorExGstCentsOverride: cents,
                   });
                 }}
@@ -613,21 +767,33 @@ export function AdminRateFloorPage() {
       {tab === 'holidays' ? (
         <div className="space-y-4">
           <div className="grid gap-3 rounded-clox-md border border-clox-border bg-clox-surface p-4 sm:grid-cols-4">
+            <label className="block text-sm">
+              <span className="mb-1 block text-clox-muted">
+                {t('adminRateFloor.holidayState', { defaultValue: 'State / NATIONAL' })}
+              </span>
+              <select
+                className="clox-field-control w-full"
+                value={holidayState}
+                onChange={(e) => setHolidayState(e.target.value)}
+              >
+                {AU_HOLIDAY_STATES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </label>
             <Field
-              label={t('adminRateFloor.holidayState', { defaultValue: 'State / NATIONAL' })}
-              value={holidayState}
-              onChange={(e) => setHolidayState(e.target.value.toUpperCase())}
-            />
-            <Field
+              type="date"
               label={t('adminRateFloor.holidayDate', { defaultValue: 'Date' })}
               value={holidayDate}
               onChange={(e) => setHolidayDate(e.target.value)}
-              placeholder="YYYY-MM-DD"
             />
             <Field
               label={t('adminRateFloor.holidayName', { defaultValue: 'Name' })}
               value={holidayName}
               onChange={(e) => setHolidayName(e.target.value)}
+              placeholder="e.g. Melbourne Cup Day"
             />
             <div className="flex items-end">
               <Button
@@ -653,14 +819,25 @@ export function AdminRateFloorPage() {
               </Button>
             </div>
           </div>
-          <Field
-            label={t('adminRateFloor.holidayFilter', {
-              defaultValue: 'Filter by state (optional)',
-            })}
-            value={holidayFilter}
-            onChange={(e) => setHolidayFilter(e.target.value.toUpperCase())}
-            placeholder="VIC"
-          />
+          <label className="block max-w-xs text-sm">
+            <span className="mb-1 block text-clox-muted">
+              {t('adminRateFloor.holidayFilter', {
+                defaultValue: 'Filter by state (optional)',
+              })}
+            </span>
+            <select
+              className="clox-field-control w-full"
+              value={holidayFilter}
+              onChange={(e) => setHolidayFilter(e.target.value)}
+            >
+              <option value="">All states</option>
+              {AU_HOLIDAY_STATES.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          </label>
           {holidaysQuery.isLoading ? <LoadingBlock /> : null}
           <div className="overflow-x-auto rounded-clox-md border border-clox-border bg-clox-surface">
             <table className="min-w-full text-left text-sm">
@@ -725,12 +902,14 @@ export function AdminRateFloorPage() {
               </select>
             </label>
             <Field
-              label={t('adminRateFloor.auditFrom', { defaultValue: 'From (YYYY-MM-DD)' })}
+              type="date"
+              label={t('adminRateFloor.auditFrom', { defaultValue: 'From date' })}
               value={auditFrom}
               onChange={(e) => setAuditFrom(e.target.value)}
             />
             <Field
-              label={t('adminRateFloor.auditTo', { defaultValue: 'To (YYYY-MM-DD)' })}
+              type="date"
+              label={t('adminRateFloor.auditTo', { defaultValue: 'To date' })}
               value={auditTo}
               onChange={(e) => setAuditTo(e.target.value)}
             />
@@ -824,23 +1003,28 @@ export function AdminRateFloorPage() {
 
           <div className="grid gap-3 rounded-clox-md border border-clox-border bg-clox-surface p-4 sm:grid-cols-3">
             <Field
-              label={t('adminRateFloor.dieselCpl', { defaultValue: 'Diesel c/L' })}
+              type="number"
+              step="0.1"
+              min={50}
+              max={500}
+              label={t('adminRateFloor.dieselCpl', { defaultValue: 'Diesel c/L (AIP national avg)' })}
               value={dieselCpl}
               onChange={(e) => setDieselCpl(e.target.value)}
               placeholder="211.4"
             />
             <Field
+              type="date"
               label={t('adminRateFloor.weekStart', {
                 defaultValue: 'Week start (Mon, optional)',
               })}
               value={fuelWeekStart}
               onChange={(e) => setFuelWeekStart(e.target.value)}
-              placeholder="YYYY-MM-DD"
             />
             <Field
               label={t('adminRateFloor.fuelNote', { defaultValue: 'Note (optional)' })}
               value={fuelNote}
               onChange={(e) => setFuelNote(e.target.value)}
+              placeholder="e.g. AIP Weekly Diesel Report"
             />
             <div className="sm:col-span-3">
               <Button
@@ -899,15 +1083,19 @@ export function AdminRateFloorPage() {
             />
           ) : null}
 
-          <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
-            <div className="space-y-2 rounded-clox-md border border-clox-border bg-clox-surface p-3">
+          <div className="grid gap-4 lg:grid-cols-[280px_1fr] lg:items-start">
+            <div className="space-y-2 rounded-clox-md border border-clox-border bg-clox-surface p-3 lg:sticky lg:top-20">
+              <div className="flex items-center justify-between px-1 pb-1 text-xs font-semibold uppercase tracking-wider text-clox-muted">
+                <span>{t('adminRateFloor.versionsListHeading', { defaultValue: 'Versions' })}</span>
+                <span className="font-mono">{versions.length}</span>
+              </div>
               {versions.map((v) => (
                 <button
                   key={v.id}
                   type="button"
-                  className={`flex w-full items-center justify-between rounded-clox-sm px-3 py-2 text-left text-sm ${
+                  className={`flex w-full items-center justify-between gap-2 rounded-clox-sm px-3 py-2 text-left text-sm transition ${
                     selectedId === v.id
-                      ? 'bg-clox-surface-alt font-semibold'
+                      ? 'bg-clox-surface-alt font-semibold ring-1 ring-clox-border'
                       : 'hover:bg-clox-surface-alt'
                   }`}
                   onClick={() => setSelectedId(v.id)}
@@ -934,24 +1122,59 @@ export function AdminRateFloorPage() {
               ) : detailQuery.isLoading ? (
                 <LoadingBlock />
               ) : detailQuery.data ? (
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 className="font-display text-lg font-semibold">
-                        {detailQuery.data.label}
-                      </h2>
-                      <p className="text-xs text-clox-muted">
-                        min {detailQuery.data.minHours}h · {detailQuery.data.minKmChargeKm} km
-                        charge · diesel ref {detailQuery.data.referenceDieselCpl} c/L · labour $
-                        {(detailQuery.data.labourRateHrCents / 100).toFixed(2)}/hr
-                      </p>
+                <div className="space-y-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="font-display text-lg font-semibold text-clox-ink">
+                          {detailQuery.data.label}
+                        </h2>
+                        <StatusPill
+                          tone={
+                            detailQuery.data.status === 'PUBLISHED'
+                              ? 'ok'
+                              : detailQuery.data.status === 'DRAFT'
+                                ? 'warn'
+                                : 'neutral'
+                          }
+                        >
+                          {detailQuery.data.status}
+                        </StatusPill>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2 text-xs">
+                        <span className="rounded-clox-sm border border-clox-border-soft bg-clox-surface-alt/60 px-2.5 py-1 text-clox-ink">
+                          <span className="text-clox-muted">Min engagement:</span>{' '}
+                          <strong className="font-mono">{detailQuery.data.minHours}h</strong>
+                        </span>
+                        <span className="rounded-clox-sm border border-clox-border-soft bg-clox-surface-alt/60 px-2.5 py-1 text-clox-ink">
+                          <span className="text-clox-muted">Min km charge:</span>{' '}
+                          <strong className="font-mono">{detailQuery.data.minKmChargeKm} km</strong>
+                        </span>
+                        <span className="rounded-clox-sm border border-clox-border-soft bg-clox-surface-alt/60 px-2.5 py-1 text-clox-ink">
+                          <span className="text-clox-muted">Ref diesel:</span>{' '}
+                          <strong className="font-mono">{detailQuery.data.referenceDieselCpl} c/L</strong>
+                        </span>
+                        <span className="rounded-clox-sm border border-clox-border-soft bg-clox-surface-alt/60 px-2.5 py-1 text-clox-ink">
+                          <span className="text-clox-muted">Award labour:</span>{' '}
+                          <strong className="font-mono">
+                            ${(detailQuery.data.labourRateHrCents / 100).toFixed(2)}/hr
+                          </strong>
+                        </span>
+                      </div>
+
                       {detailQuery.data.labourMultipliers?.length ? (
-                        <p className="mt-1 text-xs text-clox-muted">
-                          Labour (read-only):{' '}
-                          {detailQuery.data.labourMultipliers
-                            .map((m) => `${m.periodCode}×${m.multiplier}`)
-                            .join(' · ')}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                          <span className="text-clox-muted font-medium">Labour multipliers:</span>
+                          {detailQuery.data.labourMultipliers.map((m) => (
+                            <span
+                              key={m.id}
+                              className="rounded-full border border-clox-border-soft bg-clox-surface-alt px-2 py-0.5 font-mono text-[11px] text-clox-ink"
+                            >
+                              {formatLabourPeriodLabel(m.periodCode)} ×{m.multiplier}
+                            </span>
+                          ))}
+                        </div>
                       ) : null}
                     </div>
                     {isDraft ? (
@@ -1013,118 +1236,143 @@ export function AdminRateFloorPage() {
                     ) : null}
                   </div>
 
-                  <div className="overflow-x-auto">
-                    <table className="min-w-full text-left text-sm">
-                      <thead>
-                        <tr className="border-b border-clox-border text-clox-muted">
-                          <th className="px-2 py-2">Class</th>
-                          <th className="px-2 py-2">Hourly</th>
-                          <th className="px-2 py-2">Per-km</th>
-                          <th className="px-2 py-2">Var $/km</th>
-                          <th className="px-2 py-2">L/km</th>
-                          <th className="px-2 py-2">Basis</th>
-                          <th className="px-2 py-2" />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {lines.map((line) => (
-                          <tr key={line.id} className="border-b border-clox-border/60">
-                            <td className="px-2 py-2 font-mono text-xs">
-                              {line.vehicleClassCode}
-                            </td>
-                            <td className="px-2 py-2">
-                              {editCode === line.vehicleClassCode ? (
-                                <Field
-                                  label=""
-                                  value={hourlyDollars}
-                                  onChange={(e) => setHourlyDollars(e.target.value)}
-                                />
-                              ) : (
-                                `$${centsToDollars(line.hourlyFloorCents)}`
-                              )}
-                            </td>
-                            <td className="px-2 py-2">
-                              {editCode === line.vehicleClassCode ? (
-                                <Field
-                                  label=""
-                                  value={kmDollars}
-                                  onChange={(e) => setKmDollars(e.target.value)}
-                                />
-                              ) : (
-                                `$${centsToDollars(line.kmFloorCents)}`
-                              )}
-                            </td>
-                            <td className="px-2 py-2">
-                              {editCode === line.vehicleClassCode ? (
-                                <Field
-                                  label=""
-                                  value={variableKmDollars}
-                                  onChange={(e) => setVariableKmDollars(e.target.value)}
-                                />
-                              ) : (
-                                `$${centsToDollars(line.variableKmCents)}`
-                              )}
-                            </td>
-                            <td className="px-2 py-2">
-                              {editCode === line.vehicleClassCode ? (
-                                <Field
-                                  label=""
-                                  value={litresPerKm}
-                                  onChange={(e) => setLitresPerKm(e.target.value)}
-                                />
-                              ) : (
-                                line.litresPerKm
-                              )}
-                            </td>
-                            <td className="px-2 py-2">
-                              {editCode === line.vehicleClassCode ? (
-                                <select
-                                  className="clox-field-control"
-                                  value={basis}
-                                  onChange={(e) =>
-                                    setBasis(e.target.value as 'V' | 'W' | 'D')
-                                  }
-                                >
-                                  <option value="V">V</option>
-                                  <option value="W">W</option>
-                                  <option value="D">D</option>
-                                </select>
-                              ) : (
-                                line.basis
-                              )}
-                            </td>
-                            <td className="px-2 py-2 text-right">
-                              {isDraft && !pendingApproval ? (
-                                editCode === line.vehicleClassCode ? (
-                                  <div className="flex justify-end gap-2">
-                                    <Button type="button" size="sm" onClick={() => void saveEdit()}>
-                                      Save
-                                    </Button>
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="font-display text-sm font-semibold text-clox-ink">
+                        {t('adminRateFloor.vehicleFloorsTitle', {
+                          defaultValue: 'Vehicle class floors (AUD, ex GST)',
+                        })}
+                      </h3>
+                      <p className="text-[11px] text-clox-muted">
+                        <strong className="text-clox-ink">Basis:</strong> V = VIC schedule · W = WA guideline · D = Derived
+                      </p>
+                    </div>
+                    <div className="overflow-x-auto rounded-clox-sm border border-clox-border-soft">
+                      <table className="min-w-full text-left text-sm">
+                        <thead className="bg-clox-surface-alt/60">
+                          <tr className="border-b border-clox-border text-xs text-clox-muted">
+                            <th className="px-3 py-2">Vehicle class</th>
+                            <th className="px-3 py-2 text-right">Hourly (ex GST)</th>
+                            <th className="px-3 py-2 text-right">Per-km (ex GST)</th>
+                            <th className="px-3 py-2 text-right">Var $/km</th>
+                            <th className="px-3 py-2 text-right">L/km</th>
+                            <th className="px-3 py-2 text-center">Basis</th>
+                            <th className="px-3 py-2" />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {lines.map((line) => (
+                            <tr
+                              key={line.id}
+                              className="border-b border-clox-border/60 hover:bg-clox-surface-alt/30"
+                            >
+                              <td className="px-3 py-2">
+                                <div className="font-medium text-clox-ink">
+                                  {formatVehicleClassLabel(line.vehicleClassCode)}
+                                </div>
+                                <div className="font-mono text-[11px] text-clox-muted">
+                                  {line.vehicleClassCode}
+                                </div>
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono tabular-nums">
+                                {editCode === line.vehicleClassCode ? (
+                                  <Field
+                                    label=""
+                                    value={hourlyDollars}
+                                    onChange={(e) => setHourlyDollars(e.target.value)}
+                                  />
+                                ) : (
+                                  `$${centsToDollars(line.hourlyFloorCents)}`
+                                )}
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono tabular-nums">
+                                {editCode === line.vehicleClassCode ? (
+                                  <Field
+                                    label=""
+                                    value={kmDollars}
+                                    onChange={(e) => setKmDollars(e.target.value)}
+                                  />
+                                ) : (
+                                  `$${centsToDollars(line.kmFloorCents)}`
+                                )}
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono tabular-nums">
+                                {editCode === line.vehicleClassCode ? (
+                                  <Field
+                                    label=""
+                                    value={variableKmDollars}
+                                    onChange={(e) => setVariableKmDollars(e.target.value)}
+                                  />
+                                ) : (
+                                  `$${centsToDollars(line.variableKmCents)}`
+                                )}
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono tabular-nums">
+                                {editCode === line.vehicleClassCode ? (
+                                  <Field
+                                    label=""
+                                    value={litresPerKm}
+                                    onChange={(e) => setLitresPerKm(e.target.value)}
+                                  />
+                                ) : (
+                                  line.litresPerKm.toFixed(3)
+                                )}
+                              </td>
+                              <td className="px-3 py-2 text-center">
+                                {editCode === line.vehicleClassCode ? (
+                                  <select
+                                    className="clox-field-control"
+                                    value={basis}
+                                    onChange={(e) =>
+                                      setBasis(e.target.value as 'V' | 'W' | 'D')
+                                    }
+                                  >
+                                    <option value="V">V — VIC schedule</option>
+                                    <option value="W">W — WA guideline</option>
+                                    <option value="D">D — Derived</option>
+                                  </select>
+                                ) : (
+                                  <span
+                                    title={BASIS_DESCRIPTIONS[line.basis] ?? line.basis}
+                                    className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-clox-border bg-clox-surface-alt font-mono text-xs font-semibold text-clox-ink"
+                                  >
+                                    {line.basis}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2 text-right">
+                                {isDraft && !pendingApproval ? (
+                                  editCode === line.vehicleClassCode ? (
+                                    <div className="flex justify-end gap-2">
+                                      <Button type="button" size="sm" onClick={() => void saveEdit()}>
+                                        Save
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => setEditCode(null)}
+                                      >
+                                        Cancel
+                                      </Button>
+                                    </div>
+                                  ) : (
                                     <Button
                                       type="button"
                                       size="sm"
                                       variant="ghost"
-                                      onClick={() => setEditCode(null)}
+                                      onClick={() => startEdit(line)}
                                     >
-                                      Cancel
+                                      Edit
                                     </Button>
-                                  </div>
-                                ) : (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-                                    onClick={() => startEdit(line)}
-                                  >
-                                    Edit
-                                  </Button>
-                                )
-                              ) : null}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                                  )
+                                ) : null}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
 
                   <div>
@@ -1133,21 +1381,31 @@ export function AdminRateFloorPage() {
                         defaultValue: 'Body loadings',
                       })}
                     </h3>
-                    <div className="overflow-x-auto">
+                    <div className="overflow-x-auto rounded-clox-sm border border-clox-border-soft">
                       <table className="min-w-full text-left text-sm">
-                        <thead>
-                          <tr className="border-b border-clox-border text-clox-muted">
-                            <th className="px-2 py-2">Body</th>
-                            <th className="px-2 py-2">Loading %</th>
-                            <th className="px-2 py-2">Min hours</th>
-                            <th className="px-2 py-2" />
+                        <thead className="bg-clox-surface-alt/60">
+                          <tr className="border-b border-clox-border text-xs text-clox-muted">
+                            <th className="px-3 py-2">Body type</th>
+                            <th className="px-3 py-2 text-right">Loading %</th>
+                            <th className="px-3 py-2 text-right">Min hours</th>
+                            <th className="px-3 py-2" />
                           </tr>
                         </thead>
                         <tbody>
                           {bodyLoadings.map((row) => (
-                            <tr key={row.id} className="border-b border-clox-border/60">
-                              <td className="px-2 py-2 font-mono text-xs">{row.bodyCode}</td>
-                              <td className="px-2 py-2">
+                            <tr
+                              key={row.id}
+                              className="border-b border-clox-border/60 hover:bg-clox-surface-alt/30"
+                            >
+                              <td className="px-3 py-2">
+                                <div className="font-medium text-clox-ink">
+                                  {formatBodyLabel(row.bodyCode)}
+                                </div>
+                                <div className="font-mono text-[11px] text-clox-muted">
+                                  {row.bodyCode}
+                                </div>
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono tabular-nums">
                                 {editBodyCode === row.bodyCode ? (
                                   <Field
                                     label=""
@@ -1158,7 +1416,7 @@ export function AdminRateFloorPage() {
                                   `${row.loadingPct}%`
                                 )}
                               </td>
-                              <td className="px-2 py-2">
+                              <td className="px-3 py-2 text-right font-mono tabular-nums">
                                 {editBodyCode === row.bodyCode ? (
                                   <Field
                                     label=""
@@ -1167,10 +1425,10 @@ export function AdminRateFloorPage() {
                                     placeholder="blank = none"
                                   />
                                 ) : (
-                                  row.minHours ?? '—'
+                                  row.minHours != null ? `${row.minHours}h` : '—'
                                 )}
                               </td>
-                              <td className="px-2 py-2 text-right">
+                              <td className="px-3 py-2 text-right">
                                 {isDraft && !pendingApproval ? (
                                   editBodyCode === row.bodyCode ? (
                                     <div className="flex justify-end gap-2">

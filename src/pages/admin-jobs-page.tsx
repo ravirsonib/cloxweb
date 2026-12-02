@@ -15,6 +15,7 @@ import {
   User,
 } from 'lucide-react';
 import { EmptyBlock, LoadingBlock } from '@/components/status-blocks';
+import { formatStopNumber, formatStopTypeLabel } from '@/lib/trip-stops';
 import {
   Button,
   CardCollection,
@@ -1032,7 +1033,7 @@ export function AdminJobDetailPage() {
           {(job.stops ?? []).length === 0 ? (
             <p className="text-sm text-clox-faint">{t('dash')}</p>
           ) : (
-            job.stops.map((stop) => {
+            job.stops.map((stop, idx) => {
               const isPickup = stop.stopType === 'PICKUP';
               return (
                 <div
@@ -1046,7 +1047,7 @@ export function AdminJobDetailPage() {
                       isPickup ? 'bg-clox-navy-ink' : 'bg-clox-orange',
                     )}
                   >
-                    {stop.sequence}
+                    {formatStopNumber(stop.sequence, idx)}
                   </div>
 
                   <div className="flex-1 space-y-1">
@@ -1059,7 +1060,7 @@ export function AdminJobDetailPage() {
                             : 'bg-amber-100 text-amber-800',
                         )}
                       >
-                        {stop.stopType}
+                        {formatStopTypeLabel(stop.stopType)}
                       </span>
                       <span className="font-medium text-clox-ink">
                         {stop.suburb ? `${stop.suburb}, ` : ''}{stop.state || ''} {stop.postcode || ''}
@@ -1211,7 +1212,7 @@ export function AdminJobDetailPage() {
                   >
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="font-semibold text-clox-ink">
-                        Drop #{drop.sequence}
+                        Stop {formatStopNumber(drop.sequence)} · Drop-off
                         {drop.suburb ? ` · ${drop.suburb}` : ''}
                       </span>
                       <StatusPill tone={drop.podStatus === 'FINALIZED' ? 'ok' : 'warn'}>

@@ -14,6 +14,7 @@ import { LoadingBlock } from '@/components/status-blocks';
 import { Button, Notice, useToast } from '@/components/ui';
 import { RouteMap, useTrackingSocket, type MapStopPin, type MapTruckPosition } from '@/features/maps';
 import { formatDollars } from '@/lib/currency';
+import { formatStopNumber, formatStopTypeLabel } from '@/lib/trip-stops';
 import { AppRole } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
 
@@ -258,19 +259,25 @@ export function SenderTrackPage() {
         <div className="mt-6">
           <h2 className="font-display font-semibold text-clox-ink">{t('trips.stopsProgressTitle')}</h2>
           <ul className="mt-2 space-y-1.5">
-            {data.stopsProgress.map((row) => {
-              const stop = row.stop;
-              const overage = row.waitOverageMinutes > 0;
-              const isDropoff = stop?.stopType === 'DROPOFF';
-              return (
-                <li
-                  key={row.id}
-                  className="rounded-clox-md border border-clox-border bg-clox-surface px-3 py-2 text-xs text-clox-mute"
-                >
-                  <span className="font-medium text-clox-ink">
-                    #{stop?.sequence ?? 0} {stop?.stopType ?? '—'}
-                    {stop?.suburb ? ` · ${stop.suburb}` : ''}
-                  </span>
+            {[...data.stopsProgress]
+              .sort(
+                (a, b) =>
+                  (a.stop?.sequence ?? Number.MAX_SAFE_INTEGER) -
+                  (b.stop?.sequence ?? Number.MAX_SAFE_INTEGER),
+              )
+              .map((row, idx) => {
+                const stop = row.stop;
+                const overage = row.waitOverageMinutes > 0;
+                const isDropoff = stop?.stopType === 'DROPOFF';
+                return (
+                  <li
+                    key={row.id}
+                    className="rounded-clox-md border border-clox-border bg-clox-surface px-3 py-2 text-xs text-clox-mute"
+                  >
+                    <span className="font-medium text-clox-ink">
+                      Stop {formatStopNumber(stop?.sequence, idx)} · {formatStopTypeLabel(stop?.stopType)}
+                      {stop?.suburb ? ` · ${stop.suburb}` : ''}
+                    </span>
                   {row.enteredAt ? (
                     <span className="ml-2">
                       {t('trips.stopEntered', {

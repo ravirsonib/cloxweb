@@ -18,6 +18,7 @@ export type TripSummary = {
   odometerGpsDistanceKm?: number | null;
   odometerDiscrepancyFlag?: boolean;
   taxInvoiceStorageKey?: string | null;
+  podStorageKey?: string | null;
   runSheetStorageKey?: string | null;
   gates: {
     paid: boolean;
@@ -42,7 +43,13 @@ export type TripSummary = {
       id?: string;
       sequence: number;
       stopType: string;
+      label?: string | null;
+      addressLine?: string | null;
       suburb: string | null;
+      state?: string | null;
+      postcode?: string | null;
+      receiverName?: string | null;
+      weightKg?: number | null;
       lat?: number | null;
       lng?: number | null;
     }>;
@@ -159,8 +166,8 @@ export type SenderTrack = {
     amountIncGstCents: number;
   }> | null;
   taxInvoiceStorageKey?: string | null;
-  runSheetStorageKey?: string | null;
   podStorageKey?: string | null;
+  runSheetStorageKey?: string | null;
 };
 
 export type TripPodSummary = {

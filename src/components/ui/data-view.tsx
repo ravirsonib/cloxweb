@@ -1,7 +1,97 @@
-import { useEffect, useMemo, useState, type Key, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type Key, type ReactNode } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 import { Button } from './button';
+
+export type SortDirection = 'asc' | 'desc';
+
+export type SortValue = string | number | boolean | Date | null | undefined;
+
+export type TableSortController<K extends string = string> = {
+  sortKey: K | null;
+  sortDir: SortDirection;
+  toggleSort: (key: K) => void;
+};
+
+function isBlankSortValue(v: SortValue): v is null | undefined {
+  return v == null || (typeof v === 'string' && v.trim() === '');
+}
+
+/**
+ * Type-aware comparator for table sorting:
+ * - null / undefined / blank always sink to the bottom (both asc & desc)
+ * - numbers & booleans compare numerically
+ * - Date objects compare chronologically
+ * - strings use natural localeCompare (case-insensitive, numeric: true so "1–2t" < "12–14t")
+ */
+export function compareSortValues(a: SortValue, b: SortValue, dir: SortDirection): number {
+  const aBlank = isBlankSortValue(a);
+  const bBlank = isBlankSortValue(b);
+  if (aBlank && bBlank) return 0;
+  if (aBlank) return 1;
+  if (bBlank) return -1;
+
+  let cmp = 0;
+  if (a instanceof Date && b instanceof Date) {
+    cmp = a.getTime() - b.getTime();
+  } else if (typeof a === 'number' && typeof b === 'number') {
+    cmp = a - b;
+  } else if (typeof a === 'boolean' && typeof b === 'boolean') {
+    cmp = Number(a) - Number(b);
+  } else {
+    cmp = String(a).localeCompare(String(b), undefined, {
+      numeric: true,
+      sensitivity: 'base',
+    });
+  }
+  return dir === 'asc' ? cmp : -cmp;
+}
+
+/**
+ * Reusable client-side table sort hook.
+ * Cycle: asc (↑) → desc (↓) → default order (⇅).
+ */
+export function useTableSort<T, K extends string>(
+  rows: readonly T[],
+  accessors: Record<K, (row: T) => SortValue>,
+  initial?: { key?: K | null; dir?: SortDirection },
+): TableSortController<K> & { sortedRows: T[]; resetSort: () => void } {
+  const [sortKey, setSortKey] = useState<K | null>(initial?.key ?? null);
+  const [sortDir, setSortDir] = useState<SortDirection>(initial?.dir ?? 'asc');
+
+  const toggleSort = useCallback(
+    (key: K) => {
+      setSortKey((prevKey) => {
+        if (prevKey !== key) {
+          setSortDir('asc');
+          return key;
+        }
+        if (sortDir === 'asc') {
+          setSortDir('desc');
+          return key;
+        }
+        setSortDir('asc');
+        return null;
+      });
+    },
+    [sortDir],
+  );
+
+  const resetSort = useCallback(() => {
+    setSortKey(initial?.key ?? null);
+    setSortDir(initial?.dir ?? 'asc');
+  }, [initial?.dir, initial?.key]);
+
+  const sortedRows = useMemo(() => {
+    if (!sortKey) return [...rows];
+    const accessor = accessors[sortKey];
+    if (!accessor) return [...rows];
+    return [...rows].sort((a, b) => compareSortValues(accessor(a), accessor(b), sortDir));
+  }, [rows, sortKey, sortDir, accessors]);
+
+  return { sortedRows, sortKey, sortDir, toggleSort, resetSort };
+}
 
 export type DataViewMode = 'list' | 'grid';
 
@@ -116,19 +206,27 @@ export function CardCollection({
   );
 }
 
-export function DataTable({
+export function DataTable<K extends string = string>({
   headers,
   children,
+  footer,
   className,
   minWidthClassName = 'min-w-[40rem]',
   headerClassNames,
+  sortKeys,
+  sort,
 }: {
   headers: ReactNode[];
   children: ReactNode;
+  footer?: ReactNode;
   className?: string;
   minWidthClassName?: string;
   /** Optional per-column th classes (e.g. text-right to match action cells). */
   headerClassNames?: Array<string | undefined>;
+  /** Parallel to `headers`; non-null keys make that column clickable to sort. */
+  sortKeys?: Array<K | null | undefined>;
+  /** Sort controller from `useTableSort` (or server-side sort handler). */
+  sort?: TableSortController<K>;
 }) {
   return (
     <div
@@ -140,17 +238,61 @@ export function DataTable({
       <table className={cn('w-full text-left text-sm', minWidthClassName)}>
         <thead className="bg-clox-surface-alt font-mono text-[11px] uppercase tracking-wide text-clox-faint">
           <tr>
-            {headers.map((header, index) => (
-              <th
-                key={index}
-                className={cn('px-4 py-3 font-medium', headerClassNames?.[index])}
-              >
-                {header}
-              </th>
-            ))}
+            {headers.map((header, index) => {
+              const colKey = sortKeys?.[index] ?? null;
+              const colClass = headerClassNames?.[index];
+              const isSortable = Boolean(colKey && sort);
+              const isActive = Boolean(isSortable && sort?.sortKey === colKey);
+              const isRight = Boolean(colClass?.includes('text-right'));
+              const isCenter = Boolean(colClass?.includes('text-center'));
+              const ariaSort = isSortable
+                ? isActive
+                  ? sort?.sortDir === 'asc'
+                    ? 'ascending'
+                    : 'descending'
+                  : 'none'
+                : undefined;
+
+              return (
+                <th
+                  key={index}
+                  aria-sort={ariaSort}
+                  className={cn('px-4 py-3 font-medium', colClass)}
+                >
+                  {isSortable && colKey && sort ? (
+                    <button
+                      type="button"
+                      onClick={() => sort.toggleSort(colKey)}
+                      className={cn(
+                        'group inline-flex w-full cursor-pointer items-center gap-1 select-none uppercase tracking-wide transition hover:text-clox-ink',
+                        isActive ? 'text-clox-ink font-semibold' : 'text-clox-faint',
+                        isRight ? 'justify-end' : isCenter ? 'justify-center' : 'justify-start',
+                      )}
+                    >
+                      <span>{header}</span>
+                      {isActive ? (
+                        sort.sortDir === 'asc' ? (
+                          <ArrowUp className="h-3.5 w-3.5 shrink-0 text-clox-orange" aria-hidden />
+                        ) : (
+                          <ArrowDown className="h-3.5 w-3.5 shrink-0 text-clox-orange" aria-hidden />
+                        )
+                      ) : (
+                        <ArrowUpDown
+                          className="h-3.5 w-3.5 shrink-0 opacity-40 transition group-hover:opacity-100"
+                          aria-hidden
+                        />
+                      )}
+                    </button>
+                  ) : (
+                    header
+                  )}
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>{children}</tbody>
+        {footer ? <tfoot>{footer}</tfoot> : null}
       </table>
     </div>
   );

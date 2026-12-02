@@ -82,7 +82,7 @@ export function buildStopLoadProfile(stops: StopLoadInput[]): StopLoadProfile {
       totalDropoffKg = roundKg(totalDropoffKg + w);
       if (onboard < -STOP_LOAD_BALANCE_TOLERANCE_KG) {
         errors.push(
-          `Drop at sequence ${s.sequence} would leave negative onboard load (${onboard} kg)`,
+          `Drop at Stop ${s.sequence + 1} would leave negative onboard load (${onboard} kg)`,
         );
       }
     }

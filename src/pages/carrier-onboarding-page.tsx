@@ -49,7 +49,6 @@ import { AppRole } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
 import {
   defaultCombinationConfigForClass,
-  isArticulatedClass,
   requiredUnitsForVehicle,
   VEHICLE_UNIT_ROLE_LABELS,
   type VehicleUnitRoleCode,
@@ -1318,118 +1317,157 @@ function VehiclesStep({
         })}
         noValidate
       >
-        <Field
-          label={t('carrierOnboarding.placeholderLabel')}
-          required
-          error={form.formState.errors.label?.message}
-          {...form.register('label')}
-        />
-        <Field
-          label={t('carrierOnboarding.placeholderRegistration')}
-          required
-          error={form.formState.errors.registration?.message}
-          {...form.register('registration')}
-        />
-        <Select
-          label={t('validation.vehicleClassLabel')}
-          required
-          error={form.formState.errors.vehicleClass?.message}
-          value={form.watch('vehicleClass')}
-          {...form.register('vehicleClass')}
-        >
-          {(
-            vehicleClassesQuery.data?.classes ??
-            VEHICLE_CLASSES.map((c) => ({ code: c, name: c }))
-          ).map((cls) => (
-            <option key={cls.code} value={cls.code}>
-              {cls.name || cls.code}
-            </option>
-          ))}
-        </Select>
-        {watchedClass === 'ROAD_TRAIN' ? (
-          <Select
-            label={t('fleet.roadTrainConfigLabel')}
-            hint={t('fleet.roadTrainConfigHint')}
-            value={form.watch('combinationConfig')}
-            {...form.register('combinationConfig')}
-          >
-            <option value="RT_DOUBLE">{t('fleet.roadTrainDouble')}</option>
-            <option value="RT_TRIPLE">{t('fleet.roadTrainTriple')}</option>
-          </Select>
-        ) : null}
-        <Field
-          type="number"
-          label={t('fleet.gvmKgLabel')}
-          hint={t('fleet.gvmKgHint')}
-          required
-          error={form.formState.errors.gvmKg?.message}
-          {...form.register('gvmKg', { valueAsNumber: true })}
-        />
-        <Field
-          type="number"
-          label={t('fleet.tareKgLabel')}
-          hint={t('fleet.tareKgHint')}
-          required
-          error={form.formState.errors.tareKg?.message}
-          {...form.register('tareKg', { valueAsNumber: true })}
-        />
-        <Field
-          type="number"
-          label={t('fleet.gcmKgLabel')}
-          hint={t('fleet.gcmKgHint')}
-          error={form.formState.errors.gcmKg?.message}
-          {...form.register('gcmKg', { valueAsNumber: true })}
-        />
-        <div className="space-y-3 rounded-clox-sm border border-clox-border-soft p-3">
-          <p className="text-xs font-semibold text-clox-ink">{t('fleet.rwcLabel')}</p>
-          <p className="text-[11px] text-clox-mute">{t('fleet.rwcHint')}</p>
-          {isArticulatedClass(watchedClass) ? (
-            <p className="text-[11px] text-clox-mute">{t('fleet.multiUnitHint')}</p>
-          ) : null}
-          <FileInput
-            label={
-              <>
-                {formTrailerRoles.length > 0
-                  ? t('fleet.unitRwcLabel', { unit: VEHICLE_UNIT_ROLE_LABELS.POWERED })
-                  : t('fleet.rwcLabel')}{' '}
-                <span className="text-[var(--status-danger)]">*</span>
-              </>
-            }
-            accept=".pdf,image/jpeg,image/png,image/webp"
-            fileName={rwcFile?.name ?? null}
-            onChange={(e) => {
-              setRwcFile(e.target.files?.[0] ?? null);
-              setRwcFormError(null);
-            }}
-          />
-          {formTrailerRoles.map((role) => (
-            <div key={role} className="space-y-2 border-t border-clox-border-soft pt-3">
-              <Field
-                label={t('fleet.unitRegoLabel', { unit: VEHICLE_UNIT_ROLE_LABELS[role] })}
-                required
-                value={unitRegs[role] ?? ''}
-                onChange={(e) => {
-                  setUnitRegs((prev) => ({ ...prev, [role]: e.target.value }));
-                  setRwcFormError(null);
-                }}
-              />
-              <FileInput
-                label={
-                  <>
-                    {t('fleet.unitRwcLabel', { unit: VEHICLE_UNIT_ROLE_LABELS[role] })}{' '}
-                    <span className="text-[var(--status-danger)]">*</span>
-                  </>
-                }
-                accept=".pdf,image/jpeg,image/png,image/webp"
-                fileName={unitRwcFiles[role]?.name ?? null}
-                onChange={(e) => {
-                  const file = e.target.files?.[0] ?? null;
-                  setUnitRwcFiles((prev) => ({ ...prev, [role]: file }));
-                  setRwcFormError(null);
-                }}
-              />
+        <div className="space-y-4">
+          {/* Section 1: Prime Vehicle details, registration & COI */}
+          <div className="rounded-clox-md border border-clox-border bg-clox-surface p-4 space-y-3">
+            <div>
+              <p className="font-display text-sm font-semibold text-clox-ink">
+                {t('fleet.primeVehicleSectionTitle', {
+                  defaultValue: '1. Prime Vehicle Details & COI',
+                })}
+              </p>
+              <p className="mt-0.5 text-[11px] text-clox-mute">
+                {t('fleet.coiStateHelper', {
+                  defaultValue:
+                    'Certificate of Inspection (COI) required — upload your official state/NHVR certificate (QLD COI / VIC RWC / NSW HVIS). One active certificate per unit.',
+                })}
+              </p>
             </div>
-          ))}
+            <Field
+              label={t('carrierOnboarding.placeholderLabel')}
+              required
+              error={form.formState.errors.label?.message}
+              {...form.register('label')}
+            />
+            <Select
+              label={t('validation.vehicleClassLabel')}
+              required
+              error={form.formState.errors.vehicleClass?.message}
+              value={form.watch('vehicleClass')}
+              {...form.register('vehicleClass')}
+            >
+              {(
+                vehicleClassesQuery.data?.classes ??
+                VEHICLE_CLASSES.map((c) => ({ code: c, name: c }))
+              ).map((cls) => (
+                <option key={cls.code} value={cls.code}>
+                  {cls.name || cls.code}
+                </option>
+              ))}
+            </Select>
+            {watchedClass === 'ROAD_TRAIN' ? (
+              <Select
+                label={t('fleet.roadTrainConfigLabel')}
+                hint={t('fleet.roadTrainConfigHint')}
+                value={form.watch('combinationConfig')}
+                {...form.register('combinationConfig')}
+              >
+                <option value="RT_DOUBLE">{t('fleet.roadTrainDouble')}</option>
+                <option value="RT_TRIPLE">{t('fleet.roadTrainTriple')}</option>
+              </Select>
+            ) : null}
+            <Field
+              type="number"
+              label={t('fleet.gvmKgLabel')}
+              hint={t('fleet.gvmKgHint')}
+              required
+              error={form.formState.errors.gvmKg?.message}
+              {...form.register('gvmKg', { valueAsNumber: true })}
+            />
+            <Field
+              type="number"
+              label={t('fleet.tareKgLabel')}
+              hint={t('fleet.tareKgHint')}
+              required
+              error={form.formState.errors.tareKg?.message}
+              {...form.register('tareKg', { valueAsNumber: true })}
+            />
+            <Field
+              type="number"
+              label={t('fleet.gcmKgLabel')}
+              hint={t('fleet.gcmKgHint')}
+              error={form.formState.errors.gcmKg?.message}
+              {...form.register('gcmKg', { valueAsNumber: true })}
+            />
+            <Field
+              label={t('fleet.primeRegoLabel', {
+                defaultValue: 'Prime Vehicle Registration',
+              })}
+              required
+              error={form.formState.errors.registration?.message}
+              {...form.register('registration')}
+            />
+            <FileInput
+              className="mb-0"
+              label={
+                <>
+                  {t('fleet.unitCoiLabel', {
+                    unit: VEHICLE_UNIT_ROLE_LABELS.POWERED,
+                    defaultValue: `${VEHICLE_UNIT_ROLE_LABELS.POWERED} — Certificate of Inspection (COI)`,
+                  })}{' '}
+                  <span className="text-[var(--status-danger)]">*</span>
+                </>
+              }
+              accept=".pdf,image/jpeg,image/png,image/webp"
+              fileName={rwcFile?.name ?? null}
+              onChange={(e) => {
+                setRwcFile(e.target.files?.[0] ?? null);
+                setRwcFormError(null);
+              }}
+            />
+          </div>
+
+          {/* Section 2: Separate Trailer Windows */}
+          {formTrailerRoles.length > 0 ? (
+            <div className="space-y-3">
+              <div>
+                <p className="font-display text-sm font-semibold text-clox-ink">
+                  {t('fleet.trailersSectionTitle', {
+                    defaultValue: '2. Trailer Details & COI Certificates',
+                  })}
+                </p>
+                <p className="mt-0.5 text-[11px] text-clox-mute">{t('fleet.multiUnitHint')}</p>
+              </div>
+              {formTrailerRoles.map((role) => (
+                <div
+                  key={role}
+                  className="rounded-clox-md border border-clox-border bg-clox-surface-alt p-4 space-y-3"
+                >
+                  <p className="font-display text-xs font-semibold uppercase tracking-wide text-clox-ink">
+                    {VEHICLE_UNIT_ROLE_LABELS[role]}
+                  </p>
+                  <Field
+                    label={t('fleet.unitRegoLabel', { unit: VEHICLE_UNIT_ROLE_LABELS[role] })}
+                    required
+                    value={unitRegs[role] ?? ''}
+                    onChange={(e) => {
+                      setUnitRegs((prev) => ({ ...prev, [role]: e.target.value }));
+                      setRwcFormError(null);
+                    }}
+                  />
+                  <FileInput
+                    className="mb-0"
+                    label={
+                      <>
+                        {t('fleet.unitCoiLabel', {
+                          unit: VEHICLE_UNIT_ROLE_LABELS[role],
+                          defaultValue: `${VEHICLE_UNIT_ROLE_LABELS[role]} — Certificate of Inspection (COI)`,
+                        })}{' '}
+                        <span className="text-[var(--status-danger)]">*</span>
+                      </>
+                    }
+                    accept=".pdf,image/jpeg,image/png,image/webp"
+                    fileName={unitRwcFiles[role]?.name ?? null}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] ?? null;
+                      setUnitRwcFiles((prev) => ({ ...prev, [role]: file }));
+                      setRwcFormError(null);
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          ) : null}
         </div>
         {rwcFormError || mutation.isError ? (
           <Notice tone="error" className="mb-0">

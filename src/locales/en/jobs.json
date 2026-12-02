@@ -175,6 +175,7 @@
     "totalWeightKgHint": "Total weight of the freight to be picked up and delivered.",
     "draftRestoredNotice": "We restored your in-progress job from this browser.",
     "clearSavedDraft": "Start fresh",
+    "repostJob": "Repost job",
     "wizard": {
       "stepPricing": "Pricing",
       "stepCargo": "Cargo",

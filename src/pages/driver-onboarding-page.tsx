@@ -316,6 +316,12 @@ function LicenceStep({
   const [licenceFile, setLicenceFile] = useState<File | null>(null);
   const [facePhotoFile, setFacePhotoFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [hasBfm, setHasBfm] = useState<boolean>(() => Boolean(data.driver.bfmDocument?.id));
+  const [bfmFile, setBfmFile] = useState<File | null>(null);
+  const [bfmError, setBfmError] = useState<string | null>(null);
+  const [hasDg, setHasDg] = useState<boolean>(() => Boolean(data.driver.dgDocument?.id));
+  const [dgFile, setDgFile] = useState<File | null>(null);
+  const [dgError, setDgError] = useState<string | null>(null);
   const chipIdx = PROFILE_CHIPS.indexOf(chip);
 
   const schema = z.object({
@@ -473,6 +479,28 @@ function LicenceStep({
         });
         facePhotoDocumentId = face?.id ?? null;
       }
+      let bfmDocumentId: string | null = hasBfm ? (data.driver.bfmDocument?.id ?? null) : null;
+      if (hasBfm && bfmFile) {
+        const bfm = await uploadAndConfirmDocument({
+          companyId,
+          driverId,
+          docType: 'BFM_CERTIFICATE',
+          file: bfmFile,
+          filenameFallback: 'bfm-certificate',
+        });
+        bfmDocumentId = bfm?.id ?? null;
+      }
+      let dgDocumentId: string | null = hasDg ? (data.driver.dgDocument?.id ?? null) : null;
+      if (hasDg && dgFile) {
+        const dg = await uploadAndConfirmDocument({
+          companyId,
+          driverId,
+          docType: 'DG_LICENCE',
+          file: dgFile,
+          filenameFallback: 'driver-dg-licence',
+        });
+        dgDocumentId = dg?.id ?? null;
+      }
       return submitDriverProfile({
         name: values.name.trim(),
         phone: values.phone.trim(),
@@ -488,6 +516,8 @@ function LicenceStep({
         nhvrAcknowledged: true,
         licenceDocumentId: uploaded.id,
         facePhotoDocumentId,
+        bfmDocumentId,
+        dgDocumentId,
       });
     },
     onSuccess: async () => {
@@ -513,8 +543,24 @@ function LicenceStep({
     const ok = await form.trigger(fields, { shouldFocus: true });
     if (chip === 'licence') {
       const missingFile = !licenceFile;
+      const missingBfm = hasBfm && !bfmFile && !data.driver.bfmDocument?.id;
+      const missingDg = hasDg && !dgFile && !data.driver.dgDocument?.id;
       setFileError(missingFile ? t('driverOnboarding.errorLicenceFileRequired') : null);
-      if (missingFile || !ok) return;
+      setBfmError(
+        missingBfm
+          ? t('driverOnboarding.errorBfmFileRequired', {
+              defaultValue: 'Upload your BFM certificate or uncheck the BFM option.',
+            })
+          : null,
+      );
+      setDgError(
+        missingDg
+          ? t('driverOnboarding.errorDgFileRequired', {
+              defaultValue: 'Upload your DG driver licence or uncheck the DG option.',
+            })
+          : null,
+      );
+      if (missingFile || missingBfm || missingDg || !ok) return;
     } else if (!ok) {
       return;
     }
@@ -722,6 +768,104 @@ function LicenceStep({
                 setFacePhotoFile(next);
               }}
             />
+
+            {/* Optional NHVAS BFM Certificate */}
+            <div className="rounded-clox-md border border-clox-border bg-clox-surface p-3.5 space-y-2.5">
+              <ChoiceCheck
+                checked={hasBfm}
+                onChange={(e) => {
+                  setHasBfm(e.target.checked);
+                  if (!e.target.checked) {
+                    setBfmFile(null);
+                    setBfmError(null);
+                  }
+                }}
+              >
+                <span className="text-sm font-medium text-clox-ink">
+                  {t('driverOnboarding.hasBfmLabel', {
+                    defaultValue: 'I hold a Basic Fatigue Management (BFM) certificate',
+                  })}
+                </span>
+              </ChoiceCheck>
+              <p className="text-xs text-clox-mute">
+                {t('driverOnboarding.hasBfmHint', {
+                  defaultValue:
+                    'Optional — only required if you drive under NHVAS BFM hours. Standard Hours drivers can leave this unchecked.',
+                })}
+              </p>
+              {hasBfm ? (
+                <FileInput
+                  className="mb-0"
+                  label={t('driverOnboarding.bfmUploadLabel', {
+                    defaultValue: 'BFM Certificate (PDF or photo)',
+                  })}
+                  required={!data.driver.bfmDocument?.id}
+                  hint={
+                    data.driver.bfmDocument?.id
+                      ? t('driverOnboarding.docAlreadyOnFile', {
+                          defaultValue: 'Certificate already on file — choose a file only to replace it.',
+                        })
+                      : undefined
+                  }
+                  accept="application/pdf,image/jpeg,image/png,image/webp"
+                  fileName={bfmFile?.name ?? null}
+                  error={bfmError}
+                  onChange={(e) => {
+                    setBfmFile(e.target.files?.[0] ?? null);
+                    setBfmError(null);
+                  }}
+                />
+              ) : null}
+            </div>
+
+            {/* Optional Dangerous Goods (DG) Driver Licence */}
+            <div className="rounded-clox-md border border-clox-border bg-clox-surface p-3.5 space-y-2.5">
+              <ChoiceCheck
+                checked={hasDg}
+                onChange={(e) => {
+                  setHasDg(e.target.checked);
+                  if (!e.target.checked) {
+                    setDgFile(null);
+                    setDgError(null);
+                  }
+                }}
+              >
+                <span className="text-sm font-medium text-clox-ink">
+                  {t('driverOnboarding.hasDgLabel', {
+                    defaultValue: 'I hold a Dangerous Goods (DG) driver licence',
+                  })}
+                </span>
+              </ChoiceCheck>
+              <p className="text-xs text-clox-mute">
+                {t('driverOnboarding.hasDgHint', {
+                  defaultValue:
+                    'Optional — required if you will be assigned to Dangerous Goods (ADG 7.9) loads.',
+                })}
+              </p>
+              {hasDg ? (
+                <FileInput
+                  className="mb-0"
+                  label={t('driverOnboarding.dgUploadLabel', {
+                    defaultValue: 'Dangerous Goods (DG) Driver Licence (PDF or photo)',
+                  })}
+                  required={!data.driver.dgDocument?.id}
+                  hint={
+                    data.driver.dgDocument?.id
+                      ? t('driverOnboarding.docAlreadyOnFile', {
+                          defaultValue: 'Certificate already on file — choose a file only to replace it.',
+                        })
+                      : undefined
+                  }
+                  accept="application/pdf,image/jpeg,image/png,image/webp"
+                  fileName={dgFile?.name ?? null}
+                  error={dgError}
+                  onChange={(e) => {
+                    setDgFile(e.target.files?.[0] ?? null);
+                    setDgError(null);
+                  }}
+                />
+              ) : null}
+            </div>
           </div>
         ) : null}
 

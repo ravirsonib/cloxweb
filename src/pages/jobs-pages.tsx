@@ -192,6 +192,12 @@ function senderJobBucket(job: JobSummary): SenderJobBucket {
   }
 }
 
+function canRepeatOrRepostJob(status: string): 'book_again' | 'repost' | null {
+  if (status === 'COMPLETED') return 'book_again';
+  if (status === 'CANCELLED' || status === 'EXPIRED') return 'repost';
+  return null;
+}
+
 function formatWhen(value: string | null | undefined) {
   if (!value) return null;
   const formatted = formatDateTime(value);
@@ -324,19 +330,27 @@ export function JobsListPage() {
             <p>{t('jobs.completedAt', { when: completed })}</p>
           ) : null}
         </div>
-        <div className="mt-2.5 flex justify-end border-t border-clox-border-soft pt-2">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              navigate(`/jobs/new?cloneFrom=${j.id}`);
-            }}
-            className="text-xs font-semibold text-clox-orange hover:underline"
-          >
-            {t('jobs.bookAgain', { defaultValue: 'Book again' })}
-          </button>
-        </div>
+        {(() => {
+          const repeatAction = canRepeatOrRepostJob(j.status);
+          if (!repeatAction) return null;
+          return (
+            <div className="mt-2.5 flex justify-end border-t border-clox-border-soft pt-2">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  navigate(`/jobs/new?cloneFrom=${j.id}`);
+                }}
+                className="text-xs font-semibold text-clox-orange hover:underline"
+              >
+                {repeatAction === 'book_again'
+                  ? t('jobs.bookAgain', { defaultValue: 'Book again' })
+                  : t('jobs.repostJob', { defaultValue: 'Repost job' })}
+              </button>
+            </div>
+          );
+        })()}
       </Link>
     );
   };
@@ -507,12 +521,22 @@ export function JobsListPage() {
                         {formatWhen(j.completedAt) ?? t('dash')}
                       </td>
                       <td className="px-4 py-3 text-xs">
-                        <Link
-                          to={`/jobs/new?cloneFrom=${j.id}`}
-                          className="font-semibold text-clox-orange hover:underline"
-                        >
-                          {t('jobs.bookAgain', { defaultValue: 'Book again' })}
-                        </Link>
+                        {(() => {
+                          const repeatAction = canRepeatOrRepostJob(j.status);
+                          if (!repeatAction) {
+                            return <span className="text-clox-faint">{t('dash')}</span>;
+                          }
+                          return (
+                            <Link
+                              to={`/jobs/new?cloneFrom=${j.id}`}
+                              className="font-semibold text-clox-orange hover:underline"
+                            >
+                              {repeatAction === 'book_again'
+                                ? t('jobs.bookAgain', { defaultValue: 'Book again' })
+                                : t('jobs.repostJob', { defaultValue: 'Repost job' })}
+                            </Link>
+                          );
+                        })()}
                       </td>
                     </tr>
                   );
@@ -742,6 +766,10 @@ function buildStopsFromForm(
     });
   }
 
+  const hasActiveExtraStops =
+    values.pricingModel === 'HOURLY' &&
+    ((values.extraPickups?.length ?? 0) > 0 || (values.extraDropoffs?.length ?? 0) > 0);
+
   rawStops.push({
     stopType: 'DROPOFF',
     addressLine: values.dropoffAddressLine?.trim() || dropoffDefaults.dropoffAddressLine,
@@ -750,7 +778,11 @@ function buildStopsFromForm(
     postcode: dropoffPostcode,
     lat: dropoffCoords.lat,
     lng: dropoffCoords.lng,
-    weightKg: positiveWeightKg(values.dropoffWeightKg, values.pickupWeightKg, fallbackWeightKg),
+    weightKg: positiveWeightKg(
+      hasActiveExtraStops ? values.dropoffWeightKg : values.pickupWeightKg,
+      values.pickupWeightKg,
+      fallbackWeightKg,
+    ),
     receiverName: values.receiverName?.trim() || undefined,
     receiverEmail: values.receiverEmail?.trim() || undefined,
   });
@@ -1506,7 +1538,8 @@ export function JobDraftForm({
         });
       }
       const isSingleStop =
-        values.extraPickups.length === 0 && values.extraDropoffs.length === 0;
+        values.pricingModel !== 'HOURLY' ||
+        (values.extraPickups.length === 0 && values.extraDropoffs.length === 0);
       const stopsPreview = buildStopsFromForm(
         isSingleStop
           ? { ...values, dropoffWeightKg: values.pickupWeightKg }
@@ -3767,7 +3800,18 @@ export function JobDraftForm({
                     })
               }
               error={form.formState.errors.pickupWeightKg?.message}
-              {...form.register('pickupWeightKg', { valueAsNumber: true })}
+              {...form.register('pickupWeightKg', {
+                valueAsNumber: true,
+                onChange: (e) => {
+                  if (!isMultiStop) {
+                    const nextVal = Number(e.target.value);
+                    if (Number.isFinite(nextVal) && nextVal > 0) {
+                      form.setValue('dropoffWeightKg', nextVal, { shouldValidate: false });
+                      form.setValue('deadWeightKg', nextVal, { shouldValidate: false });
+                    }
+                  }
+                },
+              })}
             />
 
             {/* Extra pickup weights (HOURLY only) */}
@@ -5622,14 +5666,20 @@ export function JobDetailPage() {
                     : t('jobs.editJob')}
                 </Link>
               ) : null}
-              {role === AppRole.SENDER ? (
-                <Link
-                  to={`/jobs/new?cloneFrom=${j.id}`}
-                  className="clox-btn clox-btn-secondary inline-flex"
-                >
-                  {t('jobs.bookAgain', { defaultValue: 'Book again' })}
-                </Link>
-              ) : null}
+              {(() => {
+                const repeatAction = role === AppRole.SENDER ? canRepeatOrRepostJob(j.status) : null;
+                if (!repeatAction) return null;
+                return (
+                  <Link
+                    to={`/jobs/new?cloneFrom=${j.id}`}
+                    className="clox-btn clox-btn-secondary inline-flex"
+                  >
+                    {repeatAction === 'book_again'
+                      ? t('jobs.bookAgain', { defaultValue: 'Book again' })
+                      : t('jobs.repostJob', { defaultValue: 'Repost job' })}
+                  </Link>
+                );
+              })()}
               {showPublish ? (
                 <Button
                   variant="cta"

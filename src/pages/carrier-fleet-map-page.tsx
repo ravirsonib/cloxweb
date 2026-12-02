@@ -16,6 +16,7 @@ import {
   type MapStopPin,
   type MapTruckItem,
 } from '@/features/maps';
+import { formatStopNumber, formatStopTypeLabel } from '@/lib/trip-stops';
 import { AppRole } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
 
@@ -269,7 +270,8 @@ export function CarrierFleetMapPage() {
                       </p>
                       {trip.nextStop ? (
                         <p className="mt-0.5 text-xs text-clox-faint">
-                          Next: #{trip.nextStop.sequence + 1} {trip.nextStop.stopType}
+                          Next: Stop {formatStopNumber(trip.nextStop.sequence)} ·{' '}
+                          {formatStopTypeLabel(trip.nextStop.stopType)}
                           {trip.nextStop.suburb ? ` · ${trip.nextStop.suburb}` : ''}
                         </p>
                       ) : null}

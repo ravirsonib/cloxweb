@@ -13,10 +13,15 @@ export {
   PaginationBar,
   ResponsiveDataView,
   ViewModeToggle,
+  compareSortValues,
   dataCardClassName,
   useClientPagination,
   useDataViewMode,
+  useTableSort,
   type DataViewMode,
+  type SortDirection,
+  type SortValue,
+  type TableSortController,
 } from './data-view';
 export {
   DistributionBars,

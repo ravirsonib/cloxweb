@@ -240,6 +240,7 @@ export {
   reportDriverTripDefect,
   getMyDriverSchedule,
   requestDriverTimeOff,
+  attachDriverScheduleDocument,
   cancelDriverSchedule,
   type DriverOnboarding,
   type DriverInvitePeek,

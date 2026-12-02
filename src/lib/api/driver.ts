@@ -147,6 +147,7 @@ export type DriverTimeOffRequestInput = {
   isAllDay?: boolean;
   reason?: string;
   notes?: string;
+  supportingDocumentId?: string | null;
 };
 
 /** Own schedule / time-off entries for the signed-in driver. */
@@ -161,6 +162,13 @@ export function getMyDriverSchedule(from?: string, to?: string) {
 /** Request time-off / set an availability window for the signed-in driver. */
 export function requestDriverTimeOff(payload: DriverTimeOffRequestInput) {
   return http.post<DriverScheduleEntryItem>('/driver/schedule', payload).then((r) => r.data);
+}
+
+/** Attach or replace an optional supporting document (e.g. medical certificate) on an existing schedule entry. */
+export function attachDriverScheduleDocument(id: string, supportingDocumentId: string) {
+  return http
+    .patch<DriverScheduleEntryItem>(`/driver/schedule/${id}/document`, { supportingDocumentId })
+    .then((r) => r.data);
 }
 
 /** Cancel a pending or future schedule entry owned by the signed-in driver. */

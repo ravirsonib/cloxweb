@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router-dom';
 import { EmptyBlock, LoadingBlock } from '@/components/status-blocks';
@@ -9,6 +9,7 @@ import {
   DataCardList,
   DataTable,
   Field,
+  FileInput,
   Notice,
   PaginationBar,
   ResponsiveDataView,
@@ -21,10 +22,14 @@ import {
   useToast,
 } from '@/components/ui';
 import {
+  attachDriverScheduleDocument,
   cancelDriverSchedule,
+  getDriverOnboarding,
   getErrorDetail,
   getMyDriverSchedule,
+  openDocumentContent,
   requestDriverTimeOff,
+  uploadAndConfirmDocument,
   type DriverScheduleEntryItem,
   type DriverTimeOffType,
 } from '@/lib/api';
@@ -63,6 +68,12 @@ function isCancellable(entry: DriverScheduleEntryItem): boolean {
   return new Date(entry.endAt).getTime() > Date.now();
 }
 
+/** Driver can attach a supporting document (e.g. medical certificate) while leave is pending or approved. */
+function canAttachSupportingDoc(entry: DriverScheduleEntryItem): boolean {
+  if (entry.status === 'CANCELLED' || entry.status === 'REJECTED') return false;
+  return entry.type !== 'OVERTIME_AVAILABLE';
+}
+
 export function DriverSchedulePage() {
   const { t } = useTranslation('common');
   const role = useAuthStore((s) => s.role);
@@ -75,6 +86,10 @@ export function DriverSchedulePage() {
   const [startAt, setStartAt] = useState('');
   const [endAt, setEndAt] = useState('');
   const [reason, setReason] = useState('');
+  const [supportingFile, setSupportingFile] = useState<File | null>(null);
+  const [attachingEntryId, setAttachingEntryId] = useState<string | null>(null);
+  const [lateAttachTargetId, setLateAttachTargetId] = useState<string | null>(null);
+  const lateAttachInputRef = useRef<HTMLInputElement | null>(null);
 
   const scheduleQuery = useQuery({
     queryKey: ['driver', 'schedule', 'mine'],
@@ -83,17 +98,52 @@ export function DriverSchedulePage() {
     staleTime: 5_000,
   });
 
+  const onboardingQuery = useQuery({
+    queryKey: ['driver', 'onboarding'],
+    queryFn: () => getDriverOnboarding(),
+    enabled: role === AppRole.DRIVER,
+    staleTime: 60_000,
+  });
+
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ['driver', 'schedule', 'mine'] });
 
+  async function resolveDriverCompanyIds(): Promise<{ companyId: string; driverId: string }> {
+    const profile = onboardingQuery.data ?? (await getDriverOnboarding());
+    const companyId = profile.company?.id;
+    const driverId = profile.driver?.id;
+    if (!companyId || !driverId) {
+      throw new Error(
+        t('driverSchedule.companyRequiredForUpload', {
+          defaultValue: 'Your driver profile must be linked to a carrier before uploading documents.',
+        }),
+      );
+    }
+    return { companyId, driverId };
+  }
+
   const requestMutation = useMutation({
-    mutationFn: () =>
-      requestDriverTimeOff({
+    mutationFn: async () => {
+      let supportingDocumentId: string | undefined;
+      if (supportingFile && type !== 'OVERTIME_AVAILABLE') {
+        const { companyId, driverId } = await resolveDriverCompanyIds();
+        const uploaded = await uploadAndConfirmDocument({
+          companyId,
+          driverId,
+          docType: 'OTHER',
+          file: supportingFile,
+          filenameFallback: 'leave-supporting-doc',
+        });
+        supportingDocumentId = uploaded.id;
+      }
+      return requestDriverTimeOff({
         type,
         startAt: new Date(startAt).toISOString(),
         endAt: new Date(endAt).toISOString(),
         reason: reason.trim() || undefined,
-      }),
+        supportingDocumentId,
+      });
+    },
     onSuccess: async () => {
       toast.success(
         t('driverSchedule.requestSuccess', {
@@ -105,10 +155,45 @@ export function DriverSchedulePage() {
       setStartAt('');
       setEndAt('');
       setReason('');
+      setSupportingFile(null);
       await invalidate();
     },
     // Inline Notice in the form shows the API error — do not also toast (duplicate).
   });
+
+  async function handleLateAttachFile(entryId: string, file: File) {
+    setAttachingEntryId(entryId);
+    try {
+      const { companyId, driverId } = await resolveDriverCompanyIds();
+      const uploaded = await uploadAndConfirmDocument({
+        companyId,
+        driverId,
+        docType: 'OTHER',
+        file,
+        filenameFallback: 'leave-supporting-doc',
+      });
+      await attachDriverScheduleDocument(entryId, uploaded.id);
+      toast.success(
+        t('driverSchedule.documentAttached', {
+          defaultValue: 'Supporting document attached to your leave request.',
+        }),
+      );
+      await invalidate();
+    } catch (err) {
+      toast.error(getErrorDetail(err));
+    } finally {
+      setAttachingEntryId(null);
+      setLateAttachTargetId(null);
+    }
+  }
+
+  async function handleOpenDocument(documentId: string) {
+    try {
+      await openDocumentContent(documentId);
+    } catch (err) {
+      toast.error(getErrorDetail(err));
+    }
+  }
 
   const cancelMutation = useMutation({
     mutationFn: (id: string) => cancelDriverSchedule(id),
@@ -281,6 +366,41 @@ export function DriverSchedulePage() {
               })}
               maxLength={500}
             />
+            {type !== 'OVERTIME_AVAILABLE' ? (
+              <div className="mt-3">
+                <FileInput
+                  label={t('driverSchedule.supportingDocLabel', {
+                    defaultValue: 'Supporting document (optional)',
+                  })}
+                  hint={
+                    type === 'MEDICAL_LEAVE' || type === 'PERSONAL'
+                      ? t('driverSchedule.supportingDocMedicalHint', {
+                          defaultValue:
+                            'Optional — attach a Medical Certificate or Statutory Declaration (PDF or photo). You can submit now and attach it later.',
+                        })
+                      : t('driverSchedule.supportingDocGeneralHint', {
+                          defaultValue: 'Optional — PDF or photo (JPG, PNG, WebP).',
+                        })
+                  }
+                  accept="application/pdf,image/jpeg,image/png,image/webp"
+                  capture="environment"
+                  fileName={supportingFile?.name ?? null}
+                  onChange={(e) => {
+                    requestMutation.reset();
+                    setSupportingFile(e.target.files?.[0] ?? null);
+                  }}
+                />
+                {supportingFile ? (
+                  <button
+                    type="button"
+                    className="mt-1.5 text-xs font-medium text-clox-mute underline hover:text-clox-ink"
+                    onClick={() => setSupportingFile(null)}
+                  >
+                    {t('driverSchedule.removeSupportingDoc', { defaultValue: 'Remove file' })}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             {requestMutation.isError ? (
               <Notice tone="error" className="mt-3">
                 {getErrorDetail(requestMutation.error)}
@@ -316,6 +436,21 @@ export function DriverSchedulePage() {
           {getErrorDetail(scheduleQuery.error)}
         </Notice>
       ) : null}
+
+      <input
+        ref={lateAttachInputRef}
+        type="file"
+        accept="application/pdf,image/jpeg,image/png,image/webp"
+        capture="environment"
+        className="sr-only"
+        onChange={(e) => {
+          const file = e.target.files?.[0] ?? null;
+          e.target.value = '';
+          if (file && lateAttachTargetId) {
+            void handleLateAttachFile(lateAttachTargetId, file);
+          }
+        }}
+      />
 
       {!scheduleQuery.isLoading && !scheduleQuery.isError ? (
         items.length === 0 ? (
@@ -355,17 +490,46 @@ export function DriverSchedulePage() {
                           {row.rejectionReason}
                         </p>
                       ) : null}
-                      {isCancellable(row) ? (
-                        <div className="mt-3">
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            size="sm"
-                            disabled={cancelMutation.isPending}
-                            onClick={() => void handleCancel(row)}
-                          >
-                            {t('driverSchedule.cancelEntry', { defaultValue: 'Cancel' })}
-                          </Button>
+                      {row.supportingDocumentId || canAttachSupportingDoc(row) || isCancellable(row) ? (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {row.supportingDocumentId ? (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => void handleOpenDocument(row.supportingDocumentId!)}
+                            >
+                              {t('driverSchedule.viewDocument', { defaultValue: 'View document' })}
+                            </Button>
+                          ) : canAttachSupportingDoc(row) ? (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              disabled={attachingEntryId === row.id}
+                              onClick={() => {
+                                setLateAttachTargetId(row.id);
+                                lateAttachInputRef.current?.click();
+                              }}
+                            >
+                              {attachingEntryId === row.id
+                                ? t('loading')
+                                : t('driverSchedule.attachDocument', {
+                                    defaultValue: 'Attach document',
+                                  })}
+                            </Button>
+                          ) : null}
+                          {isCancellable(row) ? (
+                            <Button
+                              type="button"
+                              variant="destructive"
+                              size="sm"
+                              disabled={cancelMutation.isPending}
+                              onClick={() => void handleCancel(row)}
+                            >
+                              {t('driverSchedule.cancelEntry', { defaultValue: 'Cancel' })}
+                            </Button>
+                          ) : null}
                         </div>
                       ) : null}
                     </div>
@@ -415,17 +579,46 @@ export function DriverSchedulePage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 align-top text-right">
-                        {isCancellable(row) ? (
+                        {row.supportingDocumentId || canAttachSupportingDoc(row) || isCancellable(row) ? (
                           <ActionGroup>
-                            <Button
-                              type="button"
-                              variant="destructive"
-                              size="sm"
-                              disabled={cancelMutation.isPending}
-                              onClick={() => void handleCancel(row)}
-                            >
-                              {t('driverSchedule.cancelEntry', { defaultValue: 'Cancel' })}
-                            </Button>
+                            {row.supportingDocumentId ? (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => void handleOpenDocument(row.supportingDocumentId!)}
+                              >
+                                {t('driverSchedule.viewDocument', { defaultValue: 'View document' })}
+                              </Button>
+                            ) : canAttachSupportingDoc(row) ? (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                disabled={attachingEntryId === row.id}
+                                onClick={() => {
+                                  setLateAttachTargetId(row.id);
+                                  lateAttachInputRef.current?.click();
+                                }}
+                              >
+                                {attachingEntryId === row.id
+                                  ? t('loading')
+                                  : t('driverSchedule.attachDocument', {
+                                      defaultValue: 'Attach document',
+                                    })}
+                              </Button>
+                            ) : null}
+                            {isCancellable(row) ? (
+                              <Button
+                                type="button"
+                                variant="destructive"
+                                size="sm"
+                                disabled={cancelMutation.isPending}
+                                onClick={() => void handleCancel(row)}
+                              >
+                                {t('driverSchedule.cancelEntry', { defaultValue: 'Cancel' })}
+                              </Button>
+                            ) : null}
                           </ActionGroup>
                         ) : (
                           <span className="text-xs text-clox-faint">{t('dash')}</span>

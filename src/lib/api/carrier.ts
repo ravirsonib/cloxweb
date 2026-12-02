@@ -511,6 +511,7 @@ export type DriverScheduleEntryItem = {
   isAllDay: boolean;
   reason: string | null;
   notes: string | null;
+  supportingDocumentId?: string | null;
   rejectionReason: string | null;
   driver?: {
     id: string;

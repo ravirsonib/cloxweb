@@ -1125,26 +1125,44 @@ export function CarrierDriversPage() {
                             Note: {row.rejectionReason}
                           </p>
                         ) : null}
-                        {row.status === 'PENDING' ? (
-                          <div className="mt-3 flex gap-2">
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              disabled={reviewScheduleMutation.isPending}
-                              onClick={() => void handleApproveSchedule(row)}
-                            >
-                              {t('drivers.scheduleApprove', { defaultValue: 'Approve' })}
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="destructive"
-                              size="sm"
-                              disabled={reviewScheduleMutation.isPending}
-                              onClick={() => handleOpenRejectModal(row)}
-                            >
-                              {t('drivers.scheduleReject', { defaultValue: 'Reject' })}
-                            </Button>
+                        {row.supportingDocumentId || row.status === 'PENDING' ? (
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {row.supportingDocumentId ? (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() =>
+                                  void openDocumentContent(row.supportingDocumentId!).catch((err) =>
+                                    toast.error(getErrorDetail(err)),
+                                  )
+                                }
+                              >
+                                {t('driverSchedule.viewDocument', { defaultValue: 'View document' })}
+                              </Button>
+                            ) : null}
+                            {row.status === 'PENDING' ? (
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  disabled={reviewScheduleMutation.isPending}
+                                  onClick={() => void handleApproveSchedule(row)}
+                                >
+                                  {t('drivers.scheduleApprove', { defaultValue: 'Approve' })}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="destructive"
+                                  size="sm"
+                                  disabled={reviewScheduleMutation.isPending}
+                                  onClick={() => handleOpenRejectModal(row)}
+                                >
+                                  {t('drivers.scheduleReject', { defaultValue: 'Reject' })}
+                                </Button>
+                              </>
+                            ) : null}
                           </div>
                         ) : null}
                       </div>
@@ -1215,26 +1233,44 @@ export function CarrierDriversPage() {
                           </span>
                         </td>
                         <td className="px-4 py-3 align-top text-right">
-                          {row.status === 'PENDING' ? (
+                          {row.supportingDocumentId || row.status === 'PENDING' ? (
                             <ActionGroup>
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                disabled={reviewScheduleMutation.isPending}
-                                onClick={() => void handleApproveSchedule(row)}
-                              >
-                                {t('drivers.scheduleApprove', { defaultValue: 'Approve' })}
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="destructive"
-                                size="sm"
-                                disabled={reviewScheduleMutation.isPending}
-                                onClick={() => handleOpenRejectModal(row)}
-                              >
-                                {t('drivers.scheduleReject', { defaultValue: 'Reject' })}
-                              </Button>
+                              {row.supportingDocumentId ? (
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() =>
+                                    void openDocumentContent(row.supportingDocumentId!).catch((err) =>
+                                      toast.error(getErrorDetail(err)),
+                                    )
+                                  }
+                                >
+                                  {t('driverSchedule.viewDocument', { defaultValue: 'View document' })}
+                                </Button>
+                              ) : null}
+                              {row.status === 'PENDING' ? (
+                                <>
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled={reviewScheduleMutation.isPending}
+                                    onClick={() => void handleApproveSchedule(row)}
+                                  >
+                                    {t('drivers.scheduleApprove', { defaultValue: 'Approve' })}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="destructive"
+                                    size="sm"
+                                    disabled={reviewScheduleMutation.isPending}
+                                    onClick={() => handleOpenRejectModal(row)}
+                                  >
+                                    {t('drivers.scheduleReject', { defaultValue: 'Reject' })}
+                                  </Button>
+                                </>
+                              ) : null}
                             </ActionGroup>
                           ) : (
                             <span className="text-xs text-clox-faint">—</span>

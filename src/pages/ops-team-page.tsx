@@ -21,11 +21,13 @@ import {
 import { EmptyBlock, LoadingBlock } from '@/components/status-blocks';
 import {
   Button,
+  DataTable,
   Kpi,
   KpiStrip,
   Notice,
   StatusPill,
   TextArea,
+  useTableSort,
   type StatusPillTone,
 } from '@/components/ui';
 import {
@@ -92,6 +94,16 @@ export function OpsTeamPage() {
       return true;
     });
   }, [members, search, slaFilter]);
+
+  const rosterSort = useTableSort(filteredMembers, {
+    name: (m) => m.name || m.email,
+    territory: (m) => m.territoryCode || 'UNASSIGNED',
+    status: (m) => m.status,
+    sla: (m) => m.slaStatus,
+    tasks: (m) => m.openTasksCount,
+    pipeline: (m) => m.pipelineCount,
+    accrual: (m) => m.accruedRevenueCents,
+  });
 
   const totalPipeline = members.reduce((sum, m) => sum + m.pipelineCount, 0);
   const totalOverdue = members.reduce((sum, m) => sum + m.overdueTasksCount, 0);
@@ -217,80 +229,90 @@ export function OpsTeamPage() {
           </div>
         </div>
 
-        {filteredMembers.length > 0 ? (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-clox-surface-alt/70 text-xs font-semibold uppercase tracking-wider text-clox-mute">
-                <tr>
-                  <th className="px-4 py-3 rounded-l-lg">BDE Name & Contact</th>
-                  <th className="px-4 py-3">Territory</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">SLA Status</th>
-                  <th className="px-4 py-3">Open / Overdue Tasks</th>
-                  <th className="px-4 py-3">Pipeline</th>
-                  <th className="px-4 py-3">5% Accrual</th>
-                  <th className="px-4 py-3 text-right rounded-r-lg">Action</th>
+        {rosterSort.sortedRows.length > 0 ? (
+          <div className="mt-4">
+            <DataTable
+              minWidthClassName="min-w-[54rem]"
+              headers={[
+                'BDE Name & Contact',
+                'Territory',
+                'Status',
+                'SLA Status',
+                'Open / Overdue Tasks',
+                'Pipeline',
+                '5% Accrual',
+                'Action',
+              ]}
+              headerClassNames={[
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                'text-right',
+                'text-right',
+              ]}
+              sortKeys={['name', 'territory', 'status', 'sla', 'tasks', 'pipeline', 'accrual', null]}
+              sort={rosterSort}
+            >
+              {rosterSort.sortedRows.map((member) => (
+                <tr key={member.id} className="border-t border-clox-border-soft hover:bg-clox-surface-alt/40 transition-colors">
+                  <td className="px-4 py-3.5">
+                    <p className="font-semibold text-clox-ink">{member.name || 'Unnamed BDE'}</p>
+                    <p className="text-xs text-clox-mute">{member.email}</p>
+                    {member.phone ? (
+                      <p className="text-xs text-clox-mute">{member.phone}</p>
+                    ) : null}
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <span className="font-mono text-xs font-bold text-clox-ink bg-clox-surface-alt px-2 py-0.5 rounded">
+                      {member.territoryCode || 'UNASSIGNED'}
+                    </span>
+                    {member.territoryName ? (
+                      <p className="text-xs text-clox-mute mt-0.5">{member.territoryName}</p>
+                    ) : null}
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <StatusPill tone={member.active ? 'ok' : 'warn'}>
+                      {member.status}
+                    </StatusPill>
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <StatusPill tone={slaTone(member.slaStatus)}>
+                      {slaIcon(member.slaStatus)}
+                      {member.slaStatus}
+                    </StatusPill>
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <p className="font-medium text-clox-ink">
+                      {member.openTasksCount} open
+                      {member.overdueTasksCount > 0 ? (
+                        <span className="ml-1 text-rose-600 font-bold">
+                          ({member.overdueTasksCount} overdue)
+                        </span>
+                      ) : null}
+                    </p>
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <span className="inline-flex items-center gap-1 font-semibold text-clox-ink">
+                      <TrendingUp className="h-3.5 w-3.5 text-emerald-600" />
+                      {member.pipelineCount} leads
+                    </span>
+                  </td>
+                  <td className="px-4 py-3.5 text-right font-mono tabular-nums font-medium text-clox-ink">
+                    {formatCurrency(member.accruedRevenueCents)}
+                  </td>
+                  <td className="px-4 py-3.5 text-right">
+                    <Link to={`/ops/team/${member.id}`}>
+                      <Button variant="secondary" className="text-xs">
+                        Inspect &rarr;
+                      </Button>
+                    </Link>
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-clox-border">
-                {filteredMembers.map((member) => (
-                  <tr key={member.id} className="hover:bg-clox-surface-alt/40 transition-colors">
-                    <td className="px-4 py-3.5">
-                      <p className="font-semibold text-clox-ink">{member.name || 'Unnamed BDE'}</p>
-                      <p className="text-xs text-clox-mute">{member.email}</p>
-                      {member.phone ? (
-                        <p className="text-xs text-clox-mute">{member.phone}</p>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <span className="font-mono text-xs font-bold text-clox-ink bg-clox-surface-alt px-2 py-0.5 rounded">
-                        {member.territoryCode || 'UNASSIGNED'}
-                      </span>
-                      {member.territoryName ? (
-                        <p className="text-xs text-clox-mute mt-0.5">{member.territoryName}</p>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <StatusPill tone={member.active ? 'ok' : 'warn'}>
-                        {member.status}
-                      </StatusPill>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <StatusPill tone={slaTone(member.slaStatus)}>
-                        {slaIcon(member.slaStatus)}
-                        {member.slaStatus}
-                      </StatusPill>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <p className="font-medium text-clox-ink">
-                        {member.openTasksCount} open
-                        {member.overdueTasksCount > 0 ? (
-                          <span className="ml-1 text-rose-600 font-bold">
-                            ({member.overdueTasksCount} overdue)
-                          </span>
-                        ) : null}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <span className="inline-flex items-center gap-1 font-semibold text-clox-ink">
-                        <TrendingUp className="h-3.5 w-3.5 text-emerald-600" />
-                        {member.pipelineCount} leads
-                      </span>
-                    </td>
-                    <td className="px-4 py-3.5 font-mono font-medium text-clox-ink">
-                      {formatCurrency(member.accruedRevenueCents)}
-                    </td>
-                    <td className="px-4 py-3.5 text-right">
-                      <Link to={`/ops/team/${member.id}`}>
-                        <Button variant="secondary" className="text-xs">
-                          Inspect &rarr;
-                        </Button>
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              ))}
+            </DataTable>
           </div>
         ) : (
           <EmptyBlock
@@ -328,6 +350,14 @@ export function OpsTeamDetailPage() {
   });
 
   const member = query.data;
+  const prospectRows = useMemo(() => member?.prospects ?? [], [member?.prospects]);
+  const prospectsSort = useTableSort(prospectRows, {
+    company: (p) => p.legalName,
+    type: (p) => p.companyType,
+    stage: (p) => p.stage,
+    contact: (p) => p.contactName || p.email || '',
+    date: (p) => new Date(p.createdAt).getTime(),
+  });
 
   if (query.isLoading) {
     return <LoadingBlock label="Loading BDE telemetry and queue..." />;
@@ -551,39 +581,33 @@ export function OpsTeamDetailPage() {
             </Link>
           </div>
 
-          {member.prospects.length > 0 ? (
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-clox-surface-alt/70 text-xs font-semibold uppercase tracking-wider text-clox-mute">
-                  <tr>
-                    <th className="px-4 py-3 rounded-l-lg">Company Name</th>
-                    <th className="px-4 py-3">Type</th>
-                    <th className="px-4 py-3">Stage</th>
-                    <th className="px-4 py-3">Contact</th>
-                    <th className="px-4 py-3 rounded-r-lg">Date Added</th>
+          {prospectsSort.sortedRows.length > 0 ? (
+            <div className="mt-4">
+              <DataTable
+                minWidthClassName="min-w-[38rem]"
+                headers={['Company Name', 'Type', 'Stage', 'Contact', 'Date Added']}
+                sortKeys={['company', 'type', 'stage', 'contact', 'date']}
+                sort={prospectsSort}
+              >
+                {prospectsSort.sortedRows.map((p) => (
+                  <tr key={p.id} className="border-t border-clox-border-soft hover:bg-clox-surface-alt/40 transition-colors">
+                    <td className="px-4 py-3 font-semibold text-clox-ink">{p.legalName}</td>
+                    <td className="px-4 py-3 text-xs font-bold uppercase tracking-wider text-clox-mute">
+                      {p.companyType}
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusPill tone="info">{p.stage}</StatusPill>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-clox-mute">
+                      {p.contactName || '-'}
+                      {p.email ? ` · ${p.email}` : ''}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-clox-mute">
+                      {new Date(p.createdAt).toLocaleDateString()}
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-clox-border">
-                  {member.prospects.map((p) => (
-                    <tr key={p.id} className="hover:bg-clox-surface-alt/40 transition-colors">
-                      <td className="px-4 py-3 font-semibold text-clox-ink">{p.legalName}</td>
-                      <td className="px-4 py-3 text-xs font-bold uppercase tracking-wider text-clox-mute">
-                        {p.companyType}
-                      </td>
-                      <td className="px-4 py-3">
-                        <StatusPill tone="info">{p.stage}</StatusPill>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-clox-mute">
-                        {p.contactName || '-'}
-                        {p.email ? ` · ${p.email}` : ''}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-clox-mute">
-                        {new Date(p.createdAt).toLocaleDateString()}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                ))}
+              </DataTable>
             </div>
           ) : (
             <EmptyBlock

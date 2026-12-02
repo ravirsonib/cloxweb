@@ -26,9 +26,11 @@ import { LoadingBlock } from '@/components/status-blocks';
 import {
   AnimatedNumber,
   Button,
+  DataTable,
   InteractiveChart,
   Notice,
   StatusPill,
+  useTableSort,
   useToast,
   type ChartDataItem,
 } from '@/components/ui';
@@ -192,6 +194,87 @@ export function FinancePage() {
       setExportingCsv(false);
     }
   }
+
+  const topSenderRows = useMemo(
+    () => financeQuery.data?.companies?.topSenders ?? [],
+    [financeQuery.data?.companies?.topSenders],
+  );
+  const topCarrierRows = useMemo(
+    () => financeQuery.data?.companies?.topCarriers ?? [],
+    [financeQuery.data?.companies?.topCarriers],
+  );
+  const regionalRows = useMemo(
+    () => financeQuery.data?.regionalBreakdown ?? [],
+    [financeQuery.data?.regionalBreakdown],
+  );
+  const cycleRows = useMemo(() => cyclesQuery.data?.items ?? [], [cyclesQuery.data?.items]);
+  const discrepancyRows = useMemo(
+    () => reconcileQuery.data?.discrepancies ?? [],
+    [reconcileQuery.data?.discrepancies],
+  );
+  const cycleLineRows = useMemo(
+    () => cycleDetailQuery.data?.settlementLines ?? [],
+    [cycleDetailQuery.data?.settlementLines],
+  );
+
+  const sendersSort = useTableSort(topSenderRows, {
+    name: (s) => s.name,
+    jobs: (s) => s.jobsCount,
+    spend: (s) => s.spendCents,
+    surcharges: (s) => s.surchargesCents,
+    avgSpend: (s) => (s.jobsCount > 0 ? Math.round(s.spendCents / s.jobsCount) : 0),
+  });
+  const carriersSort = useTableSort(topCarrierRows, {
+    name: (c) => c.name,
+    trips: (c) => c.tripsCount,
+    earnings: (c) => c.earningsCents,
+    paid: (c) => c.paidCents,
+    clearing: (c) => c.clearingCents,
+  });
+  const regionalSort = useTableSort(regionalRows, {
+    code: (r) => r.regionCode,
+    name: (r) => r.regionName,
+    jobs: (r) => r.jobsCount,
+    gmv: (r) => r.gmvCents,
+    platform: (r) => r.platformRevenueCents,
+    stateShare: (r) => r.stateShareCents,
+    localShare: (r) => r.localShareCents,
+  });
+  const cyclesSort = useTableSort(cycleRows, {
+    cycleNumber: (c) => c.cycleNumber,
+    periodStart: (c) => new Date(c.periodStart).getTime(),
+    scheduledAt: (c) => new Date(c.scheduledDisburseAt).getTime(),
+    total: (c) => (c.status === 'COMPLETED' ? c.totalDisbursedCents : c.totalAccruedCents),
+    carrier: (c) => c.carrierPayoutCents,
+    admin: (c) => c.adminPayoutCents,
+    hq: (c) => c.hqHoldingCents,
+    status: (c) => c.status,
+  });
+  const discrepanciesSort = useTableSort(discrepancyRows, {
+    severity: (d) => d.severity,
+    kind: (d) => d.kind,
+    entityType: (d) => d.entityType,
+    entityId: (d) => d.entityId,
+    variance: (d) =>
+      d.expectedCents !== undefined && d.actualCents !== undefined
+        ? Math.abs(d.actualCents - d.expectedCents)
+        : null,
+    message: (d) => d.message,
+  });
+  const cycleLinesSort = useTableSort(cycleLineRows, {
+    jobTitle: (l) => l.job.title,
+    recipientType: (l) => l.recipientType,
+    recipientName: (l) =>
+      l.recipientType === 'CARRIER_COMPANY'
+        ? l.job.assignment?.carrierCompany?.legalName ?? 'Carrier Company'
+        : l.recipientType === 'ADMIN_PARTNER'
+          ? l.adminUser?.name ?? l.adminUser?.email ?? 'Admin Partner'
+          : 'Clox HQ Platform Holding',
+    gross: (l) => l.grossFareCents,
+    sharePercent: (l) => l.sharePercent,
+    amount: (l) => l.amountCents,
+    status: (l) => l.status,
+  });
 
   if (role !== AdminRole.SUPER_ADMIN) return <Navigate to="/" replace />;
   if (financeQuery.isLoading && mainTab === 'overview') {
@@ -890,93 +973,123 @@ export function FinancePage() {
               </div>
             </div>
 
-            <div className="mt-4 overflow-x-auto">
+            <div className="mt-4">
               {leaderboardTab === 'senders' ? (
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-clox-border-soft text-xs text-clox-mute">
-                      <th className="pb-3 font-medium">{t('finance.leaderboard.rank', { defaultValue: 'Rank' })}</th>
-                      <th className="pb-3 font-medium">{t('finance.leaderboard.senderOrg', { defaultValue: 'Sender Organization' })}</th>
-                      <th className="pb-3 font-medium">{t('finance.leaderboard.jobs', { defaultValue: 'Deliveries' })}</th>
-                      <th className="pb-3 font-medium">{t('finance.leaderboard.grossSpend', { defaultValue: 'Freight Spend (Gross)' })}</th>
-                      <th className="pb-3 font-medium">{t('finance.leaderboard.surcharges', { defaultValue: 'Surcharges' })}</th>
-                      <th className="pb-3 font-medium">{t('finance.leaderboard.avgSpend', { defaultValue: 'Average Spend' })}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-clox-border-soft">
-                    {data?.companies?.topSenders?.length ? (
-                      data.companies.topSenders.map((s, idx) => {
-                        const avgSpend = s.jobsCount > 0 ? Math.round(s.spendCents / s.jobsCount) : 0;
-                        return (
-                          <tr key={s.id} className="hover:bg-clox-surface-alt/50 transition">
-                            <td className="py-3 font-bold text-clox-mute">#{idx + 1}</td>
-                            <td className="py-3 font-semibold text-clox-ink">
-                              <div className="flex items-center gap-2">
-                                <Building2 className="h-4 w-4 text-clox-orange shrink-0" />
-                                <span>{s.name}</span>
-                              </div>
-                            </td>
-                            <td className="py-3 text-clox-mute">{s.jobsCount} {t('finance.leaderboard.jobs', { defaultValue: 'jobs' })}</td>
-                            <td className="py-3 font-bold text-clox-ink">{formatDollars(s.spendCents)}</td>
-                            <td className="py-3 text-clox-mute">{formatDollars(s.surchargesCents)}</td>
-                            <td className="py-3 text-xs text-clox-faint">{formatDollars(avgSpend)}</td>
-                          </tr>
-                        );
-                      })
-                    ) : (
-                      <tr>
-                        <td colSpan={6} className="py-6 text-center text-sm text-clox-faint">
-                          {t('finance.leaderboard.noSenders', { defaultValue: 'No sender spending recorded for this period.' })}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              ) : (
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-clox-border-soft text-xs text-clox-mute">
-                      <th className="pb-3 font-medium">{t('finance.leaderboard.rank', { defaultValue: 'Rank' })}</th>
-                      <th className="pb-3 font-medium">{t('finance.leaderboard.carrierOrg', { defaultValue: 'Transport Carrier' })}</th>
-                      <th className="pb-3 font-medium">{t('finance.leaderboard.trips', { defaultValue: 'Completed Trips' })}</th>
-                      <th className="pb-3 font-medium">{t('finance.leaderboard.netEarned', { defaultValue: 'Net earnings (carrier share)' })}</th>
-                      <th className="pb-3 font-medium">{t('finance.carrier.paidOut', { defaultValue: 'Paid via Stripe' })}</th>
-                      <th className="pb-3 font-medium">
-                        {clearingDays === 0
-                          ? t('finance.carrier.clearingImmediate', { defaultValue: 'Immediate Clearing' })
-                          : t('finance.carrier.clearingHold', {
-                              days: clearingDays,
-                              defaultValue: `${clearingDays}-Day Clearing`,
-                            })}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-clox-border-soft">
-                    {data?.companies?.topCarriers?.length ? (
-                      data.companies.topCarriers.map((c, idx) => (
-                        <tr key={c.id} className="hover:bg-clox-surface-alt/50 transition">
-                          <td className="py-3 font-bold text-clox-mute">#{idx + 1}</td>
-                          <td className="py-3 font-semibold text-clox-ink">
+                <DataTable
+                  minWidthClassName="min-w-[44rem]"
+                  headers={[
+                    t('finance.leaderboard.rank', { defaultValue: 'Rank' }),
+                    t('finance.leaderboard.senderOrg', { defaultValue: 'Sender Organization' }),
+                    t('finance.leaderboard.jobs', { defaultValue: 'Deliveries' }),
+                    t('finance.leaderboard.grossSpend', { defaultValue: 'Freight Spend (Gross)' }),
+                    t('finance.leaderboard.surcharges', { defaultValue: 'Surcharges' }),
+                    t('finance.leaderboard.avgSpend', { defaultValue: 'Average Spend' }),
+                  ]}
+                  headerClassNames={[
+                    undefined,
+                    undefined,
+                    'text-right',
+                    'text-right',
+                    'text-right',
+                    'text-right',
+                  ]}
+                  sortKeys={[null, 'name', 'jobs', 'spend', 'surcharges', 'avgSpend']}
+                  sort={sendersSort}
+                >
+                  {sendersSort.sortedRows.length > 0 ? (
+                    sendersSort.sortedRows.map((s, idx) => {
+                      const avgSpend = s.jobsCount > 0 ? Math.round(s.spendCents / s.jobsCount) : 0;
+                      return (
+                        <tr key={s.id} className="border-t border-clox-border-soft hover:bg-clox-surface-alt/50 transition">
+                          <td className="px-4 py-3 font-bold text-clox-mute">#{idx + 1}</td>
+                          <td className="px-4 py-3 font-semibold text-clox-ink">
                             <div className="flex items-center gap-2">
-                              <Truck className="h-4 w-4 text-blue-600 shrink-0" />
-                              <span>{c.name}</span>
+                              <Building2 className="h-4 w-4 text-clox-orange shrink-0" />
+                              <span>{s.name}</span>
                             </div>
                           </td>
-                          <td className="py-3 text-clox-mute">{c.tripsCount} {t('finance.leaderboard.trips', { defaultValue: 'trips' })}</td>
-                          <td className="py-3 font-bold text-clox-ink">{formatDollars(c.earningsCents)}</td>
-                          <td className="py-3 font-medium text-emerald-700">{formatDollars(c.paidCents)}</td>
-                          <td className="py-3 text-amber-700 font-medium">{formatDollars(c.clearingCents)}</td>
+                          <td className="px-4 py-3 text-right font-mono tabular-nums text-clox-mute">
+                            {s.jobsCount} {t('finance.leaderboard.jobs', { defaultValue: 'jobs' })}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-clox-ink">
+                            {formatDollars(s.spendCents)}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono tabular-nums text-clox-mute">
+                            {formatDollars(s.surchargesCents)}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono tabular-nums text-xs text-clox-faint">
+                            {formatDollars(avgSpend)}
+                          </td>
                         </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={6} className="py-6 text-center text-sm text-clox-faint">
-                          {t('finance.leaderboard.noCarriers', { defaultValue: 'No carrier payouts recorded for this period.' })}
+                      );
+                    })
+                  ) : (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-6 text-center text-sm text-clox-faint">
+                        {t('finance.leaderboard.noSenders', { defaultValue: 'No sender spending recorded for this period.' })}
+                      </td>
+                    </tr>
+                  )}
+                </DataTable>
+              ) : (
+                <DataTable
+                  minWidthClassName="min-w-[46rem]"
+                  headers={[
+                    t('finance.leaderboard.rank', { defaultValue: 'Rank' }),
+                    t('finance.leaderboard.carrierOrg', { defaultValue: 'Transport Carrier' }),
+                    t('finance.leaderboard.trips', { defaultValue: 'Completed Trips' }),
+                    t('finance.leaderboard.netEarned', { defaultValue: 'Net earnings (carrier share)' }),
+                    t('finance.carrier.paidOut', { defaultValue: 'Paid via Stripe' }),
+                    clearingDays === 0
+                      ? t('finance.carrier.clearingImmediate', { defaultValue: 'Immediate Clearing' })
+                      : t('finance.carrier.clearingHold', {
+                          days: clearingDays,
+                          defaultValue: `${clearingDays}-Day Clearing`,
+                        }),
+                  ]}
+                  headerClassNames={[
+                    undefined,
+                    undefined,
+                    'text-right',
+                    'text-right',
+                    'text-right',
+                    'text-right',
+                  ]}
+                  sortKeys={[null, 'name', 'trips', 'earnings', 'paid', 'clearing']}
+                  sort={carriersSort}
+                >
+                  {carriersSort.sortedRows.length > 0 ? (
+                    carriersSort.sortedRows.map((c, idx) => (
+                      <tr key={c.id} className="border-t border-clox-border-soft hover:bg-clox-surface-alt/50 transition">
+                        <td className="px-4 py-3 font-bold text-clox-mute">#{idx + 1}</td>
+                        <td className="px-4 py-3 font-semibold text-clox-ink">
+                          <div className="flex items-center gap-2">
+                            <Truck className="h-4 w-4 text-blue-600 shrink-0" />
+                            <span>{c.name}</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums text-clox-mute">
+                          {c.tripsCount} {t('finance.leaderboard.trips', { defaultValue: 'trips' })}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-clox-ink">
+                          {formatDollars(c.earningsCents)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums font-medium text-emerald-700">
+                          {formatDollars(c.paidCents)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums text-amber-700 font-medium">
+                          {formatDollars(c.clearingCents)}
                         </td>
                       </tr>
-                    )}
-                  </tbody>
-                </table>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-6 text-center text-sm text-clox-faint">
+                        {t('finance.leaderboard.noCarriers', { defaultValue: 'No carrier payouts recorded for this period.' })}
+                      </td>
+                    </tr>
+                  )}
+                </DataTable>
               )}
             </div>
           </div>
@@ -993,65 +1106,64 @@ export function FinancePage() {
               })}
             </p>
 
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-clox-border-soft text-xs text-clox-mute">
-                    <th className="pb-3 font-medium">
-                      {t('finance.regional.stateCode', { defaultValue: 'State code' })}
-                    </th>
-                    <th className="pb-3 font-medium">
-                      {t('finance.regional.state', { defaultValue: 'State' })}
-                    </th>
-                    <th className="pb-3 font-medium">
-                      {t('finance.regional.jobs', { defaultValue: 'Deliveries' })}
-                    </th>
-                    <th className="pb-3 font-medium">
-                      {t('finance.regional.gmv', { defaultValue: 'Freight paid' })}
-                    </th>
-                    <th className="pb-3 font-medium">
-                      {t('finance.regional.platformShare', {
-                        defaultValue: "Clox's share",
-                      })}
-                    </th>
-                    <th className="pb-3 font-medium">
-                      {t('finance.regional.stateShare', {
-                        defaultValue: 'State master share',
-                      })}
-                    </th>
-                    <th className="pb-3 font-medium">
-                      {t('finance.regional.localShare', {
-                        defaultValue: 'Local partner share',
-                      })}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-clox-border-soft">
-                  {data?.regionalBreakdown?.length ? (
-                    data.regionalBreakdown.map((reg) => (
-                      <tr key={reg.regionCode} className="hover:bg-clox-surface-alt/50 transition">
-                        <td className="py-3">
-                          <span className="rounded bg-clox-surface-alt px-2.5 py-1 font-mono text-xs font-bold text-clox-ink">
-                            {reg.regionCode}
-                          </span>
-                        </td>
-                        <td className="py-3 font-medium text-clox-ink">{reg.regionName}</td>
-                        <td className="py-3 text-clox-mute">{reg.jobsCount}</td>
-                        <td className="py-3 font-bold text-clox-ink">{formatDollars(reg.gmvCents)}</td>
-                        <td className="py-3 font-semibold text-sky-900">{formatDollars(reg.platformRevenueCents)}</td>
-                        <td className="py-3 text-clox-mute">{formatDollars(reg.stateShareCents)}</td>
-                        <td className="py-3 text-clox-mute">{formatDollars(reg.localShareCents)}</td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={7} className="py-6 text-center text-sm text-clox-faint">
-                        {t('finance.regional.empty', { defaultValue: 'No regional data recorded.' })}
+            <div className="mt-4">
+              <DataTable
+                minWidthClassName="min-w-[48rem]"
+                headers={[
+                  t('finance.regional.stateCode', { defaultValue: 'State code' }),
+                  t('finance.regional.state', { defaultValue: 'State' }),
+                  t('finance.regional.jobs', { defaultValue: 'Deliveries' }),
+                  t('finance.regional.gmv', { defaultValue: 'Freight paid' }),
+                  t('finance.regional.platformShare', { defaultValue: "Clox's share" }),
+                  t('finance.regional.stateShare', { defaultValue: 'State master share' }),
+                  t('finance.regional.localShare', { defaultValue: 'Local partner share' }),
+                ]}
+                headerClassNames={[
+                  undefined,
+                  undefined,
+                  'text-right',
+                  'text-right',
+                  'text-right',
+                  'text-right',
+                  'text-right',
+                ]}
+                sortKeys={['code', 'name', 'jobs', 'gmv', 'platform', 'stateShare', 'localShare']}
+                sort={regionalSort}
+              >
+                {regionalSort.sortedRows.length > 0 ? (
+                  regionalSort.sortedRows.map((reg) => (
+                    <tr key={reg.regionCode} className="border-t border-clox-border-soft hover:bg-clox-surface-alt/50 transition">
+                      <td className="px-4 py-3">
+                        <span className="rounded bg-clox-surface-alt px-2.5 py-1 font-mono text-xs font-bold text-clox-ink">
+                          {reg.regionCode}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-medium text-clox-ink">{reg.regionName}</td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums text-clox-mute">
+                        {reg.jobsCount}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-clox-ink">
+                        {formatDollars(reg.gmvCents)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-sky-900">
+                        {formatDollars(reg.platformRevenueCents)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums text-clox-mute">
+                        {formatDollars(reg.stateShareCents)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums text-clox-mute">
+                        {formatDollars(reg.localShareCents)}
                       </td>
                     </tr>
-                  )}
-                </tbody>
-              </table>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-6 text-center text-sm text-clox-faint">
+                      {t('finance.regional.empty', { defaultValue: 'No regional data recorded.' })}
+                    </td>
+                  </tr>
+                )}
+              </DataTable>
             </div>
           </div>
         </div>
@@ -1161,78 +1273,99 @@ export function FinancePage() {
               </Button>
             </div>
 
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-clox-border-soft text-xs text-clox-mute">
-                    <th className="pb-3 font-medium">Cycle Number</th>
-                    <th className="pb-3 font-medium">Period Window</th>
-                    <th className="pb-3 font-medium">Scheduled Payout</th>
-                    <th className="pb-3 font-medium">Accrued / Disbursed</th>
-                    <th className="pb-3 font-medium">Carrier share</th>
-                    <th className="pb-3 font-medium">Partner / admin</th>
-                    <th className="pb-3 font-medium">HQ Holding</th>
-                    <th className="pb-3 font-medium">Status</th>
-                    <th className="pb-3 font-medium text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-clox-border-soft">
-                  {cyclesQuery.data?.items?.length ? (
-                    cyclesQuery.data.items.map((c) => (
-                      <tr key={c.id} className="hover:bg-clox-surface-alt/50 transition">
-                        <td className="py-3 font-mono font-bold text-xs text-clox-ink">
-                          {c.cycleNumber}
-                        </td>
-                        <td className="py-3 text-xs text-clox-mute">
-                          {formatDate(c.periodStart)} – {formatDate(c.periodEnd)}
-                        </td>
-                        <td className="py-3 text-xs text-clox-mute">
-                          {formatDateTime(c.scheduledDisburseAt)}
-                        </td>
-                        <td className="py-3 font-bold text-clox-ink">
-                          {c.status === 'COMPLETED'
-                            ? formatDollars(c.totalDisbursedCents)
-                            : formatDollars(c.totalAccruedCents)}
-                        </td>
-                        <td className="py-3 font-medium text-blue-700">
-                          {formatDollars(c.carrierPayoutCents)}
-                        </td>
-                        <td className="py-3 text-clox-mute">
-                          {formatDollars(c.adminPayoutCents)}
-                        </td>
-                        <td className="py-3 text-xs text-clox-orange">
-                          {formatDollars(c.hqHoldingCents)}
-                        </td>
-                        <td className="py-3">
-                          <StatusPill tone={getCycleStatusTone(c.status)}>
-                            {c.status}
-                          </StatusPill>
-                        </td>
-                        <td className="py-3 text-right">
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => setSelectedCycleId(c.id)}
-                            className="inline-flex items-center gap-1 text-xs"
-                          >
-                            <Eye className="h-3 w-3" />
-                            <span>Lines</span>
-                          </Button>
-                        </td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={9} className="py-8 text-center text-sm text-clox-faint">
-                        {cyclesQuery.isLoading
-                          ? 'Loading settlement cycles…'
-                          : 'No settlement cycles found.'}
+            <div className="mt-4">
+              <DataTable
+                minWidthClassName="min-w-[56rem]"
+                headers={[
+                  'Cycle Number',
+                  'Period Window',
+                  'Scheduled Payout',
+                  'Accrued / Disbursed',
+                  'Carrier share',
+                  'Partner / admin',
+                  'HQ Holding',
+                  'Status',
+                  'Actions',
+                ]}
+                headerClassNames={[
+                  undefined,
+                  undefined,
+                  undefined,
+                  'text-right',
+                  'text-right',
+                  'text-right',
+                  'text-right',
+                  undefined,
+                  'text-right',
+                ]}
+                sortKeys={[
+                  'cycleNumber',
+                  'periodStart',
+                  'scheduledAt',
+                  'total',
+                  'carrier',
+                  'admin',
+                  'hq',
+                  'status',
+                  null,
+                ]}
+                sort={cyclesSort}
+              >
+                {cyclesSort.sortedRows.length > 0 ? (
+                  cyclesSort.sortedRows.map((c) => (
+                    <tr key={c.id} className="border-t border-clox-border-soft hover:bg-clox-surface-alt/50 transition">
+                      <td className="px-4 py-3 font-mono font-bold text-xs text-clox-ink">
+                        {c.cycleNumber}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-clox-mute">
+                        {formatDate(c.periodStart)} – {formatDate(c.periodEnd)}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-clox-mute">
+                        {formatDateTime(c.scheduledDisburseAt)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-clox-ink">
+                        {c.status === 'COMPLETED'
+                          ? formatDollars(c.totalDisbursedCents)
+                          : formatDollars(c.totalAccruedCents)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums font-medium text-blue-700">
+                        {formatDollars(c.carrierPayoutCents)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums text-clox-mute">
+                        {formatDollars(c.adminPayoutCents)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums text-xs text-clox-orange">
+                        {formatDollars(c.hqHoldingCents)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusPill tone={getCycleStatusTone(c.status)}>
+                          {c.status}
+                        </StatusPill>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setSelectedCycleId(c.id)}
+                          className="inline-flex items-center gap-1 text-xs"
+                        >
+                          <Eye className="h-3 w-3" />
+                          <span>Lines</span>
+                        </Button>
                       </td>
                     </tr>
-                  )}
-                </tbody>
-              </table>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={9} className="px-4 py-8 text-center text-sm text-clox-faint">
+                      {cyclesQuery.isLoading
+                        ? 'Loading settlement cycles…'
+                        : 'No settlement cycles found.'}
+                    </td>
+                  </tr>
+                )}
+              </DataTable>
             </div>
 
             {/* Pagination */}
@@ -1404,49 +1537,49 @@ export function FinancePage() {
                   </span>
                 </div>
 
-                <div className="mt-4 overflow-x-auto">
-                  {reconcileQuery.data.discrepancies.length > 0 ? (
-                    <table className="w-full text-left text-sm">
-                      <thead>
-                        <tr className="border-b border-clox-border-soft text-xs text-clox-mute">
-                          <th className="pb-3 font-medium">Severity</th>
-                          <th className="pb-3 font-medium">Anomaly Kind</th>
-                          <th className="pb-3 font-medium">Entity Type</th>
-                          <th className="pb-3 font-medium">Entity ID</th>
-                          <th className="pb-3 font-medium">Variance (AUD)</th>
-                          <th className="pb-3 font-medium">Description</th>
+                <div className="mt-4">
+                  {discrepanciesSort.sortedRows.length > 0 ? (
+                    <DataTable
+                      minWidthClassName="min-w-[46rem]"
+                      headers={[
+                        'Severity',
+                        'Anomaly Kind',
+                        'Entity Type',
+                        'Entity ID',
+                        'Variance (AUD)',
+                        'Description',
+                      ]}
+                      sortKeys={['severity', 'kind', 'entityType', 'entityId', 'variance', 'message']}
+                      sort={discrepanciesSort}
+                    >
+                      {discrepanciesSort.sortedRows.map((d) => (
+                        <tr key={d.id} className="border-t border-clox-border-soft hover:bg-clox-surface-alt/50 transition">
+                          <td className="px-4 py-3">
+                            <StatusPill tone={getDiscrepancySeverityTone(d.severity)}>
+                              {d.severity}
+                            </StatusPill>
+                          </td>
+                          <td className="px-4 py-3 font-mono text-xs font-semibold text-clox-ink">
+                            {d.kind}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-clox-mute">{d.entityType}</td>
+                          <td className="px-4 py-3 font-mono text-xs text-clox-faint">
+                            {d.entityId.slice(0, 8)}…
+                          </td>
+                          <td className="px-4 py-3 text-xs font-mono tabular-nums">
+                            {d.expectedCents !== undefined && d.actualCents !== undefined ? (
+                              <div className="space-y-0.5">
+                                <div>Exp: {formatDollars(d.expectedCents)}</div>
+                                <div className="font-bold text-rose-700">Act: {formatDollars(d.actualCents)}</div>
+                              </div>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-clox-mute max-w-md">{d.message}</td>
                         </tr>
-                      </thead>
-                      <tbody className="divide-y divide-clox-border-soft">
-                        {reconcileQuery.data.discrepancies.map((d) => (
-                          <tr key={d.id} className="hover:bg-clox-surface-alt/50 transition">
-                            <td className="py-3">
-                              <StatusPill tone={getDiscrepancySeverityTone(d.severity)}>
-                                {d.severity}
-                              </StatusPill>
-                            </td>
-                            <td className="py-3 font-mono text-xs font-semibold text-clox-ink">
-                              {d.kind}
-                            </td>
-                            <td className="py-3 text-xs text-clox-mute">{d.entityType}</td>
-                            <td className="py-3 font-mono text-xs text-clox-faint">
-                              {d.entityId.slice(0, 8)}…
-                            </td>
-                            <td className="py-3 text-xs">
-                              {d.expectedCents !== undefined && d.actualCents !== undefined ? (
-                                <div className="space-y-0.5">
-                                  <div>Exp: {formatDollars(d.expectedCents)}</div>
-                                  <div className="font-bold text-rose-700">Act: {formatDollars(d.actualCents)}</div>
-                                </div>
-                              ) : (
-                                '—'
-                              )}
-                            </td>
-                            <td className="py-3 text-xs text-clox-mute max-w-md">{d.message}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                      ))}
+                    </DataTable>
                   ) : (
                     <div className="py-10 text-center">
                       <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
@@ -1677,75 +1810,90 @@ export function FinancePage() {
                   </div>
 
                   {/* Lines table */}
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead>
-                        <tr className="border-b border-clox-border-soft text-clox-mute">
-                          <th className="pb-2 font-medium">Job Title</th>
-                          <th className="pb-2 font-medium">Recipient Type</th>
-                          <th className="pb-2 font-medium">Recipient Name</th>
-                          <th className="pb-2 font-medium">Gross Fare</th>
-                          <th className="pb-2 font-medium">Share %</th>
-                          <th className="pb-2 font-medium">Disbursed Amount</th>
-                          <th className="pb-2 font-medium">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-clox-border-soft">
-                        {cycleDetailQuery.data.settlementLines.length > 0 ? (
-                          cycleDetailQuery.data.settlementLines.map((line) => {
-                            const recipientName =
-                              line.recipientType === 'CARRIER_COMPANY'
-                                ? line.job.assignment?.carrierCompany?.legalName ?? 'Carrier Company'
-                                : line.recipientType === 'ADMIN_PARTNER'
-                                ? line.adminUser?.name ?? line.adminUser?.email ?? 'Admin Partner'
-                                : 'Clox HQ Platform Holding';
+                  <DataTable
+                    minWidthClassName="min-w-[44rem]"
+                    headers={[
+                      'Job Title',
+                      'Recipient Type',
+                      'Recipient Name',
+                      'Gross Fare',
+                      'Share %',
+                      'Disbursed Amount',
+                      'Status',
+                    ]}
+                    headerClassNames={[
+                      undefined,
+                      undefined,
+                      undefined,
+                      'text-right',
+                      'text-right',
+                      'text-right',
+                      undefined,
+                    ]}
+                    sortKeys={[
+                      'jobTitle',
+                      'recipientType',
+                      'recipientName',
+                      'gross',
+                      'sharePercent',
+                      'amount',
+                      'status',
+                    ]}
+                    sort={cycleLinesSort}
+                  >
+                    {cycleLinesSort.sortedRows.length > 0 ? (
+                      cycleLinesSort.sortedRows.map((line) => {
+                        const recipientName =
+                          line.recipientType === 'CARRIER_COMPANY'
+                            ? line.job.assignment?.carrierCompany?.legalName ?? 'Carrier Company'
+                            : line.recipientType === 'ADMIN_PARTNER'
+                            ? line.adminUser?.name ?? line.adminUser?.email ?? 'Admin Partner'
+                            : 'Clox HQ Platform Holding';
 
-                            return (
-                              <tr key={line.id} className="hover:bg-clox-surface-alt/40 transition">
-                                <td className="py-2.5 font-medium text-clox-ink max-w-xs truncate">
-                                  {line.job.title}
-                                </td>
-                                <td className="py-2.5 font-mono text-clox-mute">
-                                  {line.recipientType}
-                                </td>
-                                <td className="py-2.5 text-clox-ink font-semibold">
-                                  {recipientName}
-                                </td>
-                                <td className="py-2.5 text-clox-mute">
-                                  {formatDollars(line.grossFareCents)}
-                                </td>
-                                <td className="py-2.5 font-mono">
-                                  {line.sharePercent}%
-                                </td>
-                                <td className="py-2.5 font-bold text-clox-ink">
-                                  {formatDollars(line.amountCents)}
-                                </td>
-                                <td className="py-2.5">
-                                  <StatusPill
-                                    tone={
-                                      line.status === 'PAID'
-                                        ? 'ok'
-                                        : line.status === 'PAYABLE'
-                                        ? 'info'
-                                        : 'neutral'
-                                    }
-                                  >
-                                    {line.status}
-                                  </StatusPill>
-                                </td>
-                              </tr>
-                            );
-                          })
-                        ) : (
-                          <tr>
-                            <td colSpan={7} className="py-6 text-center text-clox-faint">
-                              No settlement lines recorded for this cycle yet.
+                        return (
+                          <tr key={line.id} className="border-t border-clox-border-soft text-xs hover:bg-clox-surface-alt/40 transition">
+                            <td className="px-4 py-2.5 font-medium text-clox-ink max-w-xs truncate">
+                              {line.job.title}
+                            </td>
+                            <td className="px-4 py-2.5 font-mono text-clox-mute">
+                              {line.recipientType}
+                            </td>
+                            <td className="px-4 py-2.5 text-clox-ink font-semibold">
+                              {recipientName}
+                            </td>
+                            <td className="px-4 py-2.5 text-right font-mono tabular-nums text-clox-mute">
+                              {formatDollars(line.grossFareCents)}
+                            </td>
+                            <td className="px-4 py-2.5 text-right font-mono tabular-nums">
+                              {line.sharePercent}%
+                            </td>
+                            <td className="px-4 py-2.5 text-right font-mono tabular-nums font-bold text-clox-ink">
+                              {formatDollars(line.amountCents)}
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <StatusPill
+                                tone={
+                                  line.status === 'PAID'
+                                    ? 'ok'
+                                    : line.status === 'PAYABLE'
+                                    ? 'info'
+                                    : 'neutral'
+                                }
+                              >
+                                {line.status}
+                              </StatusPill>
                             </td>
                           </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
+                        );
+                      })
+                    ) : (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-6 text-center text-xs text-clox-faint">
+                          No settlement lines recorded for this cycle yet.
+                        </td>
+                      </tr>
+                    )}
+                  </DataTable>
                 </>
               ) : null}
             </div>

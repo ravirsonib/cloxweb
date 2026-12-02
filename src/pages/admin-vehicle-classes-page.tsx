@@ -9,7 +9,18 @@ import {
   listAdminVehicleClasses,
   updateAdminVehicleClass,
 } from '@/lib/api';
-import { Button, ChoiceCheck, Field, Notice, Select, StatusPill, useConfirm, useToast } from '@/components/ui';
+import {
+  Button,
+  ChoiceCheck,
+  DataTable,
+  Field,
+  Notice,
+  Select,
+  StatusPill,
+  useConfirm,
+  useTableSort,
+  useToast,
+} from '@/components/ui';
 import { EmptyBlock, LoadingBlock } from '@/components/status-blocks';
 import { X } from 'lucide-react';
 import { LICENCE_CLASSES } from '@/lib/validation';
@@ -154,10 +165,22 @@ export function AdminVehicleClassesPage() {
     onError: (err) => toast.error(getErrorDetail(err)),
   });
 
+  const classes = query.data ?? [];
+  const classesSort = useTableSort(classes, {
+    rank: (c) => c.rank,
+    code: (c) => c.code,
+    name: (c) => c.name,
+    payload: (c) => c.maxChargeableWeightKg,
+    cargoBay: (c) => c.maxLengthCm * c.maxWidthCm * c.maxHeightCm,
+    licence: (c) => c.minLicenceClass,
+    rates: (c) => c.perKmRateCents ?? c.hourlyRateCents,
+    gvm: (c) => c.suggestedGvmKg,
+    status: (c) => (c.isActive ? 'Active' : 'Inactive'),
+  });
+
   if (role !== AdminRole.SUPER_ADMIN) return <Navigate to="/" replace />;
   if (query.isLoading) return <LoadingBlock label={t('loading', { defaultValue: 'Loading vehicle classes…' })} />;
 
-  const classes = query.data ?? [];
   const activeCount = classes.filter((c) => c.isActive).length;
 
   const openCreateModal = () => {
@@ -393,101 +416,122 @@ export function AdminVehicleClassesPage() {
           })}
         />
       ) : (
-        <div className="overflow-x-auto rounded-clox-md border border-clox-border bg-clox-surface shadow-sm">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-clox-border bg-clox-surface-alt text-xs font-semibold uppercase tracking-wider text-clox-mute">
-              <tr>
-                <th className="px-4 py-3">{t('adminVehicleClasses.thRank', { defaultValue: 'Rank' })}</th>
-                <th className="px-4 py-3">{t('adminVehicleClasses.thCode', { defaultValue: 'Code' })}</th>
-                <th className="px-4 py-3">{t('adminVehicleClasses.thName', { defaultValue: 'Display Name' })}</th>
-                <th className="px-4 py-3">{t('adminVehicleClasses.thPayload', { defaultValue: 'Max Payload' })}</th>
-                <th className="px-4 py-3">{t('adminVehicleClasses.thCargoBay', { defaultValue: 'Cargo Bay (L × W × H)' })}</th>
-                <th className="px-4 py-3">{t('adminVehicleClasses.thLicence', { defaultValue: 'Min Licence' })}</th>
-                <th className="px-4 py-3">{t('adminVehicleClasses.thRates', { defaultValue: '$/km · $/hr' })}</th>
-                <th className="px-4 py-3">{t('adminVehicleClasses.thGvmTare', { defaultValue: 'Suggested GVM / Tare' })}</th>
-                <th className="px-4 py-3">{t('adminVehicleClasses.thStatus', { defaultValue: 'Status' })}</th>
-                <th className="px-4 py-3 text-right">{t('adminVehicleClasses.thActions', { defaultValue: 'Actions' })}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-clox-border">
-              {classes.map((cls) => (
-                <tr key={cls.id} className="hover:bg-clox-surface-alt/50 transition-colors">
-                  <td className="px-4 py-3 font-semibold text-clox-ink">
-                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-clox-surface-alt text-xs font-bold text-clox-mute">
-                      #{cls.rank}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 font-mono font-bold text-clox-ink">
-                    {cls.code}
-                  </td>
-                  <td className="px-4 py-3 font-medium text-clox-ink">
-                    {cls.name}
-                  </td>
-                  <td className="px-4 py-3 text-clox-ink">
-                    {cls.maxChargeableWeightKg.toLocaleString()} kg
-                  </td>
-                  <td className="px-4 py-3 text-clox-ink whitespace-nowrap">
-                    {cls.maxLengthCm} × {cls.maxWidthCm} × {cls.maxHeightCm} cm
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="inline-flex items-center rounded border border-clox-border bg-clox-surface-alt px-2 py-0.5 text-xs font-bold text-clox-ink">
-                      {cls.minLicenceClass}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-xs text-clox-ink whitespace-nowrap">
-                    {cls.perKmRateCents != null
-                      ? `$${(cls.perKmRateCents / 100).toFixed(2)}`
-                      : '—'}{' '}
-                    ·{' '}
-                    {cls.hourlyRateCents != null
-                      ? `$${(cls.hourlyRateCents / 100).toFixed(2)}`
-                      : '—'}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-clox-mute">
-                    {cls.suggestedGvmKg.toLocaleString()} / {cls.suggestedTareKg.toLocaleString()} kg
-                  </td>
-                  <td className="px-4 py-3">
-                    <StatusPill tone={cls.isActive ? 'ok' : 'neutral'}>
-                      {cls.isActive
-                        ? t('adminVehicleClasses.statusActive', { defaultValue: 'Active' })
-                        : t('adminVehicleClasses.statusInactive', { defaultValue: 'Inactive' })}
-                    </StatusPill>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="flex items-center justify-end gap-2">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="text-xs"
-                        onClick={() => openEditModal(cls)}
-                      >
-                        {t('edit', { defaultValue: 'Edit' })}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="text-xs"
-                        onClick={() => handleToggleActive(cls)}
-                      >
-                        {cls.isActive
-                          ? t('adminVehicleClasses.deactivate', { defaultValue: 'Deactivate' })
-                          : t('adminVehicleClasses.activate', { defaultValue: 'Activate' })}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="text-xs text-[var(--status-danger)] hover:bg-[var(--status-danger-bg)]"
-                        onClick={() => handleDelete(cls)}
-                      >
-                        {t('delete', { defaultValue: 'Delete' })}
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          minWidthClassName="min-w-[60rem]"
+          headers={[
+            t('adminVehicleClasses.thRank', { defaultValue: 'Rank' }),
+            t('adminVehicleClasses.thCode', { defaultValue: 'Code' }),
+            t('adminVehicleClasses.thName', { defaultValue: 'Display Name' }),
+            t('adminVehicleClasses.thPayload', { defaultValue: 'Max Payload' }),
+            t('adminVehicleClasses.thCargoBay', { defaultValue: 'Cargo Bay (L × W × H)' }),
+            t('adminVehicleClasses.thLicence', { defaultValue: 'Min Licence' }),
+            t('adminVehicleClasses.thRates', { defaultValue: '$/km · $/hr' }),
+            t('adminVehicleClasses.thGvmTare', { defaultValue: 'Suggested GVM / Tare' }),
+            t('adminVehicleClasses.thStatus', { defaultValue: 'Status' }),
+            t('adminVehicleClasses.thActions', { defaultValue: 'Actions' }),
+          ]}
+          headerClassNames={[
+            undefined,
+            undefined,
+            undefined,
+            'text-right',
+            undefined,
+            undefined,
+            'text-right',
+            'text-right',
+            undefined,
+            'text-right',
+          ]}
+          sortKeys={[
+            'rank',
+            'code',
+            'name',
+            'payload',
+            'cargoBay',
+            'licence',
+            'rates',
+            'gvm',
+            'status',
+            null,
+          ]}
+          sort={classesSort}
+        >
+          {classesSort.sortedRows.map((cls) => (
+            <tr key={cls.id} className="border-t border-clox-border-soft hover:bg-clox-surface-alt/50 transition-colors">
+              <td className="px-4 py-3 font-semibold text-clox-ink">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-clox-surface-alt text-xs font-bold text-clox-mute">
+                  #{cls.rank}
+                </span>
+              </td>
+              <td className="px-4 py-3 font-mono font-bold text-clox-ink">
+                {cls.code}
+              </td>
+              <td className="px-4 py-3 font-medium text-clox-ink">
+                {cls.name}
+              </td>
+              <td className="px-4 py-3 text-right font-mono tabular-nums text-clox-ink">
+                {cls.maxChargeableWeightKg.toLocaleString()} kg
+              </td>
+              <td className="px-4 py-3 text-clox-ink whitespace-nowrap">
+                {cls.maxLengthCm} × {cls.maxWidthCm} × {cls.maxHeightCm} cm
+              </td>
+              <td className="px-4 py-3">
+                <span className="inline-flex items-center rounded border border-clox-border bg-clox-surface-alt px-2 py-0.5 text-xs font-bold text-clox-ink">
+                  {cls.minLicenceClass}
+                </span>
+              </td>
+              <td className="px-4 py-3 text-right font-mono tabular-nums text-xs text-clox-ink whitespace-nowrap">
+                {cls.perKmRateCents != null
+                  ? `$${(cls.perKmRateCents / 100).toFixed(2)}`
+                  : '—'}{' '}
+                ·{' '}
+                {cls.hourlyRateCents != null
+                  ? `$${(cls.hourlyRateCents / 100).toFixed(2)}`
+                  : '—'}
+              </td>
+              <td className="px-4 py-3 text-right font-mono tabular-nums text-xs text-clox-mute">
+                {cls.suggestedGvmKg.toLocaleString()} / {cls.suggestedTareKg.toLocaleString()} kg
+              </td>
+              <td className="px-4 py-3">
+                <StatusPill tone={cls.isActive ? 'ok' : 'neutral'}>
+                  {cls.isActive
+                    ? t('adminVehicleClasses.statusActive', { defaultValue: 'Active' })
+                    : t('adminVehicleClasses.statusInactive', { defaultValue: 'Inactive' })}
+                </StatusPill>
+              </td>
+              <td className="px-4 py-3 text-right">
+                <div className="flex items-center justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="text-xs"
+                    onClick={() => openEditModal(cls)}
+                  >
+                    {t('edit', { defaultValue: 'Edit' })}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="text-xs"
+                    onClick={() => handleToggleActive(cls)}
+                  >
+                    {cls.isActive
+                      ? t('adminVehicleClasses.deactivate', { defaultValue: 'Deactivate' })
+                      : t('adminVehicleClasses.activate', { defaultValue: 'Activate' })}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="text-xs text-[var(--status-danger)] hover:bg-[var(--status-danger-bg)]"
+                    onClick={() => handleDelete(cls)}
+                  >
+                    {t('delete', { defaultValue: 'Delete' })}
+                  </Button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </DataTable>
       )}
 
       {modalMode ? (

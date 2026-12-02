@@ -29,6 +29,7 @@ import {
   ViewModeToggle,
   useConfirm,
   useDataViewMode,
+  useTableSort,
   useToast,
 } from '@/components/ui';
 import {
@@ -744,6 +745,38 @@ export function AdminJobDetailPage() {
     }
   }
 
+  const proposalRows = useMemo(() => detail.data?.proposals ?? [], [detail.data?.proposals]);
+  const pricingProposalRows = useMemo(
+    () => detail.data?.pricingBreakdown?.proposals ?? [],
+    [detail.data?.pricingBreakdown?.proposals],
+  );
+  const paymentEventRows = useMemo(
+    () => detail.data?.paymentEvents ?? [],
+    [detail.data?.paymentEvents],
+  );
+  const proposalsSort = useTableSort(proposalRows, {
+    carrier: (p) => p.carrierCompany.tradingName || p.carrierCompany.legalName,
+    driver: (p) => p.driver?.user?.name || p.driver?.user?.email || '',
+    status: (p) => p.status,
+    amount: (p) => p.amountIncGstCents,
+    eta: (p) => p.etaMinutes ?? null,
+    createdAt: (p) => new Date(p.createdAt).getTime(),
+  });
+  const pricingSort = useTableSort(pricingProposalRows, {
+    carrier: (p) => p.carrierName,
+    bid: (p) => p.amountIncGstCents,
+    split: (p) => p.carrierPercent,
+    carrierNet: (p) => p.carrierNetIncGstCents,
+    cloxRev: (p) => p.cloxTotalRevenueIncGstCents,
+    senderTotal: (p) => p.totalSenderPayableIncGstCents,
+  });
+  const paymentsSort = useTableSort(paymentEventRows, {
+    status: (e) => e.status,
+    amount: (e) => e.amountIncGstCents,
+    stripeRef: (e) => e.stripePaymentIntentId ?? '',
+    createdAt: (e) => new Date(e.createdAt).getTime(),
+  });
+
   if (role !== AdminRole.SUPER_ADMIN) return <Navigate to="/" replace />;
   if (detail.isLoading) return <LoadingBlock label={t('adminJobs.loadingDetail')} />;
   if (detail.isError || !detail.data) {
@@ -1306,92 +1339,100 @@ export function AdminJobDetailPage() {
             {t('adminJobs.noProposals')}
           </p>
         ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-clox-border-soft text-xs text-clox-mute">
-                  <th className="pb-2 font-medium">Carrier</th>
-                  <th className="pb-2 font-medium">{t('adminJobs.driver')}</th>
-                  <th className="pb-2 font-medium">{t('adminJobs.colStatus')}</th>
-                  <th className="pb-2 font-medium">{t('adminJobs.amount')}</th>
-                  <th className="pb-2 font-medium">{t('adminJobs.eta')}</th>
-                  <th className="pb-2 font-medium">{t('adminJobs.colCreated')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-clox-border-soft">
-                {job.proposals.map((proposal) => (
-                  <tr key={proposal.id} className="hover:bg-clox-surface-alt/50">
-                    <td className="py-2.5 font-medium text-clox-ink">
-                      <PartyLink to={customerHref(proposal.carrierCompany.id)}>
-                        {proposal.carrierCompany.tradingName ||
-                          proposal.carrierCompany.legalName}
+          <div className="mt-4">
+            <DataTable
+              minWidthClassName="min-w-[44rem]"
+              headers={[
+                'Carrier',
+                t('adminJobs.driver'),
+                t('adminJobs.colStatus'),
+                t('adminJobs.amount'),
+                t('adminJobs.eta'),
+                t('adminJobs.colCreated'),
+              ]}
+              headerClassNames={[
+                undefined,
+                undefined,
+                undefined,
+                'text-right',
+                'text-right',
+                undefined,
+              ]}
+              sortKeys={['carrier', 'driver', 'status', 'amount', 'eta', 'createdAt']}
+              sort={proposalsSort}
+            >
+              {proposalsSort.sortedRows.map((proposal) => (
+                <tr key={proposal.id} className="border-t border-clox-border-soft hover:bg-clox-surface-alt/50">
+                  <td className="px-4 py-2.5 font-medium text-clox-ink">
+                    <PartyLink to={customerHref(proposal.carrierCompany.id)}>
+                      {proposal.carrierCompany.tradingName ||
+                        proposal.carrierCompany.legalName}
+                    </PartyLink>
+                    {proposal.carrierCompany.email ? (
+                      <div className="mt-0.5 text-[11px] font-normal text-clox-mute">
+                        {proposal.carrierCompany.email}
+                      </div>
+                    ) : null}
+                    {proposal.dgDocument ? (
+                      <button
+                        type="button"
+                        className="mt-1 text-[11px] font-semibold text-clox-orange underline-offset-2 hover:underline"
+                        onClick={() => void viewComplianceDoc(proposal.dgDocument!.id)}
+                      >
+                        DG doc
+                      </button>
+                    ) : null}
+                  </td>
+                  <td className="px-4 py-2.5 text-xs text-clox-mute">
+                    {proposal.driver ? (
+                      <PartyLink
+                        to={customerHref(proposal.carrierCompany.id, {
+                          tab: 'drivers',
+                          driverId: proposal.driver.id,
+                        })}
+                        className="text-xs font-medium"
+                      >
+                        {proposal.driver.user?.name ||
+                          proposal.driver.user?.email ||
+                          proposal.driver.id.slice(0, 8)}
                       </PartyLink>
-                      {proposal.carrierCompany.email ? (
-                        <div className="mt-0.5 text-[11px] font-normal text-clox-mute">
-                          {proposal.carrierCompany.email}
-                        </div>
-                      ) : null}
-                      {proposal.dgDocument ? (
-                        <button
-                          type="button"
-                          className="mt-1 text-[11px] font-semibold text-clox-orange underline-offset-2 hover:underline"
-                          onClick={() => void viewComplianceDoc(proposal.dgDocument!.id)}
-                        >
-                          DG doc
-                        </button>
-                      ) : null}
-                    </td>
-                    <td className="py-2.5 text-xs text-clox-mute">
-                      {proposal.driver ? (
+                    ) : (
+                      t('dash')
+                    )}
+                    {proposal.vehicle ? (
+                      <div className="mt-0.5">
                         <PartyLink
                           to={customerHref(proposal.carrierCompany.id, {
-                            tab: 'drivers',
-                            driverId: proposal.driver.id,
+                            tab: 'vehicles',
+                            vehicleId: proposal.vehicle.id,
                           })}
-                          className="text-xs font-medium"
+                          className="text-[11px] font-medium text-clox-mute"
                         >
-                          {proposal.driver.user?.name ||
-                            proposal.driver.user?.email ||
-                            proposal.driver.id.slice(0, 8)}
+                          {proposal.vehicle.registration ||
+                            proposal.vehicle.label ||
+                            proposal.vehicle.vehicleClass ||
+                            'Vehicle'}
                         </PartyLink>
-                      ) : (
-                        t('dash')
-                      )}
-                      {proposal.vehicle ? (
-                        <div className="mt-0.5">
-                          <PartyLink
-                            to={customerHref(proposal.carrierCompany.id, {
-                              tab: 'vehicles',
-                              vehicleId: proposal.vehicle.id,
-                            })}
-                            className="text-[11px] font-medium text-clox-mute"
-                          >
-                            {proposal.vehicle.registration ||
-                              proposal.vehicle.label ||
-                              proposal.vehicle.vehicleClass ||
-                              'Vehicle'}
-                          </PartyLink>
-                        </div>
-                      ) : null}
-                    </td>
-                    <td className="py-2.5">
-                      <span className="rounded bg-clox-surface-alt px-2 py-0.5 text-xs font-semibold">
-                        {proposal.status}
-                      </span>
-                    </td>
-                    <td className="py-2.5 font-bold text-clox-ink">
-                      <Money cents={proposal.amountIncGstCents} />
-                    </td>
-                    <td className="py-2.5 text-xs text-clox-mute">
-                      {proposal.etaMinutes ? `${proposal.etaMinutes} mins` : t('dash')}
-                    </td>
-                    <td className="py-2.5 text-xs text-clox-mute">
-                      {formatDateTime(proposal.createdAt)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      </div>
+                    ) : null}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <span className="rounded bg-clox-surface-alt px-2 py-0.5 text-xs font-semibold">
+                      {proposal.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-mono tabular-nums font-bold text-clox-ink">
+                    <Money cents={proposal.amountIncGstCents} />
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-mono tabular-nums text-xs text-clox-mute">
+                    {proposal.etaMinutes ? `${proposal.etaMinutes} mins` : t('dash')}
+                  </td>
+                  <td className="px-4 py-2.5 text-xs text-clox-mute">
+                    {formatDateTime(proposal.createdAt)}
+                  </td>
+                </tr>
+              ))}
+            </DataTable>
           </div>
         )}
       </div>
@@ -1494,79 +1535,87 @@ export function AdminJobDetailPage() {
             </details>
           ) : null}
 
-          {job.pricingBreakdown.proposals.length > 0 ? (
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-clox-border text-[11px] uppercase text-clox-mute">
-                  <tr>
-                    <th className="py-2 pr-3">{t('adminJobs.pbColCarrier', { defaultValue: 'Carrier' })}</th>
-                    <th className="py-2 pr-3">{t('adminJobs.pbColGrossBid', { defaultValue: 'Bid (ex / inc GST)' })}</th>
-                    <th className="py-2 pr-3">{t('adminJobs.pbColSplit', { defaultValue: 'Split' })}</th>
-                    <th className="py-2 pr-3">{t('adminJobs.pbColCarrierNet', { defaultValue: 'Carrier Net' })}</th>
-                    <th className="py-2 pr-3">{t('adminJobs.pbColCloxRev', { defaultValue: 'Clox Revenue' })}</th>
-                    <th className="py-2">{t('adminJobs.pbColSenderTotal', { defaultValue: 'Sender Total' })}</th>
+          {pricingSort.sortedRows.length > 0 ? (
+            <div className="mt-4">
+              <DataTable
+                minWidthClassName="min-w-[46rem]"
+                headers={[
+                  t('adminJobs.pbColCarrier', { defaultValue: 'Carrier' }),
+                  t('adminJobs.pbColGrossBid', { defaultValue: 'Bid (ex / inc GST)' }),
+                  t('adminJobs.pbColSplit', { defaultValue: 'Split' }),
+                  t('adminJobs.pbColCarrierNet', { defaultValue: 'Carrier Net' }),
+                  t('adminJobs.pbColCloxRev', { defaultValue: 'Clox Revenue' }),
+                  t('adminJobs.pbColSenderTotal', { defaultValue: 'Sender Total' }),
+                ]}
+                headerClassNames={[
+                  undefined,
+                  'text-right',
+                  'text-right',
+                  'text-right',
+                  'text-right',
+                  'text-right',
+                ]}
+                sortKeys={['carrier', 'bid', 'split', 'carrierNet', 'cloxRev', 'senderTotal']}
+                sort={pricingSort}
+              >
+                {pricingSort.sortedRows.map((p) => (
+                  <tr key={p.proposalId} className="border-t border-clox-border-soft font-mono text-xs hover:bg-clox-surface-alt/40">
+                    <td className="px-4 py-2.5 font-sans">
+                      <p className="font-semibold text-clox-ink">{p.carrierName}</p>
+                      <p className="text-[11px] text-clox-mute">
+                        {p.status}
+                        {p.vehicleClass ? ` · ${p.vehicleClass}` : ''}
+                        {p.vehicleRegistration ? ` (${p.vehicleRegistration})` : ''}
+                      </p>
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      <p className="font-semibold text-clox-ink">
+                        {formatDollars(p.amountIncGstCents)} inc
+                      </p>
+                      <p className="text-[11px] text-clox-mute">
+                        {formatDollars(p.amountExGstCents)} ex + {formatDollars(p.amountGstCents)} GST
+                      </p>
+                      {!p.meetsRateFloor ? (
+                        <span className="mt-0.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-rose-700">
+                          {t('adminJobs.pbBelowFloor', { defaultValue: 'Below floor' })}
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums text-clox-mute">
+                      <p>
+                        {p.carrierPercent}% / {p.platformPercent}%
+                      </p>
+                      {p.carrierBonusPercent > 0 ? (
+                        <p className="text-[10px] text-emerald-700 dark:text-emerald-400">
+                          +{p.carrierBonusPercent}% uplift
+                        </p>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      <p className="font-semibold text-emerald-700 dark:text-emerald-400">
+                        {formatDollars(p.carrierNetIncGstCents)} inc
+                      </p>
+                      <p className="text-[11px] text-clox-mute">
+                        {formatDollars(p.carrierNetExGstCents)} ex
+                      </p>
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      <p className="font-semibold text-clox-ink">
+                        {formatDollars(p.cloxTotalRevenueIncGstCents)}
+                      </p>
+                      <p className="text-[11px] text-clox-mute">
+                        {formatDollars(p.platformCommissionIncGstCents)} comm
+                        {p.senderFeeIncGstCents > 0
+                          ? ` + ${formatDollars(p.senderFeeIncGstCents)} fee`
+                          : ''}
+                      </p>
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-clox-ink">
+                      {formatDollars(p.totalSenderPayableIncGstCents)}
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-clox-border-soft font-mono">
-                  {job.pricingBreakdown.proposals.map((p) => (
-                    <tr key={p.proposalId}>
-                      <td className="py-2.5 pr-3 font-sans">
-                        <p className="font-semibold text-clox-ink">{p.carrierName}</p>
-                        <p className="text-[11px] text-clox-mute">
-                          {p.status}
-                          {p.vehicleClass ? ` · ${p.vehicleClass}` : ''}
-                          {p.vehicleRegistration ? ` (${p.vehicleRegistration})` : ''}
-                        </p>
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        <p className="font-semibold text-clox-ink">
-                          {formatDollars(p.amountIncGstCents)} inc
-                        </p>
-                        <p className="text-[11px] text-clox-mute">
-                          {formatDollars(p.amountExGstCents)} ex + {formatDollars(p.amountGstCents)} GST
-                        </p>
-                        {!p.meetsRateFloor ? (
-                          <span className="mt-0.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-rose-700">
-                            {t('adminJobs.pbBelowFloor', { defaultValue: 'Below floor' })}
-                          </span>
-                        ) : null}
-                      </td>
-                      <td className="py-2.5 pr-3 text-clox-mute">
-                        <p>
-                          {p.carrierPercent}% / {p.platformPercent}%
-                        </p>
-                        {p.carrierBonusPercent > 0 ? (
-                          <p className="text-[10px] text-emerald-700 dark:text-emerald-400">
-                            +{p.carrierBonusPercent}% uplift
-                          </p>
-                        ) : null}
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        <p className="font-semibold text-emerald-700 dark:text-emerald-400">
-                          {formatDollars(p.carrierNetIncGstCents)} inc
-                        </p>
-                        <p className="text-[11px] text-clox-mute">
-                          {formatDollars(p.carrierNetExGstCents)} ex
-                        </p>
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        <p className="font-semibold text-clox-ink">
-                          {formatDollars(p.cloxTotalRevenueIncGstCents)}
-                        </p>
-                        <p className="text-[11px] text-clox-mute">
-                          {formatDollars(p.platformCommissionIncGstCents)} comm
-                          {p.senderFeeIncGstCents > 0
-                            ? ` + ${formatDollars(p.senderFeeIncGstCents)} fee`
-                            : ''}
-                        </p>
-                      </td>
-                      <td className="py-2.5 font-semibold text-clox-ink">
-                        {formatDollars(p.totalSenderPayableIncGstCents)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                ))}
+              </DataTable>
             </div>
           ) : null}
         </div>
@@ -1583,42 +1632,43 @@ export function AdminJobDetailPage() {
           </span>
         </div>
 
-        {(job.paymentEvents ?? []).length === 0 ? (
+        {paymentsSort.sortedRows.length === 0 ? (
           <p className="mt-4 text-sm text-clox-faint italic">
             {t('adminJobs.noPayments')}
           </p>
         ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-clox-border-soft text-xs text-clox-mute">
-                  <th className="pb-2 font-medium">{t('adminJobs.colStatus')}</th>
-                  <th className="pb-2 font-medium">{t('adminJobs.amount')}</th>
-                  <th className="pb-2 font-medium">{t('adminJobs.stripeRef')}</th>
-                  <th className="pb-2 font-medium">{t('adminJobs.colCreated')}</th>
+          <div className="mt-4">
+            <DataTable
+              minWidthClassName="min-w-[36rem]"
+              headers={[
+                t('adminJobs.colStatus'),
+                t('adminJobs.amount'),
+                t('adminJobs.stripeRef'),
+                t('adminJobs.colCreated'),
+              ]}
+              headerClassNames={[undefined, 'text-right', undefined, undefined]}
+              sortKeys={['status', 'amount', 'stripeRef', 'createdAt']}
+              sort={paymentsSort}
+            >
+              {paymentsSort.sortedRows.map((evt) => (
+                <tr key={evt.id} className="border-t border-clox-border-soft hover:bg-clox-surface-alt/50">
+                  <td className="px-4 py-2.5">
+                    <span className="rounded bg-clox-surface-alt px-2 py-0.5 text-xs font-semibold text-clox-ink">
+                      {evt.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-mono tabular-nums font-bold text-clox-ink">
+                    <Money cents={evt.amountIncGstCents} />
+                  </td>
+                  <td className="px-4 py-2.5 font-mono text-xs text-clox-mute">
+                    {evt.stripePaymentIntentId || t('dash')}
+                  </td>
+                  <td className="px-4 py-2.5 text-xs text-clox-mute">
+                    {formatDateTime(evt.createdAt)}
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-clox-border-soft">
-                {job.paymentEvents.map((evt) => (
-                  <tr key={evt.id} className="hover:bg-clox-surface-alt/50">
-                    <td className="py-2.5">
-                      <span className="rounded bg-clox-surface-alt px-2 py-0.5 text-xs font-semibold text-clox-ink">
-                        {evt.status}
-                      </span>
-                    </td>
-                    <td className="py-2.5 font-bold text-clox-ink">
-                      <Money cents={evt.amountIncGstCents} />
-                    </td>
-                    <td className="py-2.5 font-mono text-xs text-clox-mute">
-                      {evt.stripePaymentIntentId || t('dash')}
-                    </td>
-                    <td className="py-2.5 text-xs text-clox-mute">
-                      {formatDateTime(evt.createdAt)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              ))}
+            </DataTable>
           </div>
         )}
       </div>

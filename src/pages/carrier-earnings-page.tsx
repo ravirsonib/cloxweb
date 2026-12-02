@@ -18,8 +18,10 @@ import { LoadingBlock } from '@/components/status-blocks';
 import {
   AnimatedNumber,
   Button,
+  DataTable,
   InteractiveChart,
   Notice,
+  useTableSort,
   useToast,
   type ChartDataItem,
 } from '@/components/ui';
@@ -93,6 +95,22 @@ export function CarrierEarningsPage() {
           count: clearingDays,
           defaultValue: `${clearingDays}-day clearing pipeline`,
         });
+
+  const tripLedgerRows = useMemo(() => data?.tripLedger ?? [], [data?.tripLedger]);
+  const transferRows = useMemo(() => data?.recentTransfers ?? [], [data?.recentTransfers]);
+  const ledgerSort = useTableSort(tripLedgerRows, {
+    trip: (r) => r.jobTitle,
+    completedAt: (r) => (r.completedAt ? new Date(r.completedAt).getTime() : null),
+    gross: (r) => r.grossFareCents,
+    net: (r) => r.carrierNetCents,
+    status: (r) => r.status,
+  });
+  const transfersSort = useTableSort(transferRows, {
+    date: (r) => new Date(r.createdAt).getTime(),
+    ref: (r) => r.id,
+    stripeId: (r) => r.stripeTransferId ?? '',
+    amount: (r) => r.amountCents,
+  });
 
   // Chart data: Net earnings per trip
   const tripChartItems: ChartDataItem[] = useMemo(() => {
@@ -508,73 +526,78 @@ export function CarrierEarningsPage() {
           </Link>
         </div>
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-clox-border-soft text-[11px] font-semibold uppercase tracking-wider text-clox-mute">
-                <th className="pb-3 pr-4">{t('finance.carrier.trip', { defaultValue: 'Trip / Shipment' })}</th>
-                <th className="pb-3 pr-4">{t('finance.carrier.completedDate', { defaultValue: 'Completed Date' })}</th>
-                <th className="pb-3 pr-4 text-right">{t('finance.carrier.grossFreight', { defaultValue: 'Gross Freight' })}</th>
-                <th className="pb-3 pr-4 text-right font-bold text-blue-700">
-                  {t('finance.carrier.netShareHeader', {
-                    percent: carrierPercent,
-                    defaultValue: `Net ${carrierPercent}% Share`,
-                  })}
-                </th>
-                <th className="pb-3 text-right">{t('finance.carrier.status', { defaultValue: 'Settlement Status' })}</th>
+        <div className="mt-4">
+          <DataTable
+            minWidthClassName="min-w-[40rem]"
+            headers={[
+              t('finance.carrier.trip', { defaultValue: 'Trip / Shipment' }),
+              t('finance.carrier.completedDate', { defaultValue: 'Completed Date' }),
+              t('finance.carrier.grossFreight', { defaultValue: 'Gross Freight' }),
+              t('finance.carrier.netShareHeader', {
+                percent: carrierPercent,
+                defaultValue: `Net ${carrierPercent}% Share`,
+              }),
+              t('finance.carrier.status', { defaultValue: 'Settlement Status' }),
+            ]}
+            headerClassNames={[
+              undefined,
+              undefined,
+              'text-right',
+              'text-right',
+              'text-right',
+            ]}
+            sortKeys={['trip', 'completedAt', 'gross', 'net', 'status']}
+            sort={ledgerSort}
+          >
+            {ledgerSort.sortedRows.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-8 text-center text-xs text-clox-mute">
+                  {t('finance.carrier.noTrips', { defaultValue: 'No completed trips found for the selected period.' })}
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-clox-border-soft">
-              {!data?.tripLedger || data.tripLedger.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-8 text-center text-clox-mute">
-                    {t('finance.carrier.noTrips', { defaultValue: 'No completed trips found for the selected period.' })}
+            ) : (
+              ledgerSort.sortedRows.map((row) => (
+                <tr key={row.tripId} className="border-t border-clox-border-soft text-xs transition hover:bg-clox-surface-alt/40">
+                  <td className="px-4 py-3 font-semibold text-clox-ink">
+                    <div>{row.jobTitle}</div>
+                    <div className="text-[10px] font-normal text-clox-mute">ID: {row.jobId}</div>
+                  </td>
+                  <td className="px-4 py-3 text-clox-mute">
+                    {row.completedAt ? formatDate(row.completedAt) : t('common.active', { defaultValue: 'Active' })}
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums text-clox-ink">
+                    {formatDollars(row.grossFareCents)}
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-blue-700">
+                    {formatDollars(row.carrierNetCents)}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    {row.status === 'PAID' ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        <CheckCircle2 className="h-3 w-3" />
+                        {t('finance.carrier.cleared', { defaultValue: 'Cleared' })}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+                        <Clock className="h-3 w-3" />
+                        {clearingDays === 0
+                          ? t('finance.carrier.inInstantHold', { defaultValue: 'Payout Processing' })
+                          : t('finance.carrier.inHold', {
+                              days: clearingDays,
+                              defaultValue: `In ${clearingDays}-Day Hold`,
+                            })}
+                      </span>
+                    )}
                   </td>
                 </tr>
-              ) : (
-                data.tripLedger.map((row) => (
-                  <tr key={row.tripId} className="transition hover:bg-clox-surface-alt/40">
-                    <td className="py-3.5 pr-4 font-semibold text-clox-ink">
-                      <div>{row.jobTitle}</div>
-                      <div className="text-[10px] font-normal text-clox-mute">ID: {row.jobId}</div>
-                    </td>
-                    <td className="py-3.5 pr-4 text-clox-mute">
-                      {row.completedAt ? formatDate(row.completedAt) : t('common.active', { defaultValue: 'Active' })}
-                    </td>
-                    <td className="py-3.5 pr-4 text-right text-clox-ink">
-                      {formatDollars(row.grossFareCents)}
-                    </td>
-                    <td className="py-3.5 pr-4 text-right font-bold text-blue-700">
-                      {formatDollars(row.carrierNetCents)}
-                    </td>
-                    <td className="py-3.5 text-right">
-                      {row.status === 'PAID' ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                          <CheckCircle2 className="h-3 w-3" />
-                          {t('finance.carrier.cleared', { defaultValue: 'Cleared' })}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
-                          <Clock className="h-3 w-3" />
-                          {clearingDays === 0
-                            ? t('finance.carrier.inInstantHold', { defaultValue: 'Payout Processing' })
-                            : t('finance.carrier.inHold', {
-                                days: clearingDays,
-                                defaultValue: `In ${clearingDays}-Day Hold`,
-                              })}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+              ))
+            )}
+          </DataTable>
         </div>
       </div>
 
       {/* ─── Stripe Direct Bank Transfers ─── */}
-      {data?.recentTransfers && data.recentTransfers.length > 0 ? (
+      {transfersSort.sortedRows.length > 0 ? (
         <div className="rounded-clox-md border border-clox-border bg-clox-surface p-6 shadow-clox-1">
           <div className="border-b border-clox-border-soft pb-4">
             <h2 className="font-display text-lg font-bold text-clox-ink">
@@ -586,33 +609,34 @@ export function CarrierEarningsPage() {
               })}
             </p>
           </div>
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-clox-border-soft text-[11px] font-semibold uppercase tracking-wider text-clox-mute">
-                  <th className="pb-3 pr-4">{t('finance.carrier.transferDate', { defaultValue: 'Transfer Date' })}</th>
-                  <th className="pb-3 pr-4">{t('finance.carrier.reference', { defaultValue: 'Reference' })}</th>
-                  <th className="pb-3 pr-4">{t('finance.carrier.stripeTransferId', { defaultValue: 'Stripe Transfer ID' })}</th>
-                  <th className="pb-3 text-right">{t('finance.carrier.amountDisbursed', { defaultValue: 'Amount Disbursed' })}</th>
+          <div className="mt-4">
+            <DataTable
+              minWidthClassName="min-w-[36rem]"
+              headers={[
+                t('finance.carrier.transferDate', { defaultValue: 'Transfer Date' }),
+                t('finance.carrier.reference', { defaultValue: 'Reference' }),
+                t('finance.carrier.stripeTransferId', { defaultValue: 'Stripe Transfer ID' }),
+                t('finance.carrier.amountDisbursed', { defaultValue: 'Amount Disbursed' }),
+              ]}
+              headerClassNames={[undefined, undefined, undefined, 'text-right']}
+              sortKeys={['date', 'ref', 'stripeId', 'amount']}
+              sort={transfersSort}
+            >
+              {transfersSort.sortedRows.map((tx) => (
+                <tr key={tx.id} className="border-t border-clox-border-soft text-xs transition hover:bg-clox-surface-alt/40">
+                  <td className="px-4 py-3 text-clox-mute">
+                    {formatDate(tx.createdAt)}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-[11px] text-clox-ink">{tx.id}</td>
+                  <td className="px-4 py-3 font-mono text-[11px] text-clox-mute">
+                    {tx.stripeTransferId || 'Automatic Batch'}
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-emerald-700">
+                    {formatDollars(tx.amountCents)}
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-clox-border-soft">
-                {data.recentTransfers.map((tx) => (
-                  <tr key={tx.id} className="transition hover:bg-clox-surface-alt/40">
-                    <td className="py-3 pr-4 text-clox-mute">
-                      {formatDate(tx.createdAt)}
-                    </td>
-                    <td className="py-3 pr-4 font-mono text-[11px] text-clox-ink">{tx.id}</td>
-                    <td className="py-3 pr-4 font-mono text-[11px] text-clox-mute">
-                      {tx.stripeTransferId || 'Automatic Batch'}
-                    </td>
-                    <td className="py-3 text-right font-bold text-emerald-700">
-                      {formatDollars(tx.amountCents)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              ))}
+            </DataTable>
           </div>
         </div>
       ) : null}

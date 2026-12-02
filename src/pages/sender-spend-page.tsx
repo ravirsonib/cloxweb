@@ -20,8 +20,10 @@ import { LoadingBlock } from '@/components/status-blocks';
 import {
   AnimatedNumber,
   Button,
+  DataTable,
   InteractiveChart,
   Notice,
+  useTableSort,
   useToast,
   type ChartDataItem,
 } from '@/components/ui';
@@ -62,6 +64,16 @@ export function SenderSpendPage() {
       setExportingCsv(false);
     }
   }
+
+  const spendRows = useMemo(() => data?.jobSpendHistory ?? [], [data?.jobSpendHistory]);
+  const spendSort = useTableSort(spendRows, {
+    job: (r) => r.jobTitle,
+    bookedAt: (r) => new Date(r.createdAt).getTime(),
+    baseFare: (r) => r.baseFareIncGstCents,
+    surcharges: (r) => r.surchargesIncGstCents,
+    totalPaid: (r) => r.totalPaidCents,
+    status: (r) => r.paymentStatus,
+  });
 
   // Chart data: Spend breakdown by shipment
   const spendChartItems: ChartDataItem[] = useMemo(() => {
@@ -412,71 +424,79 @@ export function SenderSpendPage() {
           </Link>
         </div>
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-clox-border-soft text-[11px] font-semibold uppercase tracking-wider text-clox-mute">
-                <th className="pb-3 pr-4">{t('finance.carrier.trip', { defaultValue: 'Shipment / Job' })}</th>
-                <th className="pb-3 pr-4">{t('finance.sender.bookedDate', { defaultValue: 'Booked Date' })}</th>
-                <th className="pb-3 pr-4 text-right">{t('finance.sender.baseFare', { defaultValue: 'Base Fare (Inc GST)' })}</th>
-                <th className="pb-3 pr-4 text-right">{t('finance.sender.surchargesCol', { defaultValue: 'Surcharges' })}</th>
-                <th className="pb-3 pr-4 text-right font-bold text-clox-ink">{t('finance.sender.totalPaid', { defaultValue: 'Total Paid' })}</th>
-                <th className="pb-3 text-right">{t('finance.sender.paymentStatus', { defaultValue: 'Payment Status' })}</th>
+        <div className="mt-4">
+          <DataTable
+            minWidthClassName="min-w-[46rem]"
+            headers={[
+              t('finance.carrier.trip', { defaultValue: 'Shipment / Job' }),
+              t('finance.sender.bookedDate', { defaultValue: 'Booked Date' }),
+              t('finance.sender.baseFare', { defaultValue: 'Base Fare (Inc GST)' }),
+              t('finance.sender.surchargesCol', { defaultValue: 'Surcharges' }),
+              t('finance.sender.totalPaid', { defaultValue: 'Total Paid' }),
+              t('finance.sender.paymentStatus', { defaultValue: 'Payment Status' }),
+            ]}
+            headerClassNames={[
+              undefined,
+              undefined,
+              'text-right',
+              'text-right',
+              'text-right',
+              'text-right',
+            ]}
+            sortKeys={['job', 'bookedAt', 'baseFare', 'surcharges', 'totalPaid', 'status']}
+            sort={spendSort}
+          >
+            {spendSort.sortedRows.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-8 text-center text-xs text-clox-mute">
+                  {t('finance.sender.noTransactions', { defaultValue: 'No freight transactions found for the selected period.' })}
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-clox-border-soft">
-              {!data?.jobSpendHistory || data.jobSpendHistory.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-8 text-center text-clox-mute">
-                    {t('finance.sender.noTransactions', { defaultValue: 'No freight transactions found for the selected period.' })}
+            ) : (
+              spendSort.sortedRows.map((row) => (
+                <tr key={row.jobId} className="border-t border-clox-border-soft text-xs transition hover:bg-clox-surface-alt/40">
+                  <td className="px-4 py-3 font-semibold text-clox-ink">
+                    <Link
+                      to={`/jobs/${row.jobId}`}
+                      className="text-clox-ink hover:text-clox-orange hover:underline"
+                    >
+                      {row.jobTitle}
+                    </Link>
+                    <div className="text-[10px] font-normal text-clox-mute">ID: {row.jobId}</div>
+                  </td>
+                  <td className="px-4 py-3 text-clox-mute">
+                    {formatDate(row.createdAt)}
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums text-clox-ink">
+                    {formatDollars(row.baseFareIncGstCents)}
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums text-clox-mute">
+                    {row.surchargesIncGstCents > 0
+                      ? formatDollars(row.surchargesIncGstCents)
+                      : formatDollars(0)}
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-clox-ink">
+                    {formatDollars(row.totalPaidCents)}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    {row.paymentStatus === 'SUCCEEDED' ||
+                    row.paymentStatus === 'PAID' ||
+                    row.paymentStatus === 'CONFIRMED' ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        <CheckCircle2 className="h-3 w-3" />
+                        {t('finance.sender.paid', { defaultValue: 'Paid' })}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
+                        <Clock className="h-3 w-3" />
+                        {t('finance.sender.inEscrowStatus', { defaultValue: 'In Escrow' })}
+                      </span>
+                    )}
                   </td>
                 </tr>
-              ) : (
-                data.jobSpendHistory.map((row) => (
-                  <tr key={row.jobId} className="transition hover:bg-clox-surface-alt/40">
-                    <td className="py-3.5 pr-4 font-semibold text-clox-ink">
-                      <Link
-                        to={`/jobs/${row.jobId}`}
-                        className="text-clox-ink hover:text-clox-orange hover:underline"
-                      >
-                        {row.jobTitle}
-                      </Link>
-                      <div className="text-[10px] font-normal text-clox-mute">ID: {row.jobId}</div>
-                    </td>
-                    <td className="py-3.5 pr-4 text-clox-mute">
-                      {formatDate(row.createdAt)}
-                    </td>
-                    <td className="py-3.5 pr-4 text-right text-clox-ink">
-                      {formatDollars(row.baseFareIncGstCents)}
-                    </td>
-                    <td className="py-3.5 pr-4 text-right text-clox-mute">
-                      {row.surchargesIncGstCents > 0
-                        ? formatDollars(row.surchargesIncGstCents)
-                        : formatDollars(0)}
-                    </td>
-                    <td className="py-3.5 pr-4 text-right font-bold text-clox-ink">
-                      {formatDollars(row.totalPaidCents)}
-                    </td>
-                    <td className="py-3.5 text-right">
-                      {row.paymentStatus === 'SUCCEEDED' ||
-                      row.paymentStatus === 'PAID' ||
-                      row.paymentStatus === 'CONFIRMED' ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                          <CheckCircle2 className="h-3 w-3" />
-                          {t('finance.sender.paid', { defaultValue: 'Paid' })}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
-                          <Clock className="h-3 w-3" />
-                          {t('finance.sender.inEscrowStatus', { defaultValue: 'In Escrow' })}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+              ))
+            )}
+          </DataTable>
         </div>
       </div>
     </div>

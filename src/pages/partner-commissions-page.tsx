@@ -20,8 +20,10 @@ import { LoadingBlock } from '@/components/status-blocks';
 import {
   AnimatedNumber,
   Button,
+  DataTable,
   InteractiveChart,
   Notice,
+  useTableSort,
   useToast,
   type ChartDataItem,
 } from '@/components/ui';
@@ -66,6 +68,15 @@ export function PartnerCommissionsPage() {
 
   const isState = data?.role === 'STATE_MASTER' || role === AdminRole.STATE_MASTER;
   const sharePercent = isState ? 10 : 5;
+
+  const settlementRows = useMemo(() => data?.recentSettlements ?? [], [data?.recentSettlements]);
+  const settlementsSort = useTableSort(settlementRows, {
+    shipment: (r) => r.jobTitle,
+    date: (r) => new Date(r.createdAt).getTime(),
+    sharePercent: (r) => r.sharePercent,
+    commission: (r) => r.amountCents,
+    status: (r) => (r.status === 'SETTLED' || r.paidAt ? 'Settled' : 'Accrued'),
+  });
 
   // Chart data: Commission payouts
   const commissionChartItems: ChartDataItem[] = useMemo(() => {
@@ -430,60 +441,67 @@ export function PartnerCommissionsPage() {
           </p>
         </div>
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-clox-border-soft text-[11px] font-semibold uppercase tracking-wider text-clox-mute">
-                <th className="pb-3 pr-4">{t('finance.partner.shipment', { defaultValue: 'Shipment' })}</th>
-                <th className="pb-3 pr-4">{t('finance.partner.creditedDate', { defaultValue: 'Credited Date' })}</th>
-                <th className="pb-3 pr-4 text-center">{t('finance.partner.sharePercent', { defaultValue: 'Share %' })}</th>
-                <th className="pb-3 pr-4 text-right font-bold text-purple-700">{t('finance.partner.commission', { defaultValue: 'Commission' })}</th>
-                <th className="pb-3 text-right">{t('finance.partner.status', { defaultValue: 'Status' })}</th>
+        <div className="mt-4">
+          <DataTable
+            minWidthClassName="min-w-[40rem]"
+            headers={[
+              t('finance.partner.shipment', { defaultValue: 'Shipment' }),
+              t('finance.partner.creditedDate', { defaultValue: 'Credited Date' }),
+              t('finance.partner.sharePercent', { defaultValue: 'Share %' }),
+              t('finance.partner.commission', { defaultValue: 'Commission' }),
+              t('finance.partner.status', { defaultValue: 'Status' }),
+            ]}
+            headerClassNames={[
+              undefined,
+              undefined,
+              'text-center',
+              'text-right',
+              'text-right',
+            ]}
+            sortKeys={['shipment', 'date', 'sharePercent', 'commission', 'status']}
+            sort={settlementsSort}
+          >
+            {settlementsSort.sortedRows.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-8 text-center text-xs text-clox-mute">
+                  {t('finance.partner.noSettlements', { defaultValue: 'No commission settlement lines found for the selected period.' })}
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-clox-border-soft">
-              {!data?.recentSettlements || data.recentSettlements.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-8 text-center text-clox-mute">
-                    {t('finance.partner.noSettlements', { defaultValue: 'No commission settlement lines found for the selected period.' })}
+            ) : (
+              settlementsSort.sortedRows.map((row) => (
+                <tr key={row.id} className="border-t border-clox-border-soft text-xs transition hover:bg-clox-surface-alt/40">
+                  <td className="px-4 py-3 font-semibold text-clox-ink">
+                    <div>{row.jobTitle}</div>
+                    <div className="text-[10px] font-normal text-clox-mute">
+                      Ref: {row.id}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-clox-mute">
+                    {formatDate(row.createdAt)}
+                  </td>
+                  <td className="px-4 py-3 text-center font-mono tabular-nums font-semibold text-clox-ink">
+                    {row.sharePercent}%
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-purple-700">
+                    {formatDollars(row.amountCents)}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    {row.status === 'SETTLED' || row.paidAt ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        <CheckCircle2 className="h-3 w-3" />
+                        {t('finance.partner.settled', { defaultValue: 'Settled' })}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+                        <Clock className="h-3 w-3" />
+                        {t('finance.partner.accrued', { defaultValue: 'Accrued' })}
+                      </span>
+                    )}
                   </td>
                 </tr>
-              ) : (
-                data.recentSettlements.map((row) => (
-                  <tr key={row.id} className="transition hover:bg-clox-surface-alt/40">
-                    <td className="py-3.5 pr-4 font-semibold text-clox-ink">
-                      <div>{row.jobTitle}</div>
-                      <div className="text-[10px] font-normal text-clox-mute">
-                        Ref: {row.id}
-                      </div>
-                    </td>
-                    <td className="py-3.5 pr-4 text-clox-mute">
-                      {formatDate(row.createdAt)}
-                    </td>
-                    <td className="py-3.5 pr-4 text-center font-semibold text-clox-ink">
-                      {row.sharePercent}%
-                    </td>
-                    <td className="py-3.5 pr-4 text-right font-bold text-purple-700">
-                      {formatDollars(row.amountCents)}
-                    </td>
-                    <td className="py-3.5 text-right">
-                      {row.status === 'SETTLED' || row.paidAt ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                          <CheckCircle2 className="h-3 w-3" />
-                          {t('finance.partner.settled', { defaultValue: 'Settled' })}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
-                          <Clock className="h-3 w-3" />
-                          {t('finance.partner.accrued', { defaultValue: 'Accrued' })}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+              ))
+            )}
+          </DataTable>
         </div>
       </div>
     </div>

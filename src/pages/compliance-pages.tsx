@@ -17,6 +17,8 @@ import {
   caseFilterForQueueTab,
   COMPLIANCE_QUEUE_TABS,
   complianceCaseTypeLabelKey,
+  isSubEntityComplianceCase,
+  pendingDriverCount,
   pendingFleetVehicleCount,
   type ComplianceQueueTab,
 } from '@/lib/compliance-queue';
@@ -72,21 +74,71 @@ function caseStatusLabel(
   return t(keyByStatus[status] ?? 'compliance.statusOpen', { defaultValue: status });
 }
 
-function fleetPendingHint(
+function casePendingHint(
   t: (key: string, opts?: Record<string, unknown>) => string,
   row: ComplianceCaseListItem,
 ) {
-  const n = pendingFleetVehicleCount(row);
-  if (n == null) return null;
-  if (n === 0) {
-    return t('compliance.fleetPendingNone', {
-      defaultValue: 'No vehicles waiting',
+  const fleetN = pendingFleetVehicleCount(row);
+  if (fleetN != null) {
+    if (fleetN === 0) {
+      return t('compliance.fleetPendingNone', {
+        defaultValue: 'No vehicles waiting',
+      });
+    }
+    return t('compliance.fleetPendingCount', {
+      count: fleetN,
+      defaultValue: '{{count}} vehicle(s) waiting',
     });
   }
-  return t('compliance.fleetPendingCount', {
-    count: n,
-    defaultValue: '{{count}} vehicle(s) waiting',
+
+  const driverN = pendingDriverCount(row);
+  if (driverN != null) {
+    if (driverN === 0) {
+      return t('compliance.driverPendingNone', {
+        defaultValue: 'No drivers waiting',
+      });
+    }
+    return t('compliance.driverPendingCount', {
+      count: driverN,
+      defaultValue: '{{count}} driver(s) waiting',
+    });
+  }
+
+  if (
+    row.caseType === 'COMPANY_PROFILE_CHANGE' &&
+    (row.status === 'OPEN' || row.status === 'INFO_REQUESTED' || row.status === 'ESCALATED')
+  ) {
+    return t('compliance.profileChangePending', {
+      defaultValue: 'Profile change waiting review',
+    });
+  }
+
+  return null;
+}
+
+function renderCompanyContextStatus(
+  t: (key: string, opts?: Record<string, unknown>) => string,
+  caseType: string,
+  companyStatus: string,
+) {
+  const statusLabel = t(`companyStatuses.${companyStatus}`, {
+    defaultValue: companyStatus,
   });
+  if (isSubEntityComplianceCase(caseType)) {
+    return (
+      <p className="mt-1 text-xs text-clox-mute">
+        {t('compliance.companyStatusInline', {
+          status: statusLabel,
+          defaultValue: 'Company: {{status}}',
+        })}
+      </p>
+    );
+  }
+  return (
+    <div className="mt-1">
+      <StatusPill tone={companyStatusTone(companyStatus)}>{statusLabel}</StatusPill>
+    </div>
+  );
 }
 
 export function ComplianceQueuePage() {
@@ -131,7 +183,7 @@ export function ComplianceQueuePage() {
 
   const renderCaseCard = (row: (typeof rows)[number]) => {
     const caseTone = complianceCaseStatusTone(row.status);
-    const fleetHint = fleetPendingHint(t, row);
+    const pendingHint = casePendingHint(t, row);
     return (
       <Link
         to={`/compliance/${row.id}`}
@@ -145,13 +197,7 @@ export function ComplianceQueuePage() {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="truncate font-semibold text-clox-ink">{row.company.legalName}</p>
-              <div className="mt-1">
-                <StatusPill tone={companyStatusTone(row.company.status)}>
-                  {t(`companyStatuses.${row.company.status}`, {
-                    defaultValue: row.company.status,
-                  })}
-                </StatusPill>
-              </div>
+              {renderCompanyContextStatus(t, row.caseType, row.company.status)}
             </div>
             <StatusPill tone={caseTone} className="shrink-0">
               {caseStatusLabel(t, row.status)}
@@ -162,8 +208,8 @@ export function ComplianceQueuePage() {
             <span className="font-mono">{row.region?.code ?? t('dash')}</span>
             <span>{formatDateTime(row.createdAt)}</span>
           </div>
-          {fleetHint ? (
-            <p className="mt-2 text-xs font-semibold text-clox-orange">{fleetHint}</p>
+          {pendingHint ? (
+            <p className="mt-2 text-xs font-semibold text-clox-orange">{pendingHint}</p>
           ) : null}
         </div>
         <p className="mt-3 text-sm font-semibold text-clox-orange">{t('compliance.open')} →</p>
@@ -314,7 +360,7 @@ export function ComplianceQueuePage() {
                   >
                     {rows.map((row) => {
                       const caseTone = complianceCaseStatusTone(row.status);
-                      const fleetHint = fleetPendingHint(t, row);
+                      const pendingHint = casePendingHint(t, row);
                       return (
                         <tr
                           key={row.id}
@@ -325,16 +371,10 @@ export function ComplianceQueuePage() {
                         >
                           <td className="px-4 py-3">
                             <p className="font-medium text-clox-ink">{row.company.legalName}</p>
-                            <div className="mt-1">
-                              <StatusPill tone={companyStatusTone(row.company.status)}>
-                                {t(`companyStatuses.${row.company.status}`, {
-                                  defaultValue: row.company.status,
-                                })}
-                              </StatusPill>
-                            </div>
-                            {fleetHint ? (
+                            {renderCompanyContextStatus(t, row.caseType, row.company.status)}
+                            {pendingHint ? (
                               <p className="mt-1.5 text-xs font-semibold text-clox-orange">
-                                {fleetHint}
+                                {pendingHint}
                               </p>
                             ) : null}
                           </td>
@@ -591,10 +631,22 @@ export function ComplianceCasePage({ caseId }: { caseId: string }) {
         <StatusPill tone={complianceCaseStatusTone(c.status)}>
           {caseStatusLabel(t, c.status)}
         </StatusPill>
-        <span>· company</span>
-        <StatusPill tone={companyStatusTone(c.company.status)}>
-          {t(`companyStatuses.${c.company.status}`, { defaultValue: c.company.status })}
-        </StatusPill>
+        <span>·</span>
+        {isSubEntityComplianceCase(c.caseType) ? (
+          <span className="text-xs text-clox-mute">
+            {t('compliance.companyStatusInline', {
+              status: t(`companyStatuses.${c.company.status}`, { defaultValue: c.company.status }),
+              defaultValue: 'Company: {{status}}',
+            })}
+          </span>
+        ) : (
+          <>
+            <span>{t('compliance.companyStatusLabel', { defaultValue: 'Company' })}</span>
+            <StatusPill tone={companyStatusTone(c.company.status)}>
+              {t(`companyStatuses.${c.company.status}`, { defaultValue: c.company.status })}
+            </StatusPill>
+          </>
+        )}
       </div>
 
       {c.caseType === 'ADMIN_PARTNER_KYB' ? (

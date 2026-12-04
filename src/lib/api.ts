@@ -175,6 +175,7 @@ export {
   reactivateCarrierDriver,
   deleteCarrierDriver,
   inviteCarrierDriver,
+  updateCarrierDriverScope,
   resendCarrierDriverInvite,
   updateCarrierCapabilities,
   submitCarrierVerification,

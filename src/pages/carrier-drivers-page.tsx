@@ -42,9 +42,18 @@ import {
   reactivateCarrierDriver,
   resendCarrierDriverInvite,
   reviewDriverSchedule,
+  updateCarrierDriverScope,
   type CarrierDriverListItem,
   type DriverScheduleEntryItem,
 } from '@/lib/api';
+import {
+  DRIVER_OPERATING_SCOPES,
+  driverScopeLabel,
+  driverScopeShortLabel,
+  driverScopeTone,
+  normalizeDriverScope,
+  type DriverOperatingScope,
+} from '@/lib/driver-scope';
 import {
   formatCalendarDate,
   formatDateTime,
@@ -56,6 +65,7 @@ import { countByBucket, filterAndSortByBucket } from '@/lib/status-list';
 type InviteForm = {
   name: string;
   email: string;
+  operatingScope: DriverOperatingScope;
 };
 
 type StatusTone = 'ok' | 'warn' | 'danger' | 'info' | 'neutral';
@@ -156,6 +166,7 @@ export function CarrierDriversPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [scopeFilter, setScopeFilter] = useState<'' | DriverOperatingScope>('');
   const [summaryFilter, setSummaryFilter] = useState<DriverSummaryFilter>('all');
   const [lastInvite, setLastInvite] = useState<{
     inviteUrl: string;
@@ -353,11 +364,12 @@ export function CarrierDriversPage() {
   const schema = z.object({
     name: z.string().trim().min(2, t('validation.nameRequired')),
     email: z.string().trim().email(t('validation.emailInvalid')),
+    operatingScope: z.enum(DRIVER_OPERATING_SCOPES),
   });
 
   const form = useForm<InviteForm>({
     resolver: zodResolver(schema),
-    defaultValues: { name: '', email: '' },
+    defaultValues: { name: '', email: '', operatingScope: 'BOTH' },
   });
 
   const invalidate = () =>
@@ -365,7 +377,11 @@ export function CarrierDriversPage() {
 
   const inviteMutation = useMutation({
     mutationFn: (values: InviteForm) =>
-      inviteCarrierDriver({ email: values.email, name: values.name }),
+      inviteCarrierDriver({
+        email: values.email,
+        name: values.name,
+        operatingScope: values.operatingScope,
+      }),
     onSuccess: async (res) => {
       if (res.invite) {
         setLastInvite({
@@ -374,11 +390,21 @@ export function CarrierDriversPage() {
           mailSkipped: res.invite.mailSkipped,
         });
       }
-      form.reset({ name: '', email: '' });
+      form.reset({ name: '', email: '', operatingScope: 'BOTH' });
       setShowForm(false);
       toast.success(t('drivers.inviteSuccess'));
       await invalidate();
     },
+  });
+
+  const updateScopeMutation = useMutation({
+    mutationFn: ({ driverId, operatingScope }: { driverId: string; operatingScope: DriverOperatingScope }) =>
+      updateCarrierDriverScope(driverId, operatingScope),
+    onSuccess: async () => {
+      toast.success(t('drivers.scopeUpdated', { defaultValue: 'Driver operating scope updated.' }));
+      await invalidate();
+    },
+    onError: (error) => toast.error(getErrorDetail(error)),
   });
 
   const resendMutation = useMutation({
@@ -441,6 +467,7 @@ export function CarrierDriversPage() {
     const query = search.trim().toLowerCase();
     const bySearchAndStatus = items.filter((row) => {
       if (statusFilter && row.status !== statusFilter) return false;
+      if (scopeFilter && normalizeDriverScope(row.operatingScope) !== scopeFilter) return false;
       if (!query) return true;
       const haystack = [row.user.name, row.user.email, row.licenceNo, row.licenceClass]
         .filter(Boolean)
@@ -454,13 +481,15 @@ export function CarrierDriversPage() {
       summaryFilter,
       DRIVER_SUMMARY_SORT,
     );
-  }, [items, search, statusFilter, summaryFilter]);
+  }, [items, search, statusFilter, scopeFilter, summaryFilter]);
 
-  const hasActiveFilters = Boolean(search.trim()) || statusFilter !== '' || summaryFilter !== 'all';
+  const hasActiveFilters =
+    Boolean(search.trim()) || statusFilter !== '' || scopeFilter !== '' || summaryFilter !== 'all';
 
   function clearFilters() {
     setSearch('');
     setStatusFilter('');
+    setScopeFilter('');
     setSummaryFilter('all');
   }
 
@@ -795,7 +824,7 @@ export function CarrierDriversPage() {
           ) : null}
 
           {items.length > 0 ? (
-            <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_14rem]">
+            <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_13rem]">
               <label className="mb-0 block">
                 <span className="mb-1.5 block text-[12.5px] font-semibold text-clox-ink">
                   {t('search')}
@@ -815,6 +844,21 @@ export function CarrierDriversPage() {
                   />
                 </div>
               </label>
+              <Select
+                className="mb-0"
+                label={t('drivers.colScope', { defaultValue: 'Scope' })}
+                value={scopeFilter}
+                onChange={(event) => setScopeFilter(event.target.value as '' | DriverOperatingScope)}
+              >
+                <option value="">
+                  {t('drivers.toolbarAllScopes', { defaultValue: 'All scopes' })}
+                </option>
+                {DRIVER_OPERATING_SCOPES.map((scope) => (
+                  <option key={scope} value={scope}>
+                    {driverScopeShortLabel(t, scope)}
+                  </option>
+                ))}
+              </Select>
               <Select
                 className="mb-0"
                 label={t('drivers.colStatus')}
@@ -861,7 +905,7 @@ export function CarrierDriversPage() {
               {t('drivers.inviteTitle')}
             </h2>
             <p className="mt-1 text-sm text-clox-mute">{t('carrierOnboarding.driversHint')}</p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
               <Field
                 label={t('carrierOnboarding.placeholderDriverName')}
                 error={form.formState.errors.name?.message}
@@ -873,7 +917,23 @@ export function CarrierDriversPage() {
                 error={form.formState.errors.email?.message}
                 {...form.register('email')}
               />
+              <Select
+                label={t('drivers.scopeLabel', { defaultValue: 'Operating scope' })}
+                {...form.register('operatingScope')}
+              >
+                {DRIVER_OPERATING_SCOPES.map((scope) => (
+                  <option key={scope} value={scope}>
+                    {driverScopeLabel(t, scope)}
+                  </option>
+                ))}
+              </Select>
             </div>
+            <p className="mt-1 text-xs text-clox-mute">
+              {t('drivers.scopeHint', {
+                defaultValue:
+                  'Helps filter drivers for metro (≤100 km) vs linehaul/interstate (100 km+) work. You can change this anytime.',
+              })}
+            </p>
             {inviteMutation.isError ? (
               <Notice tone="error" className="mt-3">
                 {getErrorDetail(inviteMutation.error)}
@@ -970,7 +1030,34 @@ export function CarrierDriversPage() {
                         </div>
                         <div className="shrink-0">{renderLicenceExpiry(row)}</div>
                       </div>
-                      <div className="mt-3">{renderStatus(row)}</div>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        {renderStatus(row)}
+                        <StatusPill tone={driverScopeTone(row.operatingScope)}>
+                          {driverScopeShortLabel(t, row.operatingScope)}
+                        </StatusPill>
+                      </div>
+                      <div className="mt-2">
+                        <label className="inline-flex items-center gap-2 text-xs text-clox-mute">
+                          <span>{t('drivers.colScope', { defaultValue: 'Scope' })}:</span>
+                          <select
+                            className="clox-field-control h-8 w-auto py-0.5 text-xs"
+                            value={normalizeDriverScope(row.operatingScope)}
+                            disabled={updateScopeMutation.isPending}
+                            onChange={(e) =>
+                              updateScopeMutation.mutate({
+                                driverId: row.id,
+                                operatingScope: e.target.value as DriverOperatingScope,
+                              })
+                            }
+                          >
+                            {DRIVER_OPERATING_SCOPES.map((scope) => (
+                              <option key={scope} value={scope}>
+                                {driverScopeShortLabel(t, scope)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
                       {row.disabledReason ? (
                         <p className="mt-2 text-xs text-clox-mute">
                           {t('drivers.reasonLabel')}: {row.disabledReason}
@@ -983,10 +1070,11 @@ export function CarrierDriversPage() {
               }
               table={
                 <DataTable
-                  minWidthClassName="min-w-[72rem]"
+                  minWidthClassName="min-w-[78rem]"
                   headers={[
                     t('drivers.colName'),
                     t('drivers.colEmail'),
+                    t('drivers.colScope', { defaultValue: 'Scope' }),
                     t('drivers.colLicence'),
                     t('drivers.colLicenceExpiry'),
                     t('drivers.colStatus'),
@@ -994,6 +1082,7 @@ export function CarrierDriversPage() {
                     t('drivers.colActions'),
                   ]}
                   headerClassNames={[
+                    undefined,
                     undefined,
                     undefined,
                     undefined,
@@ -1013,6 +1102,26 @@ export function CarrierDriversPage() {
                       </td>
                       <td className="px-4 py-3 align-top text-clox-mute">
                         <EmailLink email={row.user.email} />
+                      </td>
+                      <td className="px-4 py-3 align-top">
+                        <select
+                          aria-label={t('drivers.scopeLabel', { defaultValue: 'Operating scope' })}
+                          className="clox-field-control h-8 w-auto min-w-[9.5rem] py-0.5 text-xs"
+                          value={normalizeDriverScope(row.operatingScope)}
+                          disabled={updateScopeMutation.isPending}
+                          onChange={(e) =>
+                            updateScopeMutation.mutate({
+                              driverId: row.id,
+                              operatingScope: e.target.value as DriverOperatingScope,
+                            })
+                          }
+                        >
+                          {DRIVER_OPERATING_SCOPES.map((scope) => (
+                            <option key={scope} value={scope}>
+                              {driverScopeShortLabel(t, scope)}
+                            </option>
+                          ))}
+                        </select>
                       </td>
                       <td className="px-4 py-3 align-top font-mono text-xs text-clox-mute">
                         {row.licenceNo ?? t('dash')}

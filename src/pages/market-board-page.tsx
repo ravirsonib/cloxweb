@@ -28,6 +28,11 @@ import {
 } from './jobs-pages';
 import { formatDateTime, formatLocationDateTime } from '@/lib/datetime';
 import {
+  driverScopeShortLabel,
+  isLocalDriverOnLongHaulJob,
+  sortDriversForJobDistance,
+} from '@/lib/driver-scope';
+import {
   Button,
   DataCardList,
   Field,
@@ -1102,7 +1107,7 @@ export function MarketBoardPage() {
             {...form.register('driverId')}
           >
             <option value="">{t('market.selectDriver')}</option>
-            {activeDrivers.map((d) => {
+            {sortDriversForJobDistance(activeDrivers, selectedJob?.routeDistanceKm).map((d) => {
               const assessment = assessDriverForBid(d, selectedVehicle?.vehicleClass);
               const disabled = !assessment.ok;
               const suggested = d.id === suggestedDriverId;
@@ -1110,6 +1115,7 @@ export function MarketBoardPage() {
                 <option key={d.id} value={d.id} disabled={disabled}>
                   {carrierDriverSelectLabel(d)}
                   {d.licenceClass ? ` · ${d.licenceClass}` : ''}
+                  {` · ${driverScopeShortLabel(t, d.operatingScope)}`}
                   {suggested && !disabled
                     ? ` · ${t('market.suggested', { defaultValue: 'Suggested' })}`
                     : ''}
@@ -1118,6 +1124,22 @@ export function MarketBoardPage() {
               );
             })}
           </Select>
+
+          {(() => {
+            const chosen = activeDrivers.find((d) => d.id === driverIdWatch);
+            return isLocalDriverOnLongHaulJob(
+              chosen?.operatingScope,
+              selectedJob?.routeDistanceKm,
+            ) ? (
+              <Notice tone="warn" className="mb-3">
+                {t('drivers.localOnLongHaulWarning', {
+                  km: Math.round(selectedJob?.routeDistanceKm ?? 0),
+                  defaultValue:
+                    'This driver is set to Local (≤100 km), while this job is ~{{km}} km. You can still assign them, and NHVR Work Diary (100 km+) rules will apply automatically.',
+                })}
+              </Notice>
+            ) : null;
+          })()}
 
           {driverIdWatch && !selectedDriverAssessment.ok ? (
             <Notice tone="warn" className="mb-3">

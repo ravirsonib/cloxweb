@@ -65,6 +65,7 @@
     "errorNhvrRequired": "Please acknowledge NHVR requirements.",
     "hasBfmLabel": "I hold a Basic Fatigue Management (BFM) certificate",
     "hasBfmHint": "Optional — only required if you drive under NHVAS BFM hours. Standard Hours drivers can leave this unchecked.",
+    "hasBfmLocalHint": "Optional — usually only needed for 100 km+ linehaul work. Local metro drivers can leave this unchecked.",
     "bfmUploadLabel": "BFM Certificate (PDF or photo)",
     "errorBfmFileRequired": "Upload your BFM certificate or uncheck the BFM option.",
     "hasDgLabel": "I hold a Dangerous Goods (DG) driver licence",
@@ -168,6 +169,22 @@
     "emptyHint": "Invite a driver by email. They complete onboarding via the invite link.",
     "colName": "Name",
     "colEmail": "Email",
+    "colScope": "Scope",
+    "scopeLabel": "Operating scope",
+    "scopeHint": "Helps filter drivers for metro (≤100 km) vs linehaul/interstate (100 km+) work. You can change this anytime.",
+    "toolbarAllScopes": "All scopes",
+    "scopeUpdated": "Driver operating scope updated.",
+    "localOnLongHaulWarning": "This driver is set to Local (≤100 km), while this job is ~{{km}} km. You can still assign them, and NHVR Work Diary (100 km+) rules will apply automatically.",
+    "scope": {
+      "LOCAL": "Local (≤100 km)",
+      "LINEHAUL": "Linehaul & Interstate (100 km+)",
+      "BOTH": "Both (Local & Linehaul)"
+    },
+    "scopeShort": {
+      "LOCAL": "Local ≤100 km",
+      "LINEHAUL": "Linehaul 100 km+",
+      "BOTH": "Local & Linehaul"
+    },
     "colLicence": "Licence",
     "colLicenceExpiry": "Licence expiry",
     "colReliability": "Reliability",

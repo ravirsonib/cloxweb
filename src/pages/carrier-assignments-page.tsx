@@ -34,6 +34,7 @@ import type { SurchargeRow } from '@/lib/api/surcharges';
 import type { TripDocumentKind } from '@/lib/api/trips';
 import { cn } from '@/lib/cn';
 import { formatDollars } from '@/lib/currency';
+import { driverScopeShortLabel } from '@/lib/driver-scope';
 import {
   carrierDriverSelectLabel,
   carrierVehicleSelectLabel,
@@ -625,6 +626,9 @@ export function CarrierAssignmentsPage() {
               {driverOptions.map((d) => (
                 <option key={d.id} value={d.id}>
                   {carrierDriverSelectLabel(d)}
+                  {'operatingScope' in d && typeof d.operatingScope === 'string'
+                    ? ` · ${driverScopeShortLabel(t, d.operatingScope)}`
+                    : ''}
                 </option>
               ))}
             </Select>

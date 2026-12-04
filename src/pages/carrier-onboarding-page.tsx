@@ -25,6 +25,11 @@ import {
   type CarrierOnboarding,
 } from '@/lib/api';
 import {
+  DRIVER_OPERATING_SCOPES,
+  driverScopeLabel,
+  type DriverOperatingScope,
+} from '@/lib/driver-scope';
+import {
   Button,
   ChoiceCheck,
   Field,
@@ -1489,7 +1494,11 @@ function VehiclesStep({
   );
 }
 
-type DriverInviteForm = { name: string; email: string };
+type DriverInviteForm = {
+  name: string;
+  email: string;
+  operatingScope: DriverOperatingScope;
+};
 
 function DriversStep({
   data,
@@ -1511,14 +1520,19 @@ function DriversStep({
       .trim()
       .min(1, t('validation.driverEmailRequired'))
       .email(t('validation.emailInvalid')),
+    operatingScope: z.enum(DRIVER_OPERATING_SCOPES),
   });
   const form = useForm<DriverInviteForm>({
     resolver: zodResolver(schema),
-    defaultValues: { name: '', email: '' },
+    defaultValues: { name: '', email: '', operatingScope: 'BOTH' },
   });
   const mutation = useMutation({
     mutationFn: (values: DriverInviteForm) =>
-      inviteCarrierDriver({ email: values.email, name: values.name }),
+      inviteCarrierDriver({
+        email: values.email,
+        name: values.name,
+        operatingScope: values.operatingScope,
+      }),
     onSuccess: async (res) => {
       if (res.invite) {
         setLastInvite({
@@ -1527,7 +1541,7 @@ function DriversStep({
           mailSkipped: res.invite.mailSkipped,
         });
       }
-      form.reset({ name: '', email: '' });
+      form.reset({ name: '', email: '', operatingScope: 'BOTH' });
       await onSaved(res);
     },
   });
@@ -1605,6 +1619,20 @@ function DriversStep({
             error={form.formState.errors.email?.message}
             {...form.register('email')}
           />
+          <Select
+            label={t('drivers.scopeLabel', { defaultValue: 'Operating scope' })}
+            hint={t('drivers.scopeHint', {
+              defaultValue:
+                'Helps filter drivers for metro (≤100 km) vs linehaul/interstate (100 km+) work. You can change this anytime.',
+            })}
+            {...form.register('operatingScope')}
+          >
+            {DRIVER_OPERATING_SCOPES.map((scope) => (
+              <option key={scope} value={scope}>
+                {driverScopeLabel(t, scope)}
+              </option>
+            ))}
+          </Select>
           {mutation.isError ? (
             <Notice tone="error" className="mb-4">
               {getErrorDetail(mutation.error)}

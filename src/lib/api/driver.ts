@@ -1,3 +1,4 @@
+import type { DriverOperatingScope } from '@/lib/driver-scope';
 import { http } from '@/lib/http';
 import { createHttpClient, toApiError } from '@/lib/http/client';
 import type { DriverScheduleEntryItem } from './carrier';
@@ -31,6 +32,7 @@ export type DriverOnboarding = {
     licenceNo: string | null;
     licenceClass: string | null;
     licenceExpiry: string | null;
+    operatingScope?: DriverOperatingScope;
     nhvrAcknowledgedAt: string | null;
     inviteAcceptedAt: string | null;
     emergencyContactName: string | null;

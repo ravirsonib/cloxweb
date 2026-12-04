@@ -1,3 +1,4 @@
+import type { DriverOperatingScope } from '@/lib/driver-scope';
 import { http } from '@/lib/http';
 import { createHttpClient, toApiError } from '@/lib/http/client';
 
@@ -261,6 +262,8 @@ export type CarrierVehicleListItem = {
 export type CarrierDriverListItem = {
   id: string;
   status: string;
+  /** Carrier-defined operating scope: LOCAL (≤100 km), LINEHAUL (100 km+), or BOTH. */
+  operatingScope?: DriverOperatingScope;
   /** Live trip / bid commitment label (ON_BREAK, IN_TRANSIT, BID_COMMITTED, …). */
   activityStatus?: string | null;
   /** False when on trip, pending assignment, or open bid on another job. */
@@ -385,6 +388,18 @@ export function inviteCarrierDriver(payload: Record<string, unknown>) {
         };
       }
     >('/carrier/drivers/invite', payload)
+    .then((r) => r.data);
+}
+
+export function updateCarrierDriverScope(
+  driverId: string,
+  operatingScope: DriverOperatingScope,
+) {
+  return http
+    .patch<{ id: string; operatingScope: DriverOperatingScope }>(
+      `/carrier/drivers/${driverId}/scope`,
+      { operatingScope },
+    )
     .then((r) => r.data);
 }
 

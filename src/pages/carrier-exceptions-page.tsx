@@ -34,6 +34,7 @@ import {
   carrierDriverSelectLabel,
   carrierVehicleSelectLabel,
 } from '@/lib/fleet-select-labels';
+import { driverScopeShortLabel } from '@/lib/driver-scope';
 import { AppRole } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
 
@@ -388,6 +389,7 @@ export function CarrierExceptionDetailPage() {
   type DriverOption = {
     id: string;
     licenceClass: string | null;
+    operatingScope?: string | null;
     user: { name: string | null; email: string | null };
   };
   const driverOptions: DriverOption[] = (() => {
@@ -399,6 +401,7 @@ export function CarrierExceptionDetailPage() {
           {
             id: d.id,
             licenceClass: d.licenceClass,
+            operatingScope: d.operatingScope,
             user: { name: d.user.name, email: d.user.email },
           },
         ]),
@@ -670,6 +673,9 @@ export function CarrierExceptionDetailPage() {
                       {driverOptions.map((d) => (
                         <option key={d.id} value={d.id}>
                           {carrierDriverSelectLabel(d)}
+                          {d.operatingScope
+                            ? ` · ${driverScopeShortLabel(t, d.operatingScope)}`
+                            : ''}
                         </option>
                       ))}
                     </Select>

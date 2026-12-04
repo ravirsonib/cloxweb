@@ -21,10 +21,12 @@ import {
   Notice,
   ReadyChecklist,
   Select,
+  StatusPill,
   StepChips,
   useToast,
 } from '@/components/ui';
 import { LoadingBlock } from '@/components/status-blocks';
+import { driverScopeShortLabel, driverScopeTone, normalizeDriverScope } from '@/lib/driver-scope';
 import { formatCalendarDate, minDateInputValue } from '@/lib/datetime';
 import {
   AU_STATES,
@@ -93,17 +95,24 @@ export function DriverOnboardingPage() {
       </h1>
       <p className="mt-2 text-sm text-clox-mute">{t('driverOnboarding.subtitle')}</p>
 
-      <div className="mt-4 rounded-xl border border-clox-border bg-clox-surface px-3 py-2.5 text-xs text-clox-mute">
-        {data.company ? (
-          t('driverOnboarding.companyLine', {
-            legalName: data.company.legalName,
-            statusLabel: t(`drivers.statuses.${data.driver.status}`, {
-              defaultValue: data.driver.status,
-            }),
-          })
-        ) : (
-          <span className="text-[var(--status-warn)]">{t('driverOnboarding.noCompanyLinked')}</span>
-        )}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-clox-border bg-clox-surface px-3 py-2.5 text-xs text-clox-mute">
+        <span>
+          {data.company ? (
+            t('driverOnboarding.companyLine', {
+              legalName: data.company.legalName,
+              statusLabel: t(`drivers.statuses.${data.driver.status}`, {
+                defaultValue: data.driver.status,
+              }),
+            })
+          ) : (
+            <span className="text-[var(--status-warn)]">{t('driverOnboarding.noCompanyLinked')}</span>
+          )}
+        </span>
+        {data.driver.operatingScope ? (
+          <StatusPill tone={driverScopeTone(data.driver.operatingScope)}>
+            {driverScopeShortLabel(t, data.driver.operatingScope)}
+          </StatusPill>
+        ) : null}
       </div>
 
       {step === 'accept' ? (
@@ -316,6 +325,7 @@ function LicenceStep({
   const [licenceFile, setLicenceFile] = useState<File | null>(null);
   const [facePhotoFile, setFacePhotoFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const isLocalDriver = normalizeDriverScope(data.driver.operatingScope) === 'LOCAL';
   const [hasBfm, setHasBfm] = useState<boolean>(() => Boolean(data.driver.bfmDocument?.id));
   const [bfmFile, setBfmFile] = useState<File | null>(null);
   const [bfmError, setBfmError] = useState<string | null>(null);
@@ -788,10 +798,15 @@ function LicenceStep({
                 </span>
               </ChoiceCheck>
               <p className="text-xs text-clox-mute">
-                {t('driverOnboarding.hasBfmHint', {
-                  defaultValue:
-                    'Optional — only required if you drive under NHVAS BFM hours. Standard Hours drivers can leave this unchecked.',
-                })}
+                {isLocalDriver
+                  ? t('driverOnboarding.hasBfmLocalHint', {
+                      defaultValue:
+                        'Optional — usually only needed for 100 km+ linehaul work. Local metro drivers can leave this unchecked.',
+                    })
+                  : t('driverOnboarding.hasBfmHint', {
+                      defaultValue:
+                        'Optional — only required if you drive under NHVAS BFM hours. Standard Hours drivers can leave this unchecked.',
+                    })}
               </p>
               {hasBfm ? (
                 <FileInput

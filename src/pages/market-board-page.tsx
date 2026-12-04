@@ -160,6 +160,8 @@ export function MarketBoardPage() {
   );
 
   const [jobId, setJobId] = useState<string | null>(null);
+  const [driverInducted, setDriverInducted] = useState(false);
+  const [inductionReference, setInductionReference] = useState('');
 
   const [statusFilter, setStatusFilter] = useState<MarketFilter>('available');
   const [viewMode, setViewMode] = useDataViewMode('market', 'list');
@@ -510,6 +512,11 @@ export function MarketBoardPage() {
         amountIncGstCents: payoutCents,
         etaMinutes: values.etaMinutes,
         dgDocumentId: selectedJob?.requiresDg ? (vehicle?.dgDocumentId ?? null) : null,
+        driverInducted: selectedJob?.siteInductionUrl ? driverInducted : false,
+        inductionReference:
+          selectedJob?.siteInductionUrl && driverInducted
+            ? inductionReference.trim() || null
+            : null,
       });
     },
     onSuccess: async () => {
@@ -520,6 +527,8 @@ export function MarketBoardPage() {
         vehicleId: '',
         driverId: '',
       });
+      setDriverInducted(false);
+      setInductionReference('');
       setJobId(null);
       await qc.invalidateQueries({ queryKey: ['matching', 'board'] });
       await qc.invalidateQueries({ queryKey: ['carrier', 'vehicles'] });
@@ -852,6 +861,25 @@ export function MarketBoardPage() {
                           ) : null}
                         </p>
                       )}
+                      {j.siteInductionUrl ? (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+                          <StatusPill tone="info">
+                            {t('jobs.induction.requiredBadge', {
+                              defaultValue: 'Site induction required',
+                            })}
+                          </StatusPill>
+                          <a
+                            href={j.siteInductionUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-clox-orange hover:underline"
+                          >
+                            {t('jobs.induction.openLink', {
+                              defaultValue: 'Open induction link ↗',
+                            })}
+                          </a>
+                        </div>
+                      ) : null}
                       {j.requiresDg && j.dgDocumentId ? (
                         <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-clox-border bg-clox-surface p-2 text-xs">
                           <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -942,6 +970,28 @@ export function MarketBoardPage() {
               {formatFacilityLabel(selectedJob.siteFacility)}
             </p>
           )}
+          {selectedJob.siteInductionUrl ? (
+            <div className="mb-3 rounded-clox-sm border border-clox-border bg-clox-surface-alt p-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-clox-ink">
+                  {t('jobs.induction.requiredBadge', {
+                    defaultValue: 'Site induction required',
+                  })}
+                </span>
+                <a
+                  href={selectedJob.siteInductionUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-clox-orange hover:underline"
+                >
+                  {t('jobs.induction.openLink', { defaultValue: 'Open induction link ↗' })}
+                </a>
+              </div>
+              {selectedJob.siteInductionNotes ? (
+                <p className="mt-1 text-clox-mute">{selectedJob.siteInductionNotes}</p>
+              ) : null}
+            </div>
+          ) : null}
 
           {selectedJob.requiresDg && selectedJob.dgDocumentId ? (
             <div className="mb-3 rounded-clox-sm border border-clox-border bg-clox-surface-alt p-2.5 text-xs">
@@ -1140,6 +1190,44 @@ export function MarketBoardPage() {
               </Notice>
             ) : null;
           })()}
+
+          {selectedJob.siteInductionUrl ? (
+            <div className="mb-3 rounded-clox-sm border border-clox-border bg-clox-surface p-3 space-y-2">
+              <label className="flex cursor-pointer items-start gap-2 text-xs text-clox-ink">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-clox-orange"
+                  checked={driverInducted}
+                  onChange={(e) => setDriverInducted(e.target.checked)}
+                />
+                <span>
+                  <span className="font-semibold">
+                    {t('jobs.induction.bidCheckboxLabel', {
+                      defaultValue: "Selected driver has completed this site's induction",
+                    })}
+                  </span>
+                  <span className="mt-0.5 block text-clox-mute">
+                    {t('jobs.induction.bidCheckboxHint', {
+                      defaultValue:
+                        'Inducted drivers are recommended first to the sender. Non-inducted bids are still shown.',
+                    })}
+                  </span>
+                </span>
+              </label>
+              {driverInducted ? (
+                <Field
+                  className="mb-0"
+                  label={t('jobs.induction.refLabel', {
+                    defaultValue: 'Induction card / reference # (optional)',
+                  })}
+                  placeholder="e.g. SI-88421"
+                  maxLength={120}
+                  value={inductionReference}
+                  onChange={(e) => setInductionReference(e.target.value)}
+                />
+              ) : null}
+            </div>
+          ) : null}
 
           {driverIdWatch && !selectedDriverAssessment.ok ? (
             <Notice tone="warn" className="mb-3">

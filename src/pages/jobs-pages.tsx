@@ -635,6 +635,8 @@ type JobCreateForm = {
   receiverAltPhone?: string;
   siteManeuverability: 'TIGHT_STREET' | 'STANDARD_INDUSTRIAL' | 'WIDE_YARD';
   siteFacility: 'RAISED_DOCK' | 'GROUND_LEVEL' | 'FORKLIFT_REQUIRED';
+  siteInductionUrl?: string;
+  siteInductionNotes?: string;
   siteDisclaimerAccepted: boolean;
 };
 
@@ -899,6 +901,8 @@ function buildJobPayload(values: JobCreateForm) {
     loadTypeSubtypes,
     siteManeuverability: values.siteManeuverability,
     siteFacility: values.siteFacility,
+    siteInductionUrl: values.siteInductionUrl?.trim() || null,
+    siteInductionNotes: values.siteInductionNotes?.trim() || null,
     siteDisclaimerAccepted: true as const,
     stops,
   };
@@ -1496,6 +1500,27 @@ export function JobDraftForm({
       ),
       siteManeuverability: z.enum(['TIGHT_STREET', 'STANDARD_INDUSTRIAL', 'WIDE_YARD']),
       siteFacility: z.enum(['RAISED_DOCK', 'GROUND_LEVEL', 'FORKLIFT_REQUIRED']),
+      siteInductionUrl: z
+        .string()
+        .trim()
+        .max(1000)
+        .refine(
+          (val) => {
+            if (!val) return true;
+            try {
+              return new URL(val).protocol === 'https:';
+            } catch {
+              return false;
+            }
+          },
+          {
+            message: t('jobs.induction.invalidUrl', {
+              defaultValue: 'Enter a valid https:// induction link.',
+            }),
+          },
+        )
+        .optional(),
+      siteInductionNotes: z.string().trim().max(500).optional(),
       siteDisclaimerAccepted: z.boolean().refine((value) => value === true, {
         message: t('validation.siteDisclaimerRequired'),
       }),
@@ -1718,6 +1743,8 @@ export function JobDraftForm({
       receiverAltPhone: '',
       siteManeuverability: 'STANDARD_INDUSTRIAL',
       siteFacility: 'GROUND_LEVEL',
+      siteInductionUrl: '',
+      siteInductionNotes: '',
       siteDisclaimerAccepted: false,
     },
   });
@@ -1843,6 +1870,8 @@ export function JobDraftForm({
       receiverAltPhone: existing.data.receiverAltPhone || '',
       siteManeuverability: normalizeManeuverability(existing.data.siteManeuverability),
       siteFacility: normalizeFacility(existing.data.siteFacility),
+      siteInductionUrl: existing.data.siteInductionUrl ?? '',
+      siteInductionNotes: existing.data.siteInductionNotes ?? '',
       siteDisclaimerAccepted: true,
     });
     if (Number.isFinite(savedKm) && savedKm > 0) {
@@ -1926,6 +1955,8 @@ export function JobDraftForm({
       receiverAltPhone: src.receiverAltPhone || '',
       siteManeuverability: normalizeManeuverability(src.siteManeuverability),
       siteFacility: normalizeFacility(src.siteFacility),
+      siteInductionUrl: src.siteInductionUrl ?? '',
+      siteInductionNotes: src.siteInductionNotes ?? '',
       siteDisclaimerAccepted: false,
     });
     if (Number.isFinite(savedKm) && savedKm > 0) {
@@ -2627,6 +2658,8 @@ export function JobDraftForm({
       receiverAltPhone: '',
       siteManeuverability: 'STANDARD_INDUSTRIAL',
       siteFacility: 'GROUND_LEVEL',
+      siteInductionUrl: '',
+      siteInductionNotes: '',
       siteDisclaimerAccepted: false,
     });
     setStep('load');
@@ -3408,6 +3441,42 @@ export function JobDraftForm({
                     },
                   ]}
                 />
+                <div className="rounded-clox-md border border-clox-border bg-clox-surface p-3.5 space-y-3">
+                  <div>
+                    <p className="text-xs font-semibold text-clox-ink">
+                      {t('jobs.induction.sectionTitle', {
+                        defaultValue: 'Site Induction Link (optional)',
+                      })}
+                    </p>
+                    <p className="mt-0.5 text-xs text-clox-mute">
+                      {t('jobs.induction.sectionHint', {
+                        defaultValue:
+                          'Share your third-party site induction link (e.g. Rapid Induct, Sitepass, Pegasus). Inducted drivers will be recommended first when you review bids.',
+                      })}
+                    </p>
+                  </div>
+                  <Field
+                    type="url"
+                    label={t('jobs.induction.urlLabel', {
+                      defaultValue: 'Third-party induction URL (https://)',
+                    })}
+                    placeholder="https://portal.rapidglobal.com/..."
+                    error={form.formState.errors.siteInductionUrl?.message}
+                    {...form.register('siteInductionUrl')}
+                  />
+                  {form.watch('siteInductionUrl')?.trim() ? (
+                    <Field
+                      label={t('jobs.induction.notesLabel', {
+                        defaultValue: 'Site induction instructions (optional)',
+                      })}
+                      placeholder={t('jobs.induction.notesPlaceholder', {
+                        defaultValue: 'e.g. Complete 24 hrs prior; bring hi-vis & steel-cap boots',
+                      })}
+                      error={form.formState.errors.siteInductionNotes?.message}
+                      {...form.register('siteInductionNotes')}
+                    />
+                  ) : null}
+                </div>
               </div>
             </div>
           </>
@@ -5219,6 +5288,7 @@ export function JobDetailPage() {
 
   const [proposalSort, setProposalSort] = useState<'recommended' | 'price' | 'reliability'>('recommended');
   const jobProposals = job.data?.proposals;
+  const hasSiteInduction = Boolean(job.data?.siteInductionUrl);
   const sortedProposals = useMemo(() => {
     const list = [...(jobProposals ?? [])];
     if (proposalSort === 'price') {
@@ -5234,12 +5304,16 @@ export function JobDetailPage() {
     return list.sort((a, b) => {
       if (a.status === 'SUBMITTED' && b.status !== 'SUBMITTED') return -1;
       if (a.status !== 'SUBMITTED' && b.status === 'SUBMITTED') return 1;
+      // Recommend site-inducted drivers first when the job has a site induction link (non-inducted still shown)
+      if (hasSiteInduction && Boolean(a.driverInducted) !== Boolean(b.driverInducted)) {
+        return a.driverInducted ? -1 : 1;
+      }
       const aRel = a.reliabilityScore ?? a.carrierCompany?.reliabilityScore ?? 100;
       const bRel = b.reliabilityScore ?? b.carrierCompany?.reliabilityScore ?? 100;
       if (Math.abs(aRel - bRel) >= 10) return bRel - aRel;
       return a.amountIncGstCents - b.amountIncGstCents;
     });
-  }, [jobProposals, proposalSort]);
+  }, [jobProposals, proposalSort, hasSiteInduction]);
 
   if (role !== AppRole.SENDER) return <Navigate to="/" replace />;
   if (job.isLoading) return <LoadingBlock label={t('jobs.loadingDetail')} />;
@@ -5898,6 +5972,30 @@ export function JobDetailPage() {
                               .join(' · ')}
                           </p>
                         ) : null}
+                        {j.siteInductionUrl ? (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            {p.driverInducted ? (
+                              <StatusPill tone="ok">
+                                ✓{' '}
+                                {t('jobs.induction.inductedBadge', {
+                                  defaultValue: 'Site Inducted (Recommended)',
+                                })}
+                              </StatusPill>
+                            ) : (
+                              <StatusPill tone="neutral">
+                                {t('jobs.induction.notInductedBadge', {
+                                  defaultValue: 'Induction pending',
+                                })}
+                              </StatusPill>
+                            )}
+                            {p.driverInducted && p.inductionReference ? (
+                              <span className="font-mono text-[11px] text-clox-mute">
+                                {t('jobs.induction.refPrefix', { defaultValue: 'Ref:' })}{' '}
+                                {p.inductionReference}
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : null}
                         {masked && p.dgVerified ? (
                           <p className="mt-1 text-xs text-clox-mute">
                             {t('jobs.view.dgVerifiedMasked', {
@@ -6151,6 +6249,45 @@ export function JobDetailPage() {
                 t('jobs.siteAccess.facilityLabel'),
                 formatFacilityLabel(j.siteFacility),
               )}
+              {j.siteInductionUrl
+                ? detailRow(
+                    t('jobs.induction.detailLabel', { defaultValue: 'Site induction' }),
+                    <div className="space-y-1">
+                      <a
+                        href={j.siteInductionUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="break-all text-xs font-semibold text-clox-orange hover:underline"
+                      >
+                        {t('jobs.induction.openLink', { defaultValue: 'Open induction link ↗' })}
+                      </a>
+                      {j.siteInductionNotes ? (
+                        <p className="text-xs text-clox-mute">{j.siteInductionNotes}</p>
+                      ) : null}
+                      {j.assignment ? (
+                        <p className="text-xs">
+                          {j.assignment.driverInductionConfirmedAt ? (
+                            <span className="font-medium text-[var(--status-ok)]">
+                              ✓{' '}
+                              {t('jobs.induction.driverConfirmed', {
+                                defaultValue: 'Driver confirmed induction',
+                              })}
+                              {j.assignment.driverInductionReference
+                                ? ` (${j.assignment.driverInductionReference})`
+                                : ''}
+                            </span>
+                          ) : (
+                            <span className="text-clox-mute">
+                              {t('jobs.induction.driverAwaiting', {
+                                defaultValue: 'Link shared — awaiting driver confirmation',
+                              })}
+                            </span>
+                          )}
+                        </p>
+                      ) : null}
+                    </div>,
+                  )
+                : null}
               {detailRow(
                 t('jobs.siteAccess.disclaimerLabel'),
                 j.siteDisclaimerAcceptedAt ? (

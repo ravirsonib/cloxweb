@@ -12,6 +12,7 @@ import {
   listDriverTrips,
   logDriverTripFuel,
   openTripException,
+  confirmTripInduction,
   reportDriverTripDefect,
   tripBreak,
   tripLocation,
@@ -302,6 +303,7 @@ export function DriverTripDetailPage() {
   const qc = useQueryClient();
   const confirm = useConfirm();
   const [msg, setMsg] = useState<string | null>(null);
+  const [inductionRef, setInductionRef] = useState('');
   const [massKg, setMassKg] = useState('');
   const [odometerStartKm, setOdometerStartKm] = useState('');
   const [odometerEndKm, setOdometerEndKm] = useState('');
@@ -749,6 +751,24 @@ export function DriverTripDetailPage() {
       setLocalPhotoPreviews((prev) => [...prev, payload.photoDataUrl]);
       setMsg(t('trips.podPhotoUploaded'));
       await refresh();
+    },
+    onError: (e) => setMsg(getErrorDetail(e)),
+  });
+
+  const confirmInductionMut = useMutation({
+    mutationFn: () =>
+      confirmTripInduction(tripId, {
+        inductionReference: inductionRef.trim() || null,
+      }),
+    onSuccess: async () => {
+      setInductionRef('');
+      setMsg(
+        t('jobs.induction.confirmSuccess', {
+          defaultValue: 'Site induction marked as completed.',
+        }),
+      );
+      await qc.invalidateQueries({ queryKey: ['trips', 'driver', tripId] });
+      await qc.invalidateQueries({ queryKey: ['trips', 'mine'] });
     },
     onError: (e) => setMsg(getErrorDetail(e)),
   });
@@ -1220,6 +1240,79 @@ export function DriverTripDetailPage() {
           </li>
         ) : null}
       </ul>
+
+      {tripData.siteAccess?.inductionUrl ? (
+        <div className="mt-4 rounded-clox-md border border-clox-border bg-clox-surface p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-semibold text-clox-ink">
+                {t('jobs.induction.driverCardTitle', { defaultValue: 'Site Induction' })}
+              </p>
+              {tripData.siteAccess.inductionNotes ? (
+                <p className="mt-0.5 text-xs text-clox-mute">
+                  {tripData.siteAccess.inductionNotes}
+                </p>
+              ) : null}
+            </div>
+            {tripData.driverInductionConfirmedAt ? (
+              <StatusPill tone="ok">
+                ✓ {t('jobs.induction.confirmedPill', { defaultValue: 'Induction Confirmed' })}
+              </StatusPill>
+            ) : (
+              <StatusPill tone="warn">
+                {t('jobs.induction.requiredBadge', { defaultValue: 'Site induction required' })}
+              </StatusPill>
+            )}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <a
+              href={tripData.siteAccess.inductionUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="clox-btn clox-btn-secondary clox-btn-sm inline-flex items-center"
+            >
+              {t('jobs.induction.openLink', { defaultValue: 'Open induction link ↗' })}
+            </a>
+            {tripData.driverInductionConfirmedAt && tripData.driverInductionReference ? (
+              <span className="font-mono text-xs text-clox-mute">
+                {t('jobs.induction.refPrefix', { defaultValue: 'Ref:' })}{' '}
+                {tripData.driverInductionReference}
+              </span>
+            ) : null}
+          </div>
+          {!tripData.driverInductionConfirmedAt &&
+          tripData.status !== 'COMPLETED' &&
+          tripData.status !== 'CANCELLED' ? (
+            <div className="mt-3 flex flex-col gap-2 border-t border-clox-border-soft pt-3 sm:flex-row sm:items-end">
+              <div className="flex-1">
+                <Field
+                  className="mb-0"
+                  label={t('jobs.induction.refLabel', {
+                    defaultValue: 'Induction card / reference # (optional)',
+                  })}
+                  placeholder="e.g. SI-88421"
+                  maxLength={120}
+                  value={inductionRef}
+                  onChange={(e) => setInductionRef(e.target.value)}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={confirmInductionMut.isPending}
+                onClick={() => confirmInductionMut.mutate()}
+              >
+                {confirmInductionMut.isPending
+                  ? t('loading')
+                  : t('jobs.induction.markCompletedCta', {
+                      defaultValue: 'Mark Induction Completed',
+                    })}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {(() => {
         const driverStops: MapStopPin[] = (tripData.job?.stops ?? [])

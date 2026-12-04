@@ -5,6 +5,8 @@ export type TripSummary = {
   jobId: string;
   status: string;
   safetyPassedAt: string | null;
+  driverInductionConfirmedAt?: string | null;
+  driverInductionReference?: string | null;
   massCheckOk: boolean;
   massOverDeclared: boolean;
   declaredMassKg: number | null;
@@ -31,7 +33,12 @@ export type TripSummary = {
     canFinalizePod?: boolean;
     pendingSurcharges?: boolean;
   };
-  siteAccess: { maneuverability: string | null; facility: string | null } | null;
+  siteAccess: {
+    maneuverability: string | null;
+    facility: string | null;
+    inductionUrl?: string | null;
+    inductionNotes?: string | null;
+  } | null;
   job: {
     title: string | null;
     status: string;
@@ -193,6 +200,15 @@ export type TripPodSummary = {
 
 export function listDriverTrips() {
   return http.get<TripSummary[]>('/trips/mine').then((r) => r.data);
+}
+
+export function confirmTripInduction(
+  tripId: string,
+  payload: { inductionReference?: string | null } = {},
+) {
+  return http
+    .post<TripSummary>(`/trips/${tripId}/induction-confirm`, payload)
+    .then((r) => r.data);
 }
 
 export function getDriverTrip(tripId: string) {

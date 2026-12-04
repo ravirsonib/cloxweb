@@ -25,6 +25,8 @@ export type JobSummary = {
   chargeableWeightKg: number | null;
   siteManeuverability?: string | null;
   siteFacility?: string | null;
+  siteInductionUrl?: string | null;
+  siteInductionNotes?: string | null;
   siteDisclaimerAcceptedAt?: string | null;
   requiresDg: boolean;
   requiresReefer?: boolean;
@@ -67,6 +69,8 @@ export type JobSummary = {
     status: string;
     lockedAt: string | null;
     paidAndConfirmed: boolean;
+    driverInductionConfirmedAt?: string | null;
+    driverInductionReference?: string | null;
   } | null;
   trip?: { id: string; status: string; completedAt?: string | null } | null;
   proposals?: Array<{
@@ -101,6 +105,8 @@ export type JobSummary = {
     dgDocumentId?: string | null;
     dgDocumentFilename?: string | null;
     dgVerified?: boolean;
+    driverInducted?: boolean;
+    inductionReference?: string | null;
     /** Omitted on sender job detail (split math hidden). */
     netToCarrierCents?: number;
   }>;
@@ -272,6 +278,8 @@ export type MarketBoardJob = {
   rateFloorVersionLabel?: string | null;
   siteManeuverability?: string | null;
   siteFacility?: string | null;
+  siteInductionUrl?: string | null;
+  siteInductionNotes?: string | null;
   pickupAt: string | null;
   dropoffWindowStart?: string | null;
   dropoffWindowEnd?: string | null;
@@ -540,6 +548,8 @@ export function submitBid(payload: {
   amountIncGstCents: number;
   etaMinutes: number;
   dgDocumentId?: string | null;
+  driverInducted?: boolean;
+  inductionReference?: string | null;
 }) {
   return http.post('/matching/bids', payload).then((r) => r.data);
 }

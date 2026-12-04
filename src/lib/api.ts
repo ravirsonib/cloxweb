@@ -361,6 +361,7 @@ export {
 } from '@/lib/api/exceptions';
 export {
   listDriverTrips,
+  confirmTripInduction,
   getDriverTrip,
   tripSafetyCheck,
   tripMassCheck,

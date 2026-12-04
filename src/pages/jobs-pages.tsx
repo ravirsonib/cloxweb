@@ -1247,6 +1247,8 @@ const DRAFT_STEP_FIELDS: Record<DraftWizardStep, (keyof JobCreateForm)[]> = {
     'distanceKm',
     'siteManeuverability',
     'siteFacility',
+    'siteInductionUrl',
+    'siteInductionNotes',
   ],
   load: [
     'pickupWeightKg',

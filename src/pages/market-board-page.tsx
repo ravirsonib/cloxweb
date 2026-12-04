@@ -236,6 +236,12 @@ export function MarketBoardPage() {
   const vehicleIdWatch = form.watch('vehicleId');
   const driverIdWatch = form.watch('driverId');
 
+  // Reset induction declaration whenever the carrier switches jobs or nominated driver
+  useEffect(() => {
+    setDriverInducted(false);
+    setInductionReference('');
+  }, [jobId, driverIdWatch]);
+
   /** Vehicle-aware min (same formula as submit). Falls back to board min for job min class. */
   const bidMinQuery = useQuery({
     queryKey: ['matching', 'bid-minimum', jobId, vehicleIdWatch || null],
@@ -362,7 +368,8 @@ export function MarketBoardPage() {
   const suggestedDriverId = useMemo(() => {
     const vehicleClass =
       selectedVehicle?.vehicleClass ?? selectedJob?.minVehicleClass ?? null;
-    const pool = driverEligibilityMap.size > 0 ? activeDrivers : selectableDrivers;
+    const rawPool = driverEligibilityMap.size > 0 ? activeDrivers : selectableDrivers;
+    const pool = sortDriversForJobDistance(rawPool, selectedJob?.routeDistanceKm);
     const match = pool.find((d) => assessDriverForBid(d, vehicleClass).ok);
     return match?.id ?? '';
     // eslint-disable-next-line react-hooks/exhaustive-deps -- assess uses stable t/maps; deps list the inputs
@@ -371,6 +378,7 @@ export function MarketBoardPage() {
     selectableDrivers,
     selectedVehicle?.vehicleClass,
     selectedJob?.minVehicleClass,
+    selectedJob?.routeDistanceKm,
     driverEligibilityMap,
     minLicences,
   ]);
@@ -872,6 +880,7 @@ export function MarketBoardPage() {
                             href={j.siteInductionUrl}
                             target="_blank"
                             rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
                             className="font-semibold text-clox-orange hover:underline"
                           >
                             {t('jobs.induction.openLink', {

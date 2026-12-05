@@ -48,6 +48,8 @@ import { RouteMap, type MapStopPin } from '@/features/maps';
 import { CurrentStopCard, RunSheetTimeline } from '@/features/trips/DriverRunSheet';
 import { cn } from '@/lib/cn';
 import { formatDollars } from '@/lib/currency';
+import { formatDateTime } from '@/lib/datetime';
+import { inductionStatusLabel, inductionStatusTone } from '@/lib/site-induction';
 import { fileToCompressedJpegDataUrl } from '@/lib/image-data-url';
 import {
   NHVR_FATIGUE_GUIDE_URL,
@@ -939,10 +941,94 @@ export function DriverTripDetailPage() {
     ctx.lineCap = 'round';
   }, [podStopId]);
 
+  // Phase 3: cache site induction link locally so the driver can still open it with poor signal on site
+  useEffect(() => {
+    if (!tripId) return;
+    const status = tripQuery.data?.status;
+    if (status === 'COMPLETED' || status === 'CANCELLED') {
+      try {
+        localStorage.removeItem(`clox.trip.induction.${tripId}`);
+      } catch {
+        // ignore storage errors
+      }
+      return;
+    }
+    const url = tripQuery.data?.siteAccess?.inductionUrl;
+    if (!url) return;
+    try {
+      localStorage.setItem(
+        `clox.trip.induction.${tripId}`,
+        JSON.stringify({
+          url,
+          notes: tripQuery.data?.siteAccess?.inductionNotes ?? null,
+          deadlineAt: tripQuery.data?.inductionDeadlineAt ?? null,
+        }),
+      );
+    } catch {
+      // ignore storage quota / private-mode errors
+    }
+  }, [
+    tripId,
+    tripQuery.data?.status,
+    tripQuery.data?.siteAccess?.inductionUrl,
+    tripQuery.data?.siteAccess?.inductionNotes,
+    tripQuery.data?.inductionDeadlineAt,
+  ]);
+
   if (role !== AppRole.DRIVER) return <Navigate to="/" replace />;
   if (tripQuery.isLoading) return <LoadingBlock label={t('trips.loadingDetail')} />;
   if (tripQuery.isError || !tripQuery.data) {
-    return <Notice tone="error">{getErrorDetail(tripQuery.error)}</Notice>;
+    let cachedInduction: { url: string; notes: string | null; deadlineAt: string | null } | null =
+      null;
+    try {
+      const raw = tripId ? localStorage.getItem(`clox.trip.induction.${tripId}`) : null;
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          url?: unknown;
+          notes?: unknown;
+          deadlineAt?: unknown;
+        };
+        if (typeof parsed.url === 'string' && parsed.url.startsWith('https://')) {
+          cachedInduction = {
+            url: parsed.url,
+            notes: typeof parsed.notes === 'string' ? parsed.notes : null,
+            deadlineAt: typeof parsed.deadlineAt === 'string' ? parsed.deadlineAt : null,
+          };
+        }
+      }
+    } catch {
+      cachedInduction = null;
+    }
+    return (
+      <div className="space-y-4">
+        <Notice tone="error">{getErrorDetail(tripQuery.error)}</Notice>
+        {cachedInduction ? (
+          <div className="rounded-clox-md border border-clox-border bg-clox-surface p-3.5">
+            <p className="text-sm font-semibold text-clox-ink">
+              {t('jobs.induction.driverCardTitle', { defaultValue: 'Site Induction' })}
+            </p>
+            <p className="mt-0.5 text-xs text-clox-mute">
+              {t('jobs.induction.cachedOfflineHint', {
+                defaultValue: 'Saved locally for weak-signal access on site.',
+              })}
+            </p>
+            {cachedInduction.notes ? (
+              <p className="mt-1 text-xs text-clox-mute">{cachedInduction.notes}</p>
+            ) : null}
+            <div className="mt-2">
+              <a
+                href={cachedInduction.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="clox-btn clox-btn-secondary clox-btn-sm inline-flex items-center"
+              >
+                {t('jobs.induction.openLink', { defaultValue: 'Open induction link ↗' })}
+              </a>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    );
   }
 
   const tripData = tripQuery.data;
@@ -1248,21 +1334,32 @@ export function DriverTripDetailPage() {
               <p className="text-sm font-semibold text-clox-ink">
                 {t('jobs.induction.driverCardTitle', { defaultValue: 'Site Induction' })}
               </p>
+              {tripData.inductionDeadlineAt && !tripData.driverInductionConfirmedAt ? (
+                <p className="mt-0.5 text-xs font-medium text-clox-mute">
+                  {t('jobs.induction.completeBy', {
+                    deadline: formatDateTime(tripData.inductionDeadlineAt),
+                    defaultValue: 'Complete by {{deadline}}',
+                  })}
+                </p>
+              ) : null}
               {tripData.siteAccess.inductionNotes ? (
                 <p className="mt-0.5 text-xs text-clox-mute">
                   {tripData.siteAccess.inductionNotes}
                 </p>
               ) : null}
             </div>
-            {tripData.driverInductionConfirmedAt ? (
-              <StatusPill tone="ok">
-                ✓ {t('jobs.induction.confirmedPill', { defaultValue: 'Induction Confirmed' })}
-              </StatusPill>
-            ) : (
-              <StatusPill tone="warn">
-                {t('jobs.induction.requiredBadge', { defaultValue: 'Site induction required' })}
-              </StatusPill>
-            )}
+            <StatusPill
+              tone={inductionStatusTone(
+                tripData.inductionStatus ??
+                  (tripData.driverInductionConfirmedAt ? 'COMPLETED' : 'NOT_STARTED'),
+              )}
+            >
+              {inductionStatusLabel(
+                t,
+                tripData.inductionStatus ??
+                  (tripData.driverInductionConfirmedAt ? 'COMPLETED' : 'NOT_STARTED'),
+              )}
+            </StatusPill>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <a

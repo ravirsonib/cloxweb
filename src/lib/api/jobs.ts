@@ -1,3 +1,4 @@
+import type { SiteInductionMode, SiteInductionStatus } from '@/lib/site-induction';
 import { http } from '@/lib/http';
 
 export type JobEditMode = 'FULL' | 'RECEIVER' | 'NONE';
@@ -25,8 +26,11 @@ export type JobSummary = {
   chargeableWeightKg: number | null;
   siteManeuverability?: string | null;
   siteFacility?: string | null;
+  hasSiteInduction?: boolean;
   siteInductionUrl?: string | null;
   siteInductionNotes?: string | null;
+  siteInductionMode?: SiteInductionMode;
+  siteInductionDeadlineHours?: number;
   siteDisclaimerAcceptedAt?: string | null;
   requiresDg: boolean;
   requiresReefer?: boolean;
@@ -71,6 +75,9 @@ export type JobSummary = {
     paidAndConfirmed: boolean;
     driverInductionConfirmedAt?: string | null;
     driverInductionReference?: string | null;
+    driverInductionPreviouslyCompleted?: boolean;
+    inductionDeadlineAt?: string | null;
+    inductionStatus?: SiteInductionStatus | null;
   } | null;
   trip?: { id: string; status: string; completedAt?: string | null } | null;
   proposals?: Array<{
@@ -217,6 +224,16 @@ export type CarrierAssignment = {
   netToCarrierCents?: number;
   carrierPercent?: number;
   etaMinutes: number | null;
+  induction?: {
+    url: string;
+    notes: string | null;
+    mode: SiteInductionMode;
+    deadlineAt: string | null;
+    status: SiteInductionStatus | null;
+    confirmedAt: string | null;
+    reference: string | null;
+    previouslyCompleted: boolean;
+  } | null;
   job: {
     id: string;
     title: string | null;
@@ -278,6 +295,8 @@ export type MarketBoardJob = {
   rateFloorVersionLabel?: string | null;
   siteManeuverability?: string | null;
   siteFacility?: string | null;
+  hasSiteInduction?: boolean;
+  siteInductionMode?: SiteInductionMode;
   siteInductionUrl?: string | null;
   siteInductionNotes?: string | null;
   pickupAt: string | null;
@@ -323,6 +342,24 @@ export function listSenderJobs() {
 
 export function getSenderJob(id: string) {
   return http.get<JobSummary>(`/jobs/${id}`).then((r) => r.data);
+}
+
+export type SenderSiteInductionItem = {
+  id: string;
+  companyId: string;
+  siteKey: string;
+  siteLabel: string;
+  inductionUrl: string;
+  inductionNotes: string | null;
+  defaultMode: SiteInductionMode;
+  defaultDeadlineHours: number;
+  updatedAt: string;
+};
+
+export function listSenderSiteInductions() {
+  return http
+    .get<{ items: SenderSiteInductionItem[] }>('/jobs/site-inductions')
+    .then((r) => r.data);
 }
 
 export function createJob(payload: Record<string, unknown>) {

@@ -34,7 +34,9 @@ import type { SurchargeRow } from '@/lib/api/surcharges';
 import type { TripDocumentKind } from '@/lib/api/trips';
 import { cn } from '@/lib/cn';
 import { formatDollars } from '@/lib/currency';
+import { formatDateTime } from '@/lib/datetime';
 import { driverScopeShortLabel } from '@/lib/driver-scope';
+import { inductionStatusLabel, inductionStatusTone } from '@/lib/site-induction';
 import {
   carrierDriverSelectLabel,
   carrierVehicleSelectLabel,
@@ -472,6 +474,50 @@ export function CarrierAssignmentsPage() {
                             trip: a.trip?.status ?? t('dash'),
                           })}
                         </p>
+                        {a.induction ? (
+                          <div className="mt-2 rounded-clox-sm border border-clox-border bg-clox-surface-alt p-2.5 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold text-clox-ink">
+                                {t('jobs.induction.driverCardTitle', {
+                                  defaultValue: 'Site Induction',
+                                })}
+                              </span>
+                              <StatusPill tone={inductionStatusTone(a.induction.status)}>
+                                {inductionStatusLabel(t, a.induction.status)}
+                              </StatusPill>
+                            </div>
+                            {a.induction.status !== 'COMPLETED' && a.induction.deadlineAt ? (
+                              <p className="mt-1 text-clox-mute">
+                                {t('jobs.induction.carrierAwardNotice', {
+                                  deadline: formatDateTime(a.induction.deadlineAt),
+                                  defaultValue:
+                                    'Assign a driver to complete the induction by {{deadline}}.',
+                                })}
+                              </p>
+                            ) : null}
+                            {a.induction.notes ? (
+                              <p className="mt-1 text-clox-mute">{a.induction.notes}</p>
+                            ) : null}
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                              <a
+                                href={a.induction.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-clox-orange hover:underline"
+                              >
+                                {t('jobs.induction.openLink', {
+                                  defaultValue: 'Open induction link ↗',
+                                })}
+                              </a>
+                              {a.induction.reference ? (
+                                <span className="font-mono text-[11px] text-clox-mute">
+                                  {t('jobs.induction.refPrefix', { defaultValue: 'Ref:' })}{' '}
+                                  {a.induction.reference}
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                        ) : null}
                         {a.trip?.status === 'AT_DROPOFF' ? (
                           <p className="mt-1 text-xs text-clox-faint">
                             {t('assignments.tripAtDropoffHint')}

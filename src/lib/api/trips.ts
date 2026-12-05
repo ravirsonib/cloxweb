@@ -1,3 +1,4 @@
+import type { SiteInductionStatus } from '@/lib/site-induction';
 import { http } from '@/lib/http';
 
 export type TripSummary = {
@@ -7,6 +8,9 @@ export type TripSummary = {
   safetyPassedAt: string | null;
   driverInductionConfirmedAt?: string | null;
   driverInductionReference?: string | null;
+  driverInductionPreviouslyCompleted?: boolean;
+  inductionDeadlineAt?: string | null;
+  inductionStatus?: SiteInductionStatus | null;
   massCheckOk: boolean;
   massOverDeclared: boolean;
   declaredMassKg: number | null;

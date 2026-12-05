@@ -31,11 +31,13 @@ import {
 import {
   createDriverScheduleByCarrier,
   deleteCarrierDriver,
+  deleteCarrierDriverInduction,
   disableCarrierDriver,
   getErrorDetail,
   getIdentityMe,
   getCarrierFleetSchedule,
   inviteCarrierDriver,
+  listCarrierDriverInductions,
   listCarrierDrivers,
   listDocuments,
   openDocumentContent,
@@ -43,6 +45,7 @@ import {
   resendCarrierDriverInvite,
   reviewDriverSchedule,
   updateCarrierDriverScope,
+  upsertCarrierDriverInduction,
   type CarrierDriverListItem,
   type DriverScheduleEntryItem,
 } from '@/lib/api';
@@ -183,6 +186,12 @@ export function CarrierDriversPage() {
   const [schedReason, setSchedReason] = useState('');
   const [rejectTarget, setRejectTarget] = useState<DriverScheduleEntryItem | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
+  const [inductionDriverTarget, setInductionDriverTarget] =
+    useState<CarrierDriverListItem | null>(null);
+  const [indSiteLabel, setIndSiteLabel] = useState('');
+  const [indUrl, setIndUrl] = useState('');
+  const [indRef, setIndRef] = useState('');
+  const [indExpiresAt, setIndExpiresAt] = useState('');
 
   const meQuery = useQuery({
     queryKey: ['identity', 'me'],
@@ -403,6 +412,71 @@ export function CarrierDriversPage() {
     onSuccess: async () => {
       toast.success(t('drivers.scopeUpdated', { defaultValue: 'Driver operating scope updated.' }));
       await invalidate();
+    },
+    onError: (error) => toast.error(getErrorDetail(error)),
+  });
+
+  const driverInductionsQuery = useQuery({
+    queryKey: ['carrier', 'driver-inductions', inductionDriverTarget?.id ?? ''],
+    queryFn: () => listCarrierDriverInductions(inductionDriverTarget!.id),
+    enabled: Boolean(inductionDriverTarget?.id),
+    staleTime: 5_000,
+  });
+
+  const upsertInductionMutation = useMutation({
+    mutationFn: () => {
+      const url = indUrl.trim();
+      try {
+        if (new URL(url).protocol !== 'https:') {
+          throw new Error(
+            t('jobs.induction.invalidUrl', {
+              defaultValue: 'Enter a valid https:// induction link.',
+            }),
+          );
+        }
+      } catch {
+        throw new Error(
+          t('jobs.induction.invalidUrl', {
+            defaultValue: 'Enter a valid https:// induction link.',
+          }),
+        );
+      }
+      let expiresIso: string | null = null;
+      if (indExpiresAt) {
+        const parsed = new Date(`${indExpiresAt}T23:59:59.000Z`);
+        if (Number.isNaN(parsed.getTime())) {
+          throw new Error(t('validation.dateInvalid', { defaultValue: 'Enter a valid expiry date.' }));
+        }
+        expiresIso = parsed.toISOString();
+      }
+      return upsertCarrierDriverInduction(inductionDriverTarget!.id, {
+        inductionUrl: url,
+        siteLabel: indSiteLabel.trim() || null,
+        reference: indRef.trim() || null,
+        expiresAt: expiresIso,
+      });
+    },
+    onSuccess: async () => {
+      setIndSiteLabel('');
+      setIndUrl('');
+      setIndRef('');
+      setIndExpiresAt('');
+      toast.success(t('drivers.inductionSaved', { defaultValue: 'Site induction saved on driver profile.' }));
+      await queryClient.invalidateQueries({
+        queryKey: ['carrier', 'driver-inductions', inductionDriverTarget?.id ?? ''],
+      });
+    },
+    onError: (error) => toast.error(getErrorDetail(error)),
+  });
+
+  const deleteInductionMutation = useMutation({
+    mutationFn: (inductionId: string) =>
+      deleteCarrierDriverInduction(inductionDriverTarget!.id, inductionId),
+    onSuccess: async () => {
+      toast.success(t('drivers.inductionDeleted', { defaultValue: 'Site induction removed.' }));
+      await queryClient.invalidateQueries({
+        queryKey: ['carrier', 'driver-inductions', inductionDriverTarget?.id ?? ''],
+      });
     },
     onError: (error) => toast.error(getErrorDetail(error)),
   });
@@ -649,6 +723,21 @@ export function CarrierDriversPage() {
 
     return (
       <ActionGroup className="max-w-full flex-wrap sm:flex-nowrap">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={busy}
+          onClick={() => {
+            setIndSiteLabel('');
+            setIndUrl('');
+            setIndRef('');
+            setIndExpiresAt('');
+            setInductionDriverTarget(row);
+          }}
+        >
+          {t('drivers.inductionsButton', { defaultValue: 'Inductions' })}
+        </Button>
         <Button
           type="button"
           variant="secondary"
@@ -1702,6 +1791,153 @@ export function CarrierDriversPage() {
                 {reviewScheduleMutation.isPending ? t('loading') : t('confirm.reject', { defaultValue: 'Confirm Rejection' })}
               </Button>
             </div>
+          </div>
+        </div>
+      ) : null}
+
+      {inductionDriverTarget ? (
+        <div
+          className="clox-dialog-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="driver-inductions-title"
+        >
+          <div className="clox-dialog max-w-lg max-h-[85vh] overflow-y-auto">
+            <h2 id="driver-inductions-title" className="font-display text-lg font-semibold text-clox-ink">
+              {t('drivers.inductionsModalTitle', {
+                name: inductionDriverTarget.user.name || inductionDriverTarget.user.email,
+                defaultValue: 'Site inductions — {{name}}',
+              })}
+            </h2>
+            <p className="mt-1 text-xs text-clox-mute">
+              {t('drivers.inductionsModalHint', {
+                defaultValue:
+                  'Stored site inductions automatically mark repeat jobs to the same site as Completed until expiry.',
+              })}
+            </p>
+
+            <div className="mt-4 space-y-2">
+              {driverInductionsQuery.isLoading ? (
+                <LoadingBlock label={t('loading')} />
+              ) : (driverInductionsQuery.data?.items ?? []).length === 0 ? (
+                <p className="text-xs text-clox-mute">
+                  {t('drivers.inductionsEmpty', {
+                    defaultValue: 'No saved site inductions yet for this driver.',
+                  })}
+                </p>
+              ) : (
+                (driverInductionsQuery.data?.items ?? []).map((rec) => {
+                  const isExpired =
+                    rec.expiresAt != null && new Date(rec.expiresAt).getTime() <= Date.now();
+                  return (
+                    <div
+                      key={rec.id}
+                      className="flex flex-wrap items-start justify-between gap-2 rounded-clox-sm border border-clox-border bg-clox-surface-alt p-2.5 text-xs"
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-clox-ink">
+                            {rec.siteLabel || rec.inductionUrl}
+                          </span>
+                          <StatusPill tone={isExpired ? 'danger' : 'ok'}>
+                            {isExpired
+                              ? t('drivers.inductionExpired', { defaultValue: 'Expired' })
+                              : t('drivers.inductionActive', { defaultValue: 'Valid' })}
+                          </StatusPill>
+                        </div>
+                        <a
+                          href={rec.inductionUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block truncate text-clox-orange hover:underline"
+                        >
+                          {rec.inductionUrl}
+                        </a>
+                        <p className="text-clox-mute">
+                          {rec.reference ? `Ref: ${rec.reference} · ` : ''}
+                          {rec.expiresAt
+                            ? t('drivers.inductionExpiresOn', {
+                                date: formatCalendarDate(rec.expiresAt),
+                                defaultValue: 'Expires {{date}}',
+                              })
+                            : t('drivers.inductionNoExpiry', { defaultValue: 'No expiry set' })}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        disabled={deleteInductionMutation.isPending}
+                        onClick={() => deleteInductionMutation.mutate(rec.id)}
+                      >
+                        {t('drivers.delete')}
+                      </Button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <form
+              className="mt-4 space-y-3 border-t border-clox-border pt-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!indUrl.trim() || upsertInductionMutation.isPending) return;
+                upsertInductionMutation.mutate();
+              }}
+            >
+              <p className="text-xs font-semibold text-clox-ink">
+                {t('drivers.inductionAddTitle', { defaultValue: 'Add / update completed site induction' })}
+              </p>
+              <Field
+                label={t('drivers.inductionSiteLabel', { defaultValue: 'Site name (optional)' })}
+                placeholder="e.g. Bunnings DC Erskine Park"
+                value={indSiteLabel}
+                onChange={(e) => setIndSiteLabel(e.target.value)}
+              />
+              <Field
+                type="url"
+                required
+                label={t('jobs.induction.urlLabel', { defaultValue: 'Third-party induction URL (https://)' })}
+                placeholder="https://portal.rapidglobal.com/..."
+                value={indUrl}
+                onChange={(e) => setIndUrl(e.target.value)}
+              />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field
+                  label={t('jobs.induction.refLabel', {
+                    defaultValue: 'Induction card / reference # (optional)',
+                  })}
+                  placeholder="e.g. SI-88421"
+                  value={indRef}
+                  onChange={(e) => setIndRef(e.target.value)}
+                />
+                <Field
+                  type="date"
+                  label={t('drivers.inductionExpiryLabel', { defaultValue: 'Expiry date (optional)' })}
+                  value={indExpiresAt}
+                  onChange={(e) => setIndExpiresAt(e.target.value)}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setInductionDriverTarget(null)}
+                >
+                  {t('cancel')}
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={!indUrl.trim() || upsertInductionMutation.isPending}
+                >
+                  {upsertInductionMutation.isPending
+                    ? t('loading')
+                    : t('drivers.inductionSaveCta', { defaultValue: 'Save induction' })}
+                </Button>
+              </div>
+            </form>
           </div>
         </div>
       ) : null}

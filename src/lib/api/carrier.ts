@@ -403,6 +403,48 @@ export function updateCarrierDriverScope(
     .then((r) => r.data);
 }
 
+export type DriverSiteInductionItem = {
+  id: string;
+  driverId: string;
+  companyId: string;
+  inductionUrlNormalized: string;
+  inductionUrl: string;
+  siteLabel: string | null;
+  reference: string | null;
+  completedAt: string;
+  expiresAt: string | null;
+  updatedAt: string;
+};
+
+export function listCarrierDriverInductions(driverId: string) {
+  return http
+    .get<{ items: DriverSiteInductionItem[] }>(`/carrier/drivers/${driverId}/inductions`)
+    .then((r) => r.data);
+}
+
+export function upsertCarrierDriverInduction(
+  driverId: string,
+  payload: {
+    inductionUrl: string;
+    siteLabel?: string | null;
+    reference?: string | null;
+    completedAt?: string | null;
+    expiresAt?: string | null;
+  },
+) {
+  return http
+    .post<DriverSiteInductionItem>(`/carrier/drivers/${driverId}/inductions`, payload)
+    .then((r) => r.data);
+}
+
+export function deleteCarrierDriverInduction(driverId: string, inductionId: string) {
+  return http
+    .delete<{ deleted: boolean; id: string }>(
+      `/carrier/drivers/${driverId}/inductions/${inductionId}`,
+    )
+    .then((r) => r.data);
+}
+
 export function resendCarrierDriverInvite(driverId: string) {
   return http
     .post<{

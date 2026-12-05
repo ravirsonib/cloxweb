@@ -869,24 +869,30 @@ export function MarketBoardPage() {
                           ) : null}
                         </p>
                       )}
-                      {j.siteInductionUrl ? (
+                      {j.hasSiteInduction || j.siteInductionUrl ? (
                         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
                           <StatusPill tone="info">
-                            {t('jobs.induction.requiredBadge', {
-                              defaultValue: 'Site induction required',
-                            })}
+                            {j.siteInductionMode === 'SHORTLIST_FIRST'
+                              ? t('jobs.induction.requiredBadge', {
+                                  defaultValue: 'Site induction required',
+                                })
+                              : t('jobs.induction.afterAwardBadge', {
+                                  defaultValue: 'Induction after award',
+                                })}
                           </StatusPill>
-                          <a
-                            href={j.siteInductionUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="font-semibold text-clox-orange hover:underline"
-                          >
-                            {t('jobs.induction.openLink', {
-                              defaultValue: 'Open induction link ↗',
-                            })}
-                          </a>
+                          {j.siteInductionMode === 'SHORTLIST_FIRST' && j.siteInductionUrl ? (
+                            <a
+                              href={j.siteInductionUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="font-semibold text-clox-orange hover:underline"
+                            >
+                              {t('jobs.induction.openLink', {
+                                defaultValue: 'Open induction link ↗',
+                              })}
+                            </a>
+                          ) : null}
                         </div>
                       ) : null}
                       {j.requiresDg && j.dgDocumentId ? (
@@ -979,24 +985,38 @@ export function MarketBoardPage() {
               {formatFacilityLabel(selectedJob.siteFacility)}
             </p>
           )}
-          {selectedJob.siteInductionUrl ? (
+          {selectedJob.hasSiteInduction || selectedJob.siteInductionUrl ? (
             <div className="mb-3 rounded-clox-sm border border-clox-border bg-clox-surface-alt p-2.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-clox-ink">
-                  {t('jobs.induction.requiredBadge', {
-                    defaultValue: 'Site induction required',
-                  })}
+                  {selectedJob.siteInductionMode === 'SHORTLIST_FIRST'
+                    ? t('jobs.induction.requiredBadge', {
+                        defaultValue: 'Site induction required',
+                      })
+                    : t('jobs.induction.afterAwardBadge', {
+                        defaultValue: 'Induction after award',
+                      })}
                 </span>
-                <a
-                  href={selectedJob.siteInductionUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-semibold text-clox-orange hover:underline"
-                >
-                  {t('jobs.induction.openLink', { defaultValue: 'Open induction link ↗' })}
-                </a>
+                {selectedJob.siteInductionMode === 'SHORTLIST_FIRST' &&
+                selectedJob.siteInductionUrl ? (
+                  <a
+                    href={selectedJob.siteInductionUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-clox-orange hover:underline"
+                  >
+                    {t('jobs.induction.openLink', { defaultValue: 'Open induction link ↗' })}
+                  </a>
+                ) : null}
               </div>
-              {selectedJob.siteInductionNotes ? (
+              {selectedJob.siteInductionMode !== 'SHORTLIST_FIRST' ? (
+                <p className="mt-1 text-clox-mute">
+                  {t('jobs.induction.afterAwardBidHint', {
+                    defaultValue:
+                      'No extra steps while bidding. If you win this job, you will receive the induction link and completion deadline.',
+                  })}
+                </p>
+              ) : selectedJob.siteInductionNotes ? (
                 <p className="mt-1 text-clox-mute">{selectedJob.siteInductionNotes}</p>
               ) : null}
             </div>
@@ -1200,7 +1220,7 @@ export function MarketBoardPage() {
             ) : null;
           })()}
 
-          {selectedJob.siteInductionUrl ? (
+          {selectedJob.siteInductionMode === 'SHORTLIST_FIRST' && selectedJob.siteInductionUrl ? (
             <div className="mb-3 rounded-clox-sm border border-clox-border bg-clox-surface p-3 space-y-2">
               <label className="flex cursor-pointer items-start gap-2 text-xs text-clox-ink">
                 <input

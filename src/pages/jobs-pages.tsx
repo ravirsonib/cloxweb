@@ -29,6 +29,7 @@ import {
   getVehicleClassesMeta,
   listSenderJobs,
   listSenderSavedAddresses,
+  listSenderSiteInductions,
   isAxiosError,
   openDocumentContent,
   previewJobRoute,
@@ -74,6 +75,11 @@ import {
 import { EmptyBlock, LoadingBlock } from '@/components/status-blocks';
 import { cn } from '@/lib/cn';
 import { formatDollars } from '@/lib/currency';
+import {
+  inductionStatusLabel,
+  inductionStatusTone,
+  type SiteInductionMode,
+} from '@/lib/site-induction';
 import {
   defaultPickupDatetimeLocal,
   pickupPresetDatetimeLocal,
@@ -637,6 +643,8 @@ type JobCreateForm = {
   siteFacility: 'RAISED_DOCK' | 'GROUND_LEVEL' | 'FORKLIFT_REQUIRED';
   siteInductionUrl?: string;
   siteInductionNotes?: string;
+  siteInductionMode?: SiteInductionMode;
+  siteInductionDeadlineHours?: number;
   siteDisclaimerAccepted: boolean;
 };
 
@@ -903,6 +911,8 @@ function buildJobPayload(values: JobCreateForm) {
     siteFacility: values.siteFacility,
     siteInductionUrl: values.siteInductionUrl?.trim() || null,
     siteInductionNotes: values.siteInductionNotes?.trim() || null,
+    siteInductionMode: values.siteInductionMode ?? 'REQUIRED_AFTER_AWARD',
+    siteInductionDeadlineHours: values.siteInductionDeadlineHours ?? 24,
     siteDisclaimerAccepted: true as const,
     stops,
   };
@@ -1523,6 +1533,11 @@ export function JobDraftForm({
         )
         .optional(),
       siteInductionNotes: z.string().trim().max(500).optional(),
+      siteInductionMode: z.enum(['REQUIRED_AFTER_AWARD', 'SHORTLIST_FIRST']).optional(),
+      siteInductionDeadlineHours: z.preprocess(
+        (v) => (v === '' || v === null || (typeof v === 'number' && Number.isNaN(v)) ? undefined : v),
+        z.coerce.number().int().min(1).max(168).optional(),
+      ),
       siteDisclaimerAccepted: z.boolean().refine((value) => value === true, {
         message: t('validation.siteDisclaimerRequired'),
       }),
@@ -1747,6 +1762,8 @@ export function JobDraftForm({
       siteFacility: 'GROUND_LEVEL',
       siteInductionUrl: '',
       siteInductionNotes: '',
+      siteInductionMode: 'REQUIRED_AFTER_AWARD',
+      siteInductionDeadlineHours: 24,
       siteDisclaimerAccepted: false,
     },
   });
@@ -1766,6 +1783,53 @@ export function JobDraftForm({
     queryFn: () => getSenderJob(jobId),
     enabled: isEdit && role === AppRole.SENDER && Boolean(jobId),
   });
+
+  const savedSiteInductionsQuery = useQuery({
+    queryKey: ['jobs', 'site-inductions'],
+    queryFn: () => listSenderSiteInductions(),
+    enabled: role === AppRole.SENDER,
+    staleTime: 60_000,
+  });
+  const savedSiteInductions = savedSiteInductionsQuery.data?.items ?? [];
+
+  const watchedPickupAddr = form.watch('pickupAddressLine');
+  const watchedPickupSuburb = form.watch('pickupSuburb');
+  const watchedPickupState = form.watch('pickupState');
+  const watchedPickupPostcode = form.watch('pickupPostcode');
+  const watchedInductionUrl = form.watch('siteInductionUrl');
+
+  useEffect(() => {
+    if (savedSiteInductions.length === 0) return;
+    if (watchedInductionUrl?.trim()) return;
+    const keyParts = [
+      watchedPickupAddr,
+      watchedPickupSuburb,
+      watchedPickupState,
+      watchedPickupPostcode,
+    ]
+      .map((p) => (p ?? '').trim().toLowerCase().replace(/\s+/g, ' '))
+      .filter(Boolean);
+    if (keyParts.length < 2) return;
+    const candidateKey = keyParts.join('|');
+    const matched = savedSiteInductions.find((s) => s.siteKey === candidateKey);
+    if (!matched) return;
+    form.setValue('siteInductionUrl', matched.inductionUrl, { shouldDirty: false });
+    form.setValue('siteInductionNotes', matched.inductionNotes ?? '', { shouldDirty: false });
+    form.setValue('siteInductionMode', matched.defaultMode ?? 'REQUIRED_AFTER_AWARD', {
+      shouldDirty: false,
+    });
+    form.setValue('siteInductionDeadlineHours', matched.defaultDeadlineHours ?? 24, {
+      shouldDirty: false,
+    });
+  }, [
+    savedSiteInductions,
+    watchedPickupAddr,
+    watchedPickupSuburb,
+    watchedPickupState,
+    watchedPickupPostcode,
+    watchedInductionUrl,
+    form,
+  ]);
 
   const lastSuggestedKm = useRef<number | null>(null);
   const [suggestedKm, setSuggestedKm] = useState<number | null>(null);
@@ -1874,6 +1938,8 @@ export function JobDraftForm({
       siteFacility: normalizeFacility(existing.data.siteFacility),
       siteInductionUrl: existing.data.siteInductionUrl ?? '',
       siteInductionNotes: existing.data.siteInductionNotes ?? '',
+      siteInductionMode: existing.data.siteInductionMode ?? 'REQUIRED_AFTER_AWARD',
+      siteInductionDeadlineHours: existing.data.siteInductionDeadlineHours ?? 24,
       siteDisclaimerAccepted: true,
     });
     if (Number.isFinite(savedKm) && savedKm > 0) {
@@ -1959,6 +2025,8 @@ export function JobDraftForm({
       siteFacility: normalizeFacility(src.siteFacility),
       siteInductionUrl: src.siteInductionUrl ?? '',
       siteInductionNotes: src.siteInductionNotes ?? '',
+      siteInductionMode: src.siteInductionMode ?? 'REQUIRED_AFTER_AWARD',
+      siteInductionDeadlineHours: src.siteInductionDeadlineHours ?? 24,
       siteDisclaimerAccepted: false,
     });
     if (Number.isFinite(savedKm) && savedKm > 0) {
@@ -2662,6 +2730,8 @@ export function JobDraftForm({
       siteFacility: 'GROUND_LEVEL',
       siteInductionUrl: '',
       siteInductionNotes: '',
+      siteInductionMode: 'REQUIRED_AFTER_AWARD',
+      siteInductionDeadlineHours: 24,
       siteDisclaimerAccepted: false,
     });
     setStep('load');
@@ -3453,10 +3523,50 @@ export function JobDraftForm({
                     <p className="mt-0.5 text-xs text-clox-mute">
                       {t('jobs.induction.sectionHint', {
                         defaultValue:
-                          'Share your third-party site induction link (e.g. Rapid Induct, Sitepass, Pegasus). Inducted drivers will be recommended first when you review bids.',
+                          'Share your third-party site induction link (e.g. Rapid Induct, Sitepass, Pegasus). Saved automatically per site for future jobs.',
                       })}
                     </p>
                   </div>
+                  {savedSiteInductions.length > 0 ? (
+                    <Select
+                      label={t('jobs.induction.savedSitesLabel', {
+                        defaultValue: 'Saved sites (auto-fill)',
+                      })}
+                      value=""
+                      onChange={(e) => {
+                        const chosen = savedSiteInductions.find((s) => s.id === e.target.value);
+                        if (!chosen) return;
+                        form.setValue('siteInductionUrl', chosen.inductionUrl, {
+                          shouldValidate: true,
+                          shouldDirty: true,
+                        });
+                        form.setValue('siteInductionNotes', chosen.inductionNotes ?? '', {
+                          shouldDirty: true,
+                        });
+                        form.setValue(
+                          'siteInductionMode',
+                          chosen.defaultMode ?? 'REQUIRED_AFTER_AWARD',
+                          { shouldDirty: true },
+                        );
+                        form.setValue(
+                          'siteInductionDeadlineHours',
+                          chosen.defaultDeadlineHours ?? 24,
+                          { shouldDirty: true },
+                        );
+                      }}
+                    >
+                      <option value="">
+                        {t('jobs.induction.savedSitesPlaceholder', {
+                          defaultValue: 'Choose a previously saved site…',
+                        })}
+                      </option>
+                      {savedSiteInductions.map((site) => (
+                        <option key={site.id} value={site.id}>
+                          {site.siteLabel}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : null}
                   <Field
                     type="url"
                     label={t('jobs.induction.urlLabel', {
@@ -3467,16 +3577,59 @@ export function JobDraftForm({
                     {...form.register('siteInductionUrl')}
                   />
                   {form.watch('siteInductionUrl')?.trim() ? (
-                    <Field
-                      label={t('jobs.induction.notesLabel', {
-                        defaultValue: 'Site induction instructions (optional)',
-                      })}
-                      placeholder={t('jobs.induction.notesPlaceholder', {
-                        defaultValue: 'e.g. Complete 24 hrs prior; bring hi-vis & steel-cap boots',
-                      })}
-                      error={form.formState.errors.siteInductionNotes?.message}
-                      {...form.register('siteInductionNotes')}
-                    />
+                    <>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <Select
+                          label={t('jobs.induction.modeLabel', {
+                            defaultValue: 'Induction workflow',
+                          })}
+                          {...form.register('siteInductionMode')}
+                        >
+                          <option value="REQUIRED_AFTER_AWARD">
+                            {t('jobs.induction.modeAfterAward', {
+                              defaultValue: 'Required after award (Default)',
+                            })}
+                          </option>
+                          <option value="SHORTLIST_FIRST">
+                            {t('jobs.induction.modeShortlistFirst', {
+                              defaultValue: 'Shortlist first (High-risk sites)',
+                            })}
+                          </option>
+                        </Select>
+                        <Select
+                          label={t('jobs.induction.deadlineLabel', {
+                            defaultValue: 'Completion deadline',
+                          })}
+                          {...form.register('siteInductionDeadlineHours', { valueAsNumber: true })}
+                        >
+                          <option value={12}>
+                            {t('jobs.induction.deadline12h', {
+                              defaultValue: '12 hours before pickup',
+                            })}
+                          </option>
+                          <option value={24}>
+                            {t('jobs.induction.deadline24h', {
+                              defaultValue: '24 hours before pickup (Default)',
+                            })}
+                          </option>
+                          <option value={48}>
+                            {t('jobs.induction.deadline48h', {
+                              defaultValue: '48 hours before pickup',
+                            })}
+                          </option>
+                        </Select>
+                      </div>
+                      <Field
+                        label={t('jobs.induction.notesLabel', {
+                          defaultValue: 'Site induction instructions (optional)',
+                        })}
+                        placeholder={t('jobs.induction.notesPlaceholder', {
+                          defaultValue: 'e.g. Complete 24 hrs prior; bring hi-vis & steel-cap boots',
+                        })}
+                        error={form.formState.errors.siteInductionNotes?.message}
+                        {...form.register('siteInductionNotes')}
+                      />
+                    </>
                   ) : null}
                 </div>
               </div>
@@ -5290,7 +5443,9 @@ export function JobDetailPage() {
 
   const [proposalSort, setProposalSort] = useState<'recommended' | 'price' | 'reliability'>('recommended');
   const jobProposals = job.data?.proposals;
-  const hasSiteInduction = Boolean(job.data?.siteInductionUrl);
+  const hasSiteInduction = Boolean(
+    job.data?.siteInductionUrl && job.data?.siteInductionMode === 'SHORTLIST_FIRST',
+  );
   const sortedProposals = useMemo(() => {
     const list = [...(jobProposals ?? [])];
     if (proposalSort === 'price') {
@@ -5974,7 +6129,7 @@ export function JobDetailPage() {
                               .join(' · ')}
                           </p>
                         ) : null}
-                        {j.siteInductionUrl ? (
+                        {j.siteInductionUrl && j.siteInductionMode === 'SHORTLIST_FIRST' ? (
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                             {p.driverInducted ? (
                               <StatusPill tone="ok">
@@ -6267,25 +6422,56 @@ export function JobDetailPage() {
                         <p className="text-xs text-clox-mute">{j.siteInductionNotes}</p>
                       ) : null}
                       {j.assignment ? (
-                        <p className="text-xs">
-                          {j.assignment.driverInductionConfirmedAt ? (
-                            <span className="font-medium text-[var(--status-ok)]">
-                              ✓{' '}
-                              {t('jobs.induction.driverConfirmed', {
-                                defaultValue: 'Driver confirmed induction',
+                        <div className="mt-1.5 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <StatusPill
+                              tone={inductionStatusTone(
+                                j.assignment.inductionStatus ??
+                                  (j.assignment.driverInductionConfirmedAt
+                                    ? 'COMPLETED'
+                                    : 'NOT_STARTED'),
+                              )}
+                            >
+                              {inductionStatusLabel(
+                                t,
+                                j.assignment.inductionStatus ??
+                                  (j.assignment.driverInductionConfirmedAt
+                                    ? 'COMPLETED'
+                                    : 'NOT_STARTED'),
+                              )}
+                            </StatusPill>
+                            {j.assignment.driverInductionPreviouslyCompleted ? (
+                              <StatusPill tone="info">
+                                {t('jobs.induction.previouslyInductedBadge', {
+                                  defaultValue: 'Previously inducted',
+                                })}
+                              </StatusPill>
+                            ) : null}
+                            {j.assignment.driverInductionReference ? (
+                              <span className="font-mono text-[11px] text-clox-mute">
+                                {t('jobs.induction.refPrefix', { defaultValue: 'Ref:' })}{' '}
+                                {j.assignment.driverInductionReference}
+                              </span>
+                            ) : null}
+                          </div>
+                          {j.assignment.inductionStatus !== 'COMPLETED' &&
+                          j.assignment.inductionDeadlineAt ? (
+                            <p className="text-xs text-clox-mute">
+                              {t('jobs.induction.completeBy', {
+                                deadline: formatDateTime(j.assignment.inductionDeadlineAt),
+                                defaultValue: 'Complete by {{deadline}}',
                               })}
-                              {j.assignment.driverInductionReference
-                                ? ` (${j.assignment.driverInductionReference})`
-                                : ''}
-                            </span>
-                          ) : (
-                            <span className="text-clox-mute">
-                              {t('jobs.induction.driverAwaiting', {
-                                defaultValue: 'Link shared — awaiting driver confirmation',
+                            </p>
+                          ) : null}
+                          {j.assignment.inductionStatus === 'OVERDUE' ? (
+                            <p className="text-xs font-medium text-clox-danger">
+                              {t('jobs.induction.overdueSenderAlert', {
+                                defaultValue:
+                                  'Induction deadline passed — contact the carrier or reassign this job.',
                               })}
-                            </span>
-                          )}
-                        </p>
+                            </p>
+                          ) : null}
+                        </div>
                       ) : null}
                     </div>,
                   )

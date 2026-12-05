@@ -729,6 +729,7 @@ export function CarrierDriversPage() {
           size="sm"
           disabled={busy}
           onClick={() => {
+            upsertInductionMutation.reset();
             setIndSiteLabel('');
             setIndUrl('');
             setIndRef('');
@@ -1887,7 +1888,7 @@ export function CarrierDriversPage() {
               }}
             >
               <p className="text-xs font-semibold text-clox-ink">
-                {t('drivers.inductionAddTitle', { defaultValue: 'Add / update completed site induction' })}
+                {t('drivers.inductionAddTitle', { defaultValue: 'Add completed site induction' })}
               </p>
               <Field
                 label={t('drivers.inductionSiteLabel', { defaultValue: 'Site name (optional)' })}
@@ -1901,7 +1902,10 @@ export function CarrierDriversPage() {
                 label={t('jobs.induction.urlLabel', { defaultValue: 'Third-party induction URL (https://)' })}
                 placeholder="https://portal.rapidglobal.com/..."
                 value={indUrl}
-                onChange={(e) => setIndUrl(e.target.value)}
+                onChange={(e) => {
+                  if (upsertInductionMutation.isError) upsertInductionMutation.reset();
+                  setIndUrl(e.target.value);
+                }}
               />
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field
@@ -1910,7 +1914,10 @@ export function CarrierDriversPage() {
                   })}
                   placeholder="e.g. SI-88421"
                   value={indRef}
-                  onChange={(e) => setIndRef(e.target.value)}
+                  onChange={(e) => {
+                    if (upsertInductionMutation.isError) upsertInductionMutation.reset();
+                    setIndRef(e.target.value);
+                  }}
                 />
                 <Field
                   type="date"
@@ -1919,11 +1926,17 @@ export function CarrierDriversPage() {
                   onChange={(e) => setIndExpiresAt(e.target.value)}
                 />
               </div>
+              {upsertInductionMutation.isError ? (
+                <Notice tone="error">{getErrorDetail(upsertInductionMutation.error)}</Notice>
+              ) : null}
               <div className="flex justify-end gap-2 pt-2">
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={() => setInductionDriverTarget(null)}
+                  onClick={() => {
+                    upsertInductionMutation.reset();
+                    setInductionDriverTarget(null);
+                  }}
                 >
                   {t('cancel')}
                 </Button>

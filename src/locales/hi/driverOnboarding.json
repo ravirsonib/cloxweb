@@ -182,7 +182,7 @@
     "inductionActive": "मान्य",
     "inductionExpiresOn": "समाप्ति {{date}}",
     "inductionNoExpiry": "कोई समाप्ति तिथि नहीं",
-    "inductionAddTitle": "पूर्ण साइट इंडक्शन जोड़ें / अपडेट करें",
+    "inductionAddTitle": "पूर्ण साइट इंडक्शन जोड़ें",
     "inductionSiteLabel": "साइट का नाम (वैकल्पिक)",
     "inductionExpiryLabel": "समाप्ति तिथि (वैकल्पिक)",
     "inductionSaveCta": "इंडक्शन सहेजें",

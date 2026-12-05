@@ -182,7 +182,7 @@
     "inductionActive": "Valid",
     "inductionExpiresOn": "Expires {{date}}",
     "inductionNoExpiry": "No expiry set",
-    "inductionAddTitle": "Add / update completed site induction",
+    "inductionAddTitle": "Add completed site induction",
     "inductionSiteLabel": "Site name (optional)",
     "inductionExpiryLabel": "Expiry date (optional)",
     "inductionSaveCta": "Save induction",

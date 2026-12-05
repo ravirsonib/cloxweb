@@ -311,6 +311,8 @@ export {
   listSenderJobs,
   getSenderJob,
   listSenderSiteInductions,
+  updateJobSiteInduction,
+  shortlistProposal,
   createJob,
   type SenderSiteInductionItem,
   updateJob,

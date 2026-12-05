@@ -61,6 +61,8 @@ export type TripSummary = {
       postcode?: string | null;
       receiverName?: string | null;
       weightKg?: number | null;
+      siteInductionUrl?: string | null;
+      siteInductionNotes?: string | null;
       lat?: number | null;
       lng?: number | null;
     }>;
@@ -88,6 +90,9 @@ export type TripSummary = {
     approachingNotifiedAt?: string | null;
     approachingSource?: string | null;
     atDropoffNotifiedAt?: string | null;
+    driverInductionConfirmedAt?: string | null;
+    driverInductionReference?: string | null;
+    driverInductionPreviouslyCompleted?: boolean;
     podStatus?: string;
     signedAt?: string | null;
     signerName?: string | null;
@@ -208,7 +213,11 @@ export function listDriverTrips() {
 
 export function confirmTripInduction(
   tripId: string,
-  payload: { inductionReference?: string | null } = {},
+  payload: {
+    jobStopId?: string | null;
+    inductionReference?: string | null;
+    expiresAt?: string | null;
+  } = {},
 ) {
   return http
     .post<TripSummary>(`/trips/${tripId}/induction-confirm`, payload)

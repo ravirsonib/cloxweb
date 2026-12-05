@@ -78,6 +78,12 @@ export type JobSummary = {
     driverInductionPreviouslyCompleted?: boolean;
     inductionDeadlineAt?: string | null;
     inductionStatus?: SiteInductionStatus | null;
+    stopInductions?: Array<{
+      jobStopId: string;
+      confirmedAt: string | null;
+      reference: string | null;
+      previouslyCompleted: boolean;
+    }>;
   } | null;
   trip?: { id: string; status: string; completedAt?: string | null } | null;
   proposals?: Array<{
@@ -114,6 +120,7 @@ export type JobSummary = {
     dgVerified?: boolean;
     driverInducted?: boolean;
     inductionReference?: string | null;
+    shortlistedAt?: string | null;
     /** Omitted on sender job detail (split math hidden). */
     netToCarrierCents?: number;
   }>;
@@ -167,6 +174,8 @@ export type JobSummary = {
     receiverName?: string | null;
     receiverEmail?: string | null;
     weightKg?: number | null;
+    siteInductionUrl?: string | null;
+    siteInductionNotes?: string | null;
   }>;
 };
 
@@ -297,6 +306,7 @@ export type MarketBoardJob = {
   siteFacility?: string | null;
   hasSiteInduction?: boolean;
   siteInductionMode?: SiteInductionMode;
+  isShortlisted?: boolean;
   siteInductionUrl?: string | null;
   siteInductionNotes?: string | null;
   pickupAt: string | null;
@@ -359,6 +369,29 @@ export type SenderSiteInductionItem = {
 export function listSenderSiteInductions() {
   return http
     .get<{ items: SenderSiteInductionItem[] }>('/jobs/site-inductions')
+    .then((r) => r.data);
+}
+
+export function updateJobSiteInduction(
+  jobId: string,
+  payload: {
+    siteInductionUrl?: string | null;
+    siteInductionNotes?: string | null;
+    stopInductions?: Array<{
+      stopId: string;
+      siteInductionUrl?: string | null;
+      siteInductionNotes?: string | null;
+    }>;
+  },
+) {
+  return http
+    .patch<JobSummary>(`/jobs/${jobId}/site-induction`, payload)
+    .then((r) => r.data);
+}
+
+export function shortlistProposal(jobId: string, proposalId: string) {
+  return http
+    .post<{ id: string; shortlistedAt: string }>(`/jobs/${jobId}/proposals/${proposalId}/shortlist`)
     .then((r) => r.data);
 }
 

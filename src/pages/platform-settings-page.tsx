@@ -783,11 +783,11 @@ export function PlatformSettingsPage() {
             {/* Model 1: PER_KM (Distance-Based) */}
             <div className="flex flex-col justify-between rounded-clox-md border border-clox-border bg-clox-surface-alt/40 p-5 space-y-4">
               <div className="space-y-4">
-                <div className="flex items-center justify-between border-b border-clox-border pb-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-clox-border pb-2.5">
                   <span className="font-mono text-xs font-bold uppercase text-clox-orange">
                     {t('platformSettings.perKmBadge', { defaultValue: '1. Distance-Based (PER_KM)' })}
                   </span>
-                  <span className="rounded bg-clox-surface px-2 py-0.5 text-[11px] font-medium text-clox-mute border border-clox-border-soft">
+                  <span className="shrink-0 whitespace-nowrap rounded bg-clox-surface px-2 py-0.5 text-[11px] font-medium text-clox-mute border border-clox-border-soft">
                     {t('platformSettings.perKmSubtitle', { defaultValue: 'Point-to-Point Freight' })}
                   </span>
                 </div>
@@ -838,11 +838,11 @@ export function PlatformSettingsPage() {
             {/* Model 2: HOURLY (Time-Based) */}
             <div className="flex flex-col justify-between rounded-clox-md border border-clox-border bg-clox-surface-alt/40 p-5 space-y-4">
               <div className="space-y-4">
-                <div className="flex items-center justify-between border-b border-clox-border pb-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-clox-border pb-2.5">
                   <span className="font-mono text-xs font-bold uppercase text-clox-orange">
                     {t('platformSettings.hourlyBadge', { defaultValue: '2. Time-Based (HOURLY)' })}
                   </span>
-                  <span className="rounded bg-clox-surface px-2 py-0.5 text-[11px] font-medium text-clox-mute border border-clox-border-soft">
+                  <span className="shrink-0 whitespace-nowrap rounded bg-clox-surface px-2 py-0.5 text-[11px] font-medium text-clox-mute border border-clox-border-soft">
                     {t('platformSettings.hourlySubtitle', { defaultValue: 'Multi-Stop (up to 4 stops)' })}
                   </span>
                 </div>

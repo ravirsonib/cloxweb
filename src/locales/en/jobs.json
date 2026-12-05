@@ -168,7 +168,21 @@
       "overdueSenderAlert": "Induction deadline passed — contact the carrier or reassign this job.",
       "savedSitesLabel": "Saved sites (auto-fill)",
       "savedSitesPlaceholder": "Choose a previously saved site…",
-      "cachedOfflineHint": "Saved locally for weak-signal access on site."
+      "cachedOfflineHint": "Saved locally for weak-signal access on site.",
+      "declaredByDriver": "Declared by driver",
+      "shortlistedBadge": "Shortlisted — induction link shared",
+      "shortlistFirstBoardBadge": "Shortlist first — site induction",
+      "shortlistFirstBidHint": "Only shortlisted carriers receive the induction link. Submit your bid first — the sender will share the link if shortlisted.",
+      "shortlistedPill": "Shortlisted (link shared)",
+      "shortlistCta": "Shortlist & share link",
+      "shortlistedSuccess": "Carrier shortlisted and site induction link shared.",
+      "editLinkCta": "Edit link / notes",
+      "saveUpdatedLinkCta": "Save & notify driver",
+      "updatedAfterAwardSuccess": "Site induction updated. Assigned driver and carrier have been notified.",
+      "dropoffUrlLabel": "Delivery site induction URL (optional — if different from pickup)",
+      "queuedOfflinePill": "Queued offline",
+      "queuedOfflineNotice": "Saved offline — will sync automatically when signal returns.",
+      "offlineSynced": "Offline site induction confirmation synced."
     },
     "siteAccess": {
       "sectionTitle": "Site Access & Maneuverability Assessment",

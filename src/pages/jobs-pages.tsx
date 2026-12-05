@@ -30,6 +30,8 @@ import {
   listSenderJobs,
   listSenderSavedAddresses,
   listSenderSiteInductions,
+  shortlistProposal,
+  updateJobSiteInduction,
   isAxiosError,
   openDocumentContent,
   previewJobRoute,
@@ -128,7 +130,11 @@ import {
   requiredPhoneSchema,
   subtypeParentCode,
 } from '@/lib/validation';
-import { buildStopLoadProfile } from '@/lib/job-stop-load';
+import {
+  buildStopLoadProfile,
+  classWeightKgFromProfile,
+  type StopLoadProfile,
+} from '@/lib/job-stop-load';
 import {
   GUEST_CLAIM_QUERY,
   clearGuestJobDraft,
@@ -642,6 +648,7 @@ type JobCreateForm = {
   siteManeuverability: 'TIGHT_STREET' | 'STANDARD_INDUSTRIAL' | 'WIDE_YARD';
   siteFacility: 'RAISED_DOCK' | 'GROUND_LEVEL' | 'FORKLIFT_REQUIRED';
   siteInductionUrl?: string;
+  dropoffInductionUrl?: string;
   siteInductionNotes?: string;
   siteInductionMode?: SiteInductionMode;
   siteInductionDeadlineHours?: number;
@@ -715,7 +722,7 @@ function buildStopsFromForm(
     | 'receiverName'
     | 'receiverEmail'
   > &
-    Partial<Pick<JobCreateForm, 'deadWeightKg'>>,
+    Partial<Pick<JobCreateForm, 'deadWeightKg' | 'siteInductionUrl' | 'dropoffInductionUrl'>>,
 ) {
   const fallbackWeightKg = positiveWeightKg(values.deadWeightKg, DEFAULT_STOP_WEIGHT_KG);
   const pickupState = values.pickupState?.trim() || 'VIC';
@@ -751,6 +758,9 @@ function buildStopsFromForm(
       lat: pickupCoords.lat,
       lng: pickupCoords.lng,
       weightKg: positiveWeightKg(values.pickupWeightKg, fallbackWeightKg),
+      ...(values.dropoffInductionUrl?.trim() && values.siteInductionUrl?.trim()
+        ? { siteInductionUrl: values.siteInductionUrl.trim() }
+        : {}),
     },
   ];
 
@@ -795,6 +805,9 @@ function buildStopsFromForm(
     ),
     receiverName: values.receiverName?.trim() || undefined,
     receiverEmail: values.receiverEmail?.trim() || undefined,
+    ...(values.dropoffInductionUrl?.trim()
+      ? { siteInductionUrl: values.dropoffInductionUrl.trim() }
+      : {}),
   });
 
   if (values.pricingModel === 'HOURLY' && Array.isArray(values.extraDropoffs)) {
@@ -1258,6 +1271,7 @@ const DRAFT_STEP_FIELDS: Record<DraftWizardStep, (keyof JobCreateForm)[]> = {
     'siteManeuverability',
     'siteFacility',
     'siteInductionUrl',
+    'dropoffInductionUrl',
     'siteInductionNotes',
   ],
   load: [
@@ -1289,6 +1303,120 @@ const AU_CARGO_PRESETS = [
   { id: 'half_skid', label: 'Half Skid (600×600)', lengthCm: 60, widthCm: 60, heightCm: 90, defaultUnitKg: 150 },
   { id: 'carton', label: 'Carton (500×400)', lengthCm: 50, widthCm: 40, heightCm: 40, defaultUnitKg: 20 },
 ] as const;
+
+function StopLoadProfileSummary({
+  isMultiStop,
+  loadProfile,
+  deadWeightKg,
+  chargeableKg,
+  recommendedVehicleClass,
+  className = 'mb-4',
+}: {
+  isMultiStop: boolean;
+  loadProfile: StopLoadProfile;
+  deadWeightKg: number;
+  chargeableKg: number | null;
+  recommendedVehicleClass?: string | null;
+  className?: string;
+}) {
+  const { t } = useTranslation('common');
+
+  if (isMultiStop && loadProfile.hasStopWeights) {
+    return (
+      <Notice tone={loadProfile.ok ? 'info' : 'warn'} className={className}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-medium text-clox-ink">
+            {t('jobs.loadProfileSummary', {
+              defaultValue:
+                'Peak onboard {{peak}} kg · Total freight {{total}} kg',
+              peak: loadProfile.peakOnboardKg,
+              total: loadProfile.totalPickupKg,
+            })}
+          </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {chargeableKg != null && chargeableKg > 0 ? (
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                {t('jobs.chargeableBadge', {
+                  defaultValue: 'Chargeable: {{kg}} kg',
+                  kg: chargeableKg.toFixed(1),
+                })}
+              </span>
+            ) : null}
+            {recommendedVehicleClass ? (
+              <span className="rounded-full bg-clox-surface px-2.5 py-0.5 text-xs font-semibold text-clox-orange border border-clox-border">
+                {t('jobs.suggestedClassBadge', {
+                  defaultValue: 'Suggested: {{class}}',
+                  class: recommendedVehicleClass,
+                })}
+              </span>
+            ) : null}
+          </div>
+        </div>
+        <ul className="mt-2 space-y-0.5 text-xs text-clox-mute">
+          {loadProfile.segments.map((seg) => (
+            <li key={`${seg.sequence}-${seg.stopType}`}>
+              #{seg.sequence + 1}{' '}
+              {seg.stopType === 'PICKUP'
+                ? t('jobs.stopTypePickup', { defaultValue: 'Pickup' })
+                : t('jobs.stopTypeDropoff', { defaultValue: 'Drop-off' })}
+              {seg.weightKg != null ? ` ${seg.weightKg} kg` : ''} → onboard{' '}
+              {seg.onboardKgAfter} kg
+            </li>
+          ))}
+        </ul>
+        {!loadProfile.ok ? (
+          <p className="mt-2 text-xs font-medium">{loadProfile.errors[0]}</p>
+        ) : null}
+      </Notice>
+    );
+  }
+
+  if (deadWeightKg <= 0 && (chargeableKg == null || chargeableKg <= 0)) {
+    return null;
+  }
+
+  const isVolumetricHigher =
+    chargeableKg != null && deadWeightKg > 0 && chargeableKg > deadWeightKg + 0.1;
+
+  return (
+    <Notice tone="info" className={className}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium text-clox-ink">
+          {t('jobs.singleLoadSummary', {
+            defaultValue: 'Total load: {{weight}} kg',
+            weight: deadWeightKg > 0 ? deadWeightKg : chargeableKg?.toFixed(1),
+          })}
+        </p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {chargeableKg != null && chargeableKg > 0 ? (
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              {t('jobs.chargeableBadge', {
+                defaultValue: 'Chargeable: {{kg}} kg',
+                kg: chargeableKg.toFixed(1),
+              })}
+            </span>
+          ) : null}
+          {recommendedVehicleClass ? (
+            <span className="rounded-full bg-clox-surface px-2.5 py-0.5 text-xs font-semibold text-clox-orange border border-clox-border">
+              {t('jobs.suggestedClassBadge', {
+                defaultValue: 'Suggested: {{class}}',
+                class: recommendedVehicleClass,
+              })}
+            </span>
+          ) : null}
+        </div>
+      </div>
+      {isVolumetricHigher ? (
+        <p className="mt-1 text-xs text-clox-mute">
+          {t('jobs.volumetricDrivesClassHint', {
+            defaultValue:
+              'Volumetric weight exceeds dead weight and drives vehicle class selection.',
+          })}
+        </p>
+      ) : null}
+    </Notice>
+  );
+}
 
 /**
  * `guest`: compose before any account exists (public route). Draft is kept in this
@@ -1533,6 +1661,26 @@ export function JobDraftForm({
         )
         .optional(),
       siteInductionNotes: z.string().trim().max(500).optional(),
+      dropoffInductionUrl: z
+        .string()
+        .trim()
+        .max(1000)
+        .refine(
+          (val) => {
+            if (!val) return true;
+            try {
+              return new URL(val).protocol === 'https:';
+            } catch {
+              return false;
+            }
+          },
+          {
+            message: t('jobs.induction.invalidUrl', {
+              defaultValue: 'Enter a valid https:// induction link.',
+            }),
+          },
+        )
+        .optional(),
       siteInductionMode: z.enum(['REQUIRED_AFTER_AWARD', 'SHORTLIST_FIRST']).optional(),
       siteInductionDeadlineHours: z.preprocess(
         (v) => (v === '' || v === null || (typeof v === 'number' && Number.isNaN(v)) ? undefined : v),
@@ -2311,49 +2459,46 @@ export function JobDraftForm({
     }
   };
 
-  const liveStops = useMemo(
-    () =>
-      buildStopsFromForm({
-        pricingModel,
-        pickupAddressLine,
-        pickupSuburb,
-        pickupState,
-        pickupPostcode,
-        pickupWeightKg,
-        extraPickups: extraPickups ?? [],
-        dropoffAddressLine,
-        dropoffSuburb,
-        dropoffState,
-        dropoffPostcode,
-        dropoffWeightKg,
-        extraDropoffs: extraDropoffs ?? [],
-        deadWeightKg,
-        receiverName,
-        receiverEmail,
-      }),
-    [
-      pricingModel,
-      pickupAddressLine,
-      pickupSuburb,
-      pickupState,
-      pickupPostcode,
-      pickupWeightKg,
-      extraPickups,
-      dropoffAddressLine,
-      dropoffSuburb,
-      dropoffState,
-      dropoffPostcode,
-      dropoffWeightKg,
-      extraDropoffs,
-      deadWeightKg,
-      receiverName,
-      receiverEmail,
-    ],
-  );
-  const liveLoadProfile = useMemo(() => buildStopLoadProfile(liveStops), [liveStops]);
   const hasExtraStops =
     extraPickupsArray.fields.length > 0 || extraDropoffsArray.fields.length > 0;
   const isMultiStop = pricingModel === 'HOURLY' && hasExtraStops;
+  const liveLoadStops = useMemo(() => {
+    const p1 =
+      typeof pickupWeightKg === 'number' && Number.isFinite(pickupWeightKg) && pickupWeightKg > 0
+        ? pickupWeightKg
+        : null;
+    const stops: Array<{ stopType: 'PICKUP' | 'DROPOFF'; weightKg: number | null }> = [
+      { stopType: 'PICKUP', weightKg: p1 },
+    ];
+    if (isMultiStop && Array.isArray(extraPickups)) {
+      for (const p of extraPickups) {
+        const w = typeof p?.weightKg === 'number' ? p.weightKg : Number(p?.weightKg);
+        stops.push({
+          stopType: 'PICKUP',
+          weightKg: Number.isFinite(w) && w > 0 ? w : null,
+        });
+      }
+    }
+    const d1 = isMultiStop
+      ? typeof dropoffWeightKg === 'number' &&
+        Number.isFinite(dropoffWeightKg) &&
+        dropoffWeightKg > 0
+        ? dropoffWeightKg
+        : null
+      : p1;
+    stops.push({ stopType: 'DROPOFF', weightKg: d1 });
+    if (isMultiStop && Array.isArray(extraDropoffs)) {
+      for (const d of extraDropoffs) {
+        const w = typeof d?.weightKg === 'number' ? d.weightKg : Number(d?.weightKg);
+        stops.push({
+          stopType: 'DROPOFF',
+          weightKg: Number.isFinite(w) && w > 0 ? w : null,
+        });
+      }
+    }
+    return stops;
+  }, [isMultiStop, pickupWeightKg, extraPickups, dropoffWeightKg, extraDropoffs]);
+  const liveLoadProfile = useMemo(() => buildStopLoadProfile(liveLoadStops), [liveLoadStops]);
   const effectiveDistanceKm =
     routeEstimate?.distanceKm ??
     (Number.isFinite(distanceKm) && (distanceKm as number) > 0 ? Number(distanceKm) : null);
@@ -2391,6 +2536,24 @@ export function JobDraftForm({
     }
   }, [isMultiStop, pickupWeightKg, form]);
 
+  // When there are multiple pickups and a single dropoff, keep the single dropoff weight
+  // balanced to the sum of all pickup weights so the route always finishes empty.
+  useEffect(() => {
+    if (!isMultiStop || extraDropoffsArray.fields.length > 0) return;
+    const p1 =
+      typeof pickupWeightKg === 'number' && Number.isFinite(pickupWeightKg) && pickupWeightKg > 0
+        ? pickupWeightKg
+        : 0;
+    const extraSum = (extraPickups ?? []).reduce((sum, p) => {
+      const w = typeof p?.weightKg === 'number' ? p.weightKg : Number(p?.weightKg);
+      return sum + (Number.isFinite(w) && w > 0 ? w : 0);
+    }, 0);
+    const totalPickups = Math.round((p1 + extraSum) * 10) / 10;
+    if (totalPickups > 0 && form.getValues('dropoffWeightKg') !== totalPickups) {
+      form.setValue('dropoffWeightKg', totalPickups, { shouldValidate: false });
+    }
+  }, [isMultiStop, extraDropoffsArray.fields.length, pickupWeightKg, extraPickups, form]);
+
   useEffect(() => {
     if (!liveLoadProfile.hasStopWeights || !liveLoadProfile.ok) return;
     if (Number(deadWeightKg) === liveLoadProfile.totalPickupKg) return;
@@ -2409,12 +2572,25 @@ export function JobDraftForm({
         ? liveLoadProfile.peakOnboardKg
         : undefined,
   };
+  const localVolumetricKg =
+    cargoForRecommend.lengthCm > 0 &&
+    cargoForRecommend.widthCm > 0 &&
+    cargoForRecommend.heightCm > 0
+      ? (cargoForRecommend.lengthCm * cargoForRecommend.widthCm * cargoForRecommend.heightCm) / 4000
+      : 0;
   const localChargeable =
     cargoForRecommend.deadWeightKg > 0 &&
     cargoForRecommend.lengthCm > 0 &&
     cargoForRecommend.widthCm > 0 &&
     cargoForRecommend.heightCm > 0
       ? chargeableWeightKg(cargoForRecommend)
+      : null;
+  const localClassWeightKg =
+    cargoForRecommend.deadWeightKg > 0 &&
+    cargoForRecommend.lengthCm > 0 &&
+    cargoForRecommend.widthCm > 0 &&
+    cargoForRecommend.heightCm > 0
+      ? classWeightKgFromProfile(liveLoadProfile, localVolumetricKg, cargoForRecommend.deadWeightKg)
       : null;
   const cargoOverLimit =
     localChargeable != null && isChargeableOverLimit(localChargeable);
@@ -2495,7 +2671,7 @@ export function JobDraftForm({
   const suitableVehicleCount = useMemo(() => {
     const recCode = recommend.data?.recommendedVehicleClass;
     const recRank = recCode ? (vehicleRankMap[recCode] ?? 1) : 1;
-    const w = localChargeable ?? cargoForRecommend.deadWeightKg;
+    const w = localClassWeightKg ?? localChargeable ?? cargoForRecommend.deadWeightKg;
     return vehicleSpecs.filter(
       (v) =>
         (w > 0 ? v.maxChargeableWeightKg >= w : true) &&
@@ -2507,6 +2683,7 @@ export function JobDraftForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- cargoForRecommend is derived from the watched fields below
   }, [
     recommend.data?.recommendedVehicleClass,
+    localClassWeightKg,
     localChargeable,
     deadWeightKg,
     lengthCm,
@@ -2766,8 +2943,17 @@ export function JobDraftForm({
     if (targetIdx > stepIndex) {
       for (let i = stepIndex; i < targetIdx; i++) {
         const stepId = DRAFT_WIZARD_STEPS[i]!;
-        if (stepId === 'load') repairNaNCargoNumbers();
-        const ok = await form.trigger(DRAFT_STEP_FIELDS[stepId]);
+        if (stepId === 'load' || (stepId === 'route' && isMultiStop)) repairNaNCargoNumbers();
+        const fieldsToValidate =
+          stepId === 'route' && isMultiStop
+            ? ([
+                ...DRAFT_STEP_FIELDS.route,
+                'pickupWeightKg',
+                'dropoffWeightKg',
+                'deadWeightKg',
+              ] as (keyof JobCreateForm)[])
+            : DRAFT_STEP_FIELDS[stepId];
+        const ok = await form.trigger(fieldsToValidate);
         if (!ok) {
           setStep(stepId);
           return;
@@ -3048,6 +3234,22 @@ export function JobDraftForm({
                   {...form.register('pickupPostcode')}
                 />
               </div>
+              {isMultiStop ? (
+                <Field
+                  type="number"
+                  step="0.1"
+                  min={0.1}
+                  label={t('jobs.stopWeightKgLabel', {
+                    defaultValue: 'Weight loaded here (kg)',
+                  })}
+                  required
+                  hint={t('jobs.stopWeightPickupHint', {
+                    defaultValue: 'Cargo mass added to the vehicle at this pickup.',
+                  })}
+                  error={form.formState.errors.pickupWeightKg?.message}
+                  {...form.register('pickupWeightKg', { valueAsNumber: true })}
+                />
+              ) : null}
             </div>
 
             <div className="mb-4 space-y-3">
@@ -3119,6 +3321,19 @@ export function JobDraftForm({
                         {...form.register(`extraPickups.${index}.postcode` as const)}
                       />
                     </div>
+                    <Field
+                      type="number"
+                      step="0.1"
+                      min={0.1}
+                      label={t('jobs.stopWeightKgLabel', {
+                        defaultValue: 'Weight loaded here (kg)',
+                      })}
+                      required
+                      error={form.formState.errors.extraPickups?.[index]?.weightKg?.message}
+                      {...form.register(`extraPickups.${index}.weightKg` as const, {
+                        valueAsNumber: true,
+                      })}
+                    />
                   </div>
                 );
               })}
@@ -3226,6 +3441,30 @@ export function JobDraftForm({
                   {...form.register('dropoffPostcode')}
                 />
               </div>
+              {isMultiStop ? (
+                <Field
+                  type="number"
+                  step="0.1"
+                  min={0.1}
+                  readOnly={extraDropoffsArray.fields.length === 0}
+                  label={t('jobs.stopWeightDropKgLabel', {
+                    defaultValue: 'Weight unloaded here (kg)',
+                  })}
+                  required
+                  hint={
+                    extraDropoffsArray.fields.length === 0
+                      ? t('jobs.stopWeightSingleDropoffAutoHint', {
+                          defaultValue:
+                            'Auto-balanced to match total pickup weight for a single dropoff.',
+                        })
+                      : t('jobs.stopWeightDropoffHint', {
+                          defaultValue: 'Cargo mass removed from the vehicle at this dropoff.',
+                        })
+                  }
+                  error={form.formState.errors.dropoffWeightKg?.message}
+                  {...form.register('dropoffWeightKg', { valueAsNumber: true })}
+                />
+              ) : null}
             </div>
 
             <div className="mb-4 space-y-3">
@@ -3297,6 +3536,19 @@ export function JobDraftForm({
                         {...form.register(`extraDropoffs.${index}.postcode` as const)}
                       />
                     </div>
+                    <Field
+                      type="number"
+                      step="0.1"
+                      min={0.1}
+                      label={t('jobs.stopWeightDropKgLabel', {
+                        defaultValue: 'Weight unloaded here (kg)',
+                      })}
+                      required
+                      error={form.formState.errors.extraDropoffs?.[index]?.weightKg?.message}
+                      {...form.register(`extraDropoffs.${index}.weightKg` as const, {
+                        valueAsNumber: true,
+                      })}
+                    />
                   </div>
                 );
               })}
@@ -3326,6 +3578,16 @@ export function JobDraftForm({
                 </Button>
               </div>
             </div>
+
+            {isMultiStop ? (
+              <StopLoadProfileSummary
+                isMultiStop={isMultiStop}
+                loadProfile={liveLoadProfile}
+                deadWeightKg={cargoForRecommend.deadWeightKg}
+                chargeableKg={localChargeable}
+                recommendedVehicleClass={recommend.data?.recommendedVehicleClass}
+              />
+            ) : null}
 
             {routeEstimate?.encodedPolyline ? (
               <div className="mb-4">
@@ -3575,6 +3837,15 @@ export function JobDraftForm({
                     placeholder="https://portal.rapidglobal.com/..."
                     error={form.formState.errors.siteInductionUrl?.message}
                     {...form.register('siteInductionUrl')}
+                  />
+                  <Field
+                    type="url"
+                    label={t('jobs.induction.dropoffUrlLabel', {
+                      defaultValue: 'Delivery site induction URL (optional — if different from pickup)',
+                    })}
+                    placeholder="https://..."
+                    error={form.formState.errors.dropoffInductionUrl?.message}
+                    {...form.register('dropoffInductionUrl')}
                   />
                   {form.watch('siteInductionUrl')?.trim() ? (
                     <>
@@ -4065,13 +4336,21 @@ export function JobDraftForm({
                 type="number"
                 step="0.1"
                 min={0.1}
+                readOnly={extraDropoffsArray.fields.length === 0}
                 label={t('jobs.stopWeightDropKgLabel', {
                   defaultValue: 'Weight unloaded here (kg)',
                 })}
                 required
-                hint={t('jobs.stopWeightDropoffHint', {
-                  defaultValue: 'Cargo mass removed from the vehicle at this dropoff.',
-                })}
+                hint={
+                  extraDropoffsArray.fields.length === 0
+                    ? t('jobs.stopWeightSingleDropoffAutoHint', {
+                        defaultValue:
+                          'Auto-balanced to match total pickup weight for a single dropoff.',
+                      })
+                    : t('jobs.stopWeightDropoffHint', {
+                        defaultValue: 'Cargo mass removed from the vehicle at this dropoff.',
+                      })
+                }
                 error={form.formState.errors.dropoffWeightKg?.message}
                 {...form.register('dropoffWeightKg', { valueAsNumber: true })}
               />
@@ -4112,38 +4391,6 @@ export function JobDraftForm({
                 {...form.register('deadWeightKg', { valueAsNumber: true })}
               />
             ) : null}
-            {isMultiStop && liveLoadProfile.hasStopWeights ? (
-              <Notice
-                tone={liveLoadProfile.ok ? 'info' : 'warn'}
-                className="mb-4"
-              >
-                <p className="text-sm font-medium text-clox-ink">
-                  {t('jobs.loadProfileSummary', {
-                    defaultValue:
-                      'Peak onboard {{peak}} kg · Total freight {{total}} kg',
-                    peak: liveLoadProfile.peakOnboardKg,
-                    total: liveLoadProfile.totalPickupKg,
-                  })}
-                </p>
-                <ul className="mt-2 space-y-0.5 text-xs text-clox-mute">
-                  {liveLoadProfile.segments.map((seg) => (
-                    <li key={`${seg.sequence}-${seg.stopType}`}>
-                      #{seg.sequence + 1}{' '}
-                      {seg.stopType === 'PICKUP'
-                        ? t('jobs.stopTypePickup', { defaultValue: 'Pickup' })
-                        : t('jobs.stopTypeDropoff', { defaultValue: 'Drop-off' })}
-                      {seg.weightKg != null ? ` ${seg.weightKg} kg` : ''} → onboard{' '}
-                      {seg.onboardKgAfter} kg
-                    </li>
-                  ))}
-                </ul>
-                {!liveLoadProfile.ok ? (
-                  <p className="mt-2 text-xs">
-                    {liveLoadProfile.errors[0]}
-                  </p>
-                ) : null}
-              </Notice>
-            ) : null}
             <div className="grid grid-cols-3 gap-2">
               <Field
                 type="number"
@@ -4167,6 +4414,13 @@ export function JobDraftForm({
                 {...form.register('heightCm', { valueAsNumber: true })}
               />
             </div>
+            <StopLoadProfileSummary
+              isMultiStop={isMultiStop}
+              loadProfile={liveLoadProfile}
+              deadWeightKg={cargoForRecommend.deadWeightKg}
+              chargeableKg={localChargeable}
+              recommendedVehicleClass={recommend.data?.recommendedVehicleClass}
+            />
             {cargoOverLimit && localChargeable != null ? (
               <Notice tone="error" className="mb-4">
                 {t('validation.chargeableOverLimit', {
@@ -4491,7 +4745,8 @@ export function JobDraftForm({
                   const recRank = recommendedCode ? (vehicleRankMap[recommendedCode] ?? 1) : 1;
                   const isRecommended = recommendedCode === v.code;
 
-                  const weight = localChargeable ?? cargoForRecommend.deadWeightKg;
+                  const weight =
+                    localClassWeightKg ?? localChargeable ?? cargoForRecommend.deadWeightKg;
                   const weightOk = weight > 0 ? v.maxChargeableWeightKg >= weight : true;
                   const lengthOk = cargoForRecommend.lengthCm > 0 ? v.maxLengthCm >= cargoForRecommend.lengthCm : true;
                   const widthOk = cargoForRecommend.widthCm > 0 ? v.maxWidthCm >= cargoForRecommend.widthCm : true;
@@ -5070,6 +5325,9 @@ export function JobDraftForm({
                   </dt>
                   <dd className="text-right font-medium text-clox-ink">
                     {pickupAddressLine}, {pickupSuburb} {pickupState} {pickupPostcode}
+                    {isMultiStop && Number.isFinite(pickupWeightKg) && pickupWeightKg > 0
+                      ? ` (+${pickupWeightKg} kg)`
+                      : ''}
                     {pricingModel === 'HOURLY' &&
                       (extraPickups ?? []).map((p, idx) =>
                         p.suburb ? (
@@ -5078,11 +5336,17 @@ export function JobDraftForm({
                             className="mt-0.5 block text-xs font-normal text-clox-faint"
                           >
                             + Pickup #{idx + 2}: {p.addressLine}, {p.suburb} {p.state} {p.postcode}
+                            {Number.isFinite(p.weightKg) && Number(p.weightKg) > 0
+                              ? ` (+${p.weightKg} kg)`
+                              : ''}
                           </span>
                         ) : null,
                       )}
                     <span className="mt-0.5 block text-xs font-normal text-clox-faint">
                       → {dropoffAddressLine}, {dropoffSuburb} {dropoffState} {dropoffPostcode}
+                      {isMultiStop && Number.isFinite(dropoffWeightKg) && dropoffWeightKg > 0
+                        ? ` (−${dropoffWeightKg} kg)`
+                        : ''}
                     </span>
                     {pricingModel === 'HOURLY' &&
                       (extraDropoffs ?? []).map((d, idx) =>
@@ -5092,6 +5356,9 @@ export function JobDraftForm({
                             className="mt-0.5 block text-xs font-normal text-clox-faint"
                           >
                             → Dropoff #{idx + 2}: {d.addressLine}, {d.suburb} {d.state} {d.postcode}
+                            {Number.isFinite(d.weightKg) && Number(d.weightKg) > 0
+                              ? ` (−${d.weightKg} kg)`
+                              : ''}
                           </span>
                         ) : null,
                       )}
@@ -5100,7 +5367,11 @@ export function JobDraftForm({
                 <div className="flex flex-wrap justify-between gap-2">
                   <dt className="text-clox-mute">{t('jobs.wizard.summaryCargo')}</dt>
                   <dd className="text-right font-medium text-clox-ink">
-                    {deadWeightKg} kg ·{' '}
+                    {deadWeightKg} kg
+                    {isMultiStop && liveLoadProfile.hasStopWeights
+                      ? ` · Peak onboard: ${liveLoadProfile.peakOnboardKg} kg`
+                      : ''}{' '}
+                    ·{' '}
                     {t('jobs.wizard.summaryDims', {
                       l: lengthCm,
                       w: widthCm,
@@ -5442,6 +5713,59 @@ export function JobDetailPage() {
   });
 
   const [proposalSort, setProposalSort] = useState<'recommended' | 'price' | 'reliability'>('recommended');
+  const [editInductionOpen, setEditInductionOpen] = useState(false);
+  const [editInductionUrl, setEditInductionUrl] = useState('');
+  const [editInductionNotes, setEditInductionNotes] = useState('');
+
+  const shortlistMutation = useMutation({
+    mutationFn: (proposalId: string) => shortlistProposal(id, proposalId),
+    onSuccess: async () => {
+      toast.success(
+        t('jobs.induction.shortlistedSuccess', {
+          defaultValue: 'Carrier shortlisted and site induction link shared.',
+        }),
+      );
+      await qc.invalidateQueries({ queryKey: ['jobs', id] });
+    },
+    onError: (err) => toast.error(getErrorDetail(err)),
+  });
+
+  const updateInductionMutation = useMutation({
+    mutationFn: () => {
+      const trimmedUrl = editInductionUrl.trim();
+      if (trimmedUrl) {
+        try {
+          if (new URL(trimmedUrl).protocol !== 'https:') {
+            throw new Error(
+              t('jobs.induction.invalidUrl', {
+                defaultValue: 'Enter a valid https:// induction link.',
+              }),
+            );
+          }
+        } catch {
+          throw new Error(
+            t('jobs.induction.invalidUrl', {
+              defaultValue: 'Enter a valid https:// induction link.',
+            }),
+          );
+        }
+      }
+      return updateJobSiteInduction(id, {
+        siteInductionUrl: trimmedUrl || null,
+        siteInductionNotes: editInductionNotes.trim() || null,
+      });
+    },
+    onSuccess: async () => {
+      setEditInductionOpen(false);
+      toast.success(
+        t('jobs.induction.updatedAfterAwardSuccess', {
+          defaultValue: 'Site induction updated. Assigned driver and carrier have been notified.',
+        }),
+      );
+      await qc.invalidateQueries({ queryKey: ['jobs', id] });
+    },
+    onError: (err) => toast.error(getErrorDetail(err)),
+  });
   const jobProposals = job.data?.proposals;
   const hasSiteInduction = Boolean(
     job.data?.siteInductionUrl && job.data?.siteInductionMode === 'SHORTLIST_FIRST',
@@ -6131,6 +6455,26 @@ export function JobDetailPage() {
                         ) : null}
                         {j.siteInductionUrl && j.siteInductionMode === 'SHORTLIST_FIRST' ? (
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            {p.shortlistedAt ? (
+                              <StatusPill tone="info">
+                                ✓{' '}
+                                {t('jobs.induction.shortlistedPill', {
+                                  defaultValue: 'Shortlisted (link shared)',
+                                })}
+                              </StatusPill>
+                            ) : p.status === 'SUBMITTED' ? (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                disabled={shortlistMutation.isPending}
+                                onClick={() => shortlistMutation.mutate(p.id)}
+                              >
+                                {t('jobs.induction.shortlistCta', {
+                                  defaultValue: 'Shortlist & share link',
+                                })}
+                              </Button>
+                            ) : null}
                             {p.driverInducted ? (
                               <StatusPill tone="ok">
                                 ✓{' '}
@@ -6406,20 +6750,83 @@ export function JobDetailPage() {
                 t('jobs.siteAccess.facilityLabel'),
                 formatFacilityLabel(j.siteFacility),
               )}
-              {j.siteInductionUrl
+              {j.siteInductionUrl || (j.stops ?? []).some((s) => Boolean(s.siteInductionUrl))
                 ? detailRow(
                     t('jobs.induction.detailLabel', { defaultValue: 'Site induction' }),
-                    <div className="space-y-1">
-                      <a
-                        href={j.siteInductionUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="break-all text-xs font-semibold text-clox-orange hover:underline"
-                      >
-                        {t('jobs.induction.openLink', { defaultValue: 'Open induction link ↗' })}
-                      </a>
-                      {j.siteInductionNotes ? (
+                    <div className="space-y-2">
+                      {j.siteInductionUrl ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <a
+                            href={j.siteInductionUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="break-all text-xs font-semibold text-clox-orange hover:underline"
+                          >
+                            {t('jobs.induction.openLink', { defaultValue: 'Open induction link ↗' })}
+                          </a>
+                          {j.status !== 'COMPLETED' && j.status !== 'CANCELLED' ? (
+                            <button
+                              type="button"
+                              className="text-xs font-medium text-clox-mute underline hover:text-clox-ink"
+                              onClick={() => {
+                                setEditInductionUrl(j.siteInductionUrl ?? '');
+                                setEditInductionNotes(j.siteInductionNotes ?? '');
+                                setEditInductionOpen((v) => !v);
+                              }}
+                            >
+                              {editInductionOpen
+                                ? t('cancel')
+                                : t('jobs.induction.editLinkCta', { defaultValue: 'Edit link / notes' })}
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                      {j.siteInductionNotes && !editInductionOpen ? (
                         <p className="text-xs text-clox-mute">{j.siteInductionNotes}</p>
+                      ) : null}
+                      {editInductionOpen ? (
+                        <div className="space-y-2 rounded-clox-sm border border-clox-border bg-clox-surface p-2.5">
+                          <Field
+                            className="mb-0"
+                            type="url"
+                            label={t('jobs.induction.urlLabel', {
+                              defaultValue: 'Third-party induction URL (https://)',
+                            })}
+                            value={editInductionUrl}
+                            onChange={(e) => setEditInductionUrl(e.target.value)}
+                          />
+                          <Field
+                            className="mb-0"
+                            label={t('jobs.induction.notesLabel', {
+                              defaultValue: 'Site induction instructions (optional)',
+                            })}
+                            value={editInductionNotes}
+                            onChange={(e) => setEditInductionNotes(e.target.value)}
+                          />
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setEditInductionOpen(false)}
+                            >
+                              {t('cancel')}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              disabled={updateInductionMutation.isPending}
+                              onClick={() => updateInductionMutation.mutate()}
+                            >
+                              {updateInductionMutation.isPending
+                                ? t('loading')
+                                : t('jobs.induction.saveUpdatedLinkCta', {
+                                    defaultValue: 'Save & notify driver',
+                                  })}
+                            </Button>
+                          </div>
+                        </div>
                       ) : null}
                       {j.assignment ? (
                         <div className="mt-1.5 space-y-1">
@@ -6440,6 +6847,14 @@ export function JobDetailPage() {
                                     : 'NOT_STARTED'),
                               )}
                             </StatusPill>
+                            {(j.assignment.inductionStatus === 'COMPLETED' ||
+                              j.assignment.driverInductionConfirmedAt) ? (
+                              <span className="text-[11px] font-medium text-clox-mute">
+                                {t('jobs.induction.declaredByDriver', {
+                                  defaultValue: 'Declared by driver',
+                                })}
+                              </span>
+                            ) : null}
                             {j.assignment.driverInductionPreviouslyCompleted ? (
                               <StatusPill tone="info">
                                 {t('jobs.induction.previouslyInductedBadge', {
@@ -6472,6 +6887,56 @@ export function JobDetailPage() {
                             </p>
                           ) : null}
                         </div>
+                      ) : null}
+                      {(j.stops ?? []).filter((s) => Boolean(s.siteInductionUrl)).length > 0 ? (
+                        <ul className="mt-2 space-y-1.5 border-t border-clox-border-soft pt-2">
+                          {(j.stops ?? [])
+                            .filter((s) => Boolean(s.siteInductionUrl))
+                            .map((s) => {
+                              const stProg = j.assignment?.stopInductions?.find(
+                                (sp) => sp.jobStopId === s.id,
+                              );
+                              const stStatus = stProg?.confirmedAt
+                                ? 'COMPLETED'
+                                : j.assignment?.inductionStatus === 'OVERDUE'
+                                  ? 'OVERDUE'
+                                  : 'NOT_STARTED';
+                              return (
+                                <li key={s.id} className="text-xs">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="font-semibold text-clox-ink">
+                                      {s.stopType} ({s.suburb || s.label || `#${s.sequence + 1}`}):
+                                    </span>
+                                    <a
+                                      href={s.siteInductionUrl!}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="font-medium text-clox-orange hover:underline"
+                                    >
+                                      {t('jobs.induction.openLink', {
+                                        defaultValue: 'Open induction link ↗',
+                                      })}
+                                    </a>
+                                    {j.assignment ? (
+                                      <>
+                                        <StatusPill tone={inductionStatusTone(stStatus)}>
+                                          {inductionStatusLabel(t, stStatus)}
+                                        </StatusPill>
+                                        {stStatus === 'COMPLETED' ? (
+                                          <span className="text-[11px] text-clox-mute">
+                                            {t('jobs.induction.declaredByDriver', {
+                                              defaultValue: 'Declared by driver',
+                                            })}
+                                            {stProg?.reference ? ` · Ref: ${stProg.reference}` : ''}
+                                          </span>
+                                        ) : null}
+                                      </>
+                                    ) : null}
+                                  </div>
+                                </li>
+                              );
+                            })}
+                        </ul>
                       ) : null}
                     </div>,
                   )

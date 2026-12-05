@@ -892,27 +892,27 @@ export function FinancePage() {
                     <span className="text-xs font-semibold uppercase tracking-wider text-clox-mute">
                       {t('finance.surcharges.collectionRates', { defaultValue: 'Collection Rates' })}
                     </span>
-                    <div className="flex items-center justify-between border-b border-clox-border-soft pb-2 text-sm">
-                      <span className="text-clox-mute">{t('finance.surcharges.totalIncurred', { defaultValue: 'Total Incurred' })}</span>
-                      <span className="font-bold text-clox-ink">{formatDollars(data.surcharges.totalAmountCents)}</span>
+                    <div className="flex items-center justify-between gap-4 border-b border-clox-border-soft pb-2 text-sm">
+                      <span className="min-w-0 text-clox-mute">{t('finance.surcharges.totalIncurred', { defaultValue: 'Total Incurred' })}</span>
+                      <span className="shrink-0 whitespace-nowrap font-bold text-clox-ink">{formatDollars(data.surcharges.totalAmountCents)}</span>
                     </div>
-                    <div className="flex items-center justify-between border-b border-clox-border-soft pb-2 text-sm">
-                      <span className="flex items-center gap-1.5 text-emerald-700">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
+                    <div className="flex items-center justify-between gap-4 border-b border-clox-border-soft pb-2 text-sm">
+                      <span className="flex min-w-0 items-center gap-1.5 text-emerald-700">
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                         {t('finance.surcharges.paidCleared', { defaultValue: 'Paid & Cleared' })}
                       </span>
-                      <span className="font-bold text-emerald-700">{formatDollars(data.surcharges.paidAmountCents)}</span>
+                      <span className="shrink-0 whitespace-nowrap font-bold text-emerald-700">{formatDollars(data.surcharges.paidAmountCents)}</span>
                     </div>
-                    <div className="flex items-center justify-between border-b border-clox-border-soft pb-2 text-sm">
-                      <span className="flex items-center gap-1.5 text-amber-700">
-                        <Clock className="h-3.5 w-3.5" />
+                    <div className="flex items-center justify-between gap-4 border-b border-clox-border-soft pb-2 text-sm">
+                      <span className="flex min-w-0 items-center gap-1.5 text-amber-700">
+                        <Clock className="h-3.5 w-3.5 shrink-0" />
                         {t('finance.surcharges.pendingPayment', { defaultValue: 'Pending Payment' })}
                       </span>
-                      <span className="font-bold text-amber-700">{formatDollars(data.surcharges.pendingAmountCents)}</span>
+                      <span className="shrink-0 whitespace-nowrap font-bold text-amber-700">{formatDollars(data.surcharges.pendingAmountCents)}</span>
                     </div>
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-clox-faint">{t('finance.surcharges.waivedAdmin', { defaultValue: 'Waived by Admin' })}</span>
-                      <span className="font-medium text-clox-faint">{formatDollars(data.surcharges.waivedAmountCents)}</span>
+                    <div className="flex items-center justify-between gap-4 text-sm">
+                      <span className="min-w-0 text-clox-faint">{t('finance.surcharges.waivedAdmin', { defaultValue: 'Waived by Admin' })}</span>
+                      <span className="shrink-0 whitespace-nowrap font-medium text-clox-faint">{formatDollars(data.surcharges.waivedAmountCents)}</span>
                     </div>
                   </div>
 

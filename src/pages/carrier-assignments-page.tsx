@@ -482,9 +482,18 @@ export function CarrierAssignmentsPage() {
                                   defaultValue: 'Site Induction',
                                 })}
                               </span>
-                              <StatusPill tone={inductionStatusTone(a.induction.status)}>
-                                {inductionStatusLabel(t, a.induction.status)}
-                              </StatusPill>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <StatusPill tone={inductionStatusTone(a.induction.status)}>
+                                  {inductionStatusLabel(t, a.induction.status)}
+                                </StatusPill>
+                                {a.induction.status === 'COMPLETED' ? (
+                                  <span className="text-[11px] font-medium text-clox-mute">
+                                    {t('jobs.induction.declaredByDriver', {
+                                      defaultValue: 'Declared by driver',
+                                    })}
+                                  </span>
+                                ) : null}
+                              </div>
                             </div>
                             {a.induction.status !== 'COMPLETED' && a.induction.deadlineAt ? (
                               <p className="mt-1 text-clox-mute">

@@ -306,6 +306,19 @@ export function DriverTripDetailPage() {
   const confirm = useConfirm();
   const [msg, setMsg] = useState<string | null>(null);
   const [inductionRef, setInductionRef] = useState('');
+  const [pendingOfflineInductions, setPendingOfflineInductions] = useState<
+    Array<{ jobStopId: string | null; inductionReference: string | null; queuedAt: string }>
+  >(() => {
+    if (!tripId) return [];
+    try {
+      const raw = localStorage.getItem(`clox.trip.induction.pending.${tripId}`);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [massKg, setMassKg] = useState('');
   const [odometerStartKm, setOdometerStartKm] = useState('');
   const [odometerEndKm, setOdometerEndKm] = useState('');
@@ -757,13 +770,98 @@ export function DriverTripDetailPage() {
     onError: (e) => setMsg(getErrorDetail(e)),
   });
 
+  const persistOfflineQueue = (
+    next: Array<{ jobStopId: string | null; inductionReference: string | null; queuedAt: string }>,
+  ) => {
+    setPendingOfflineInductions(next);
+    if (!tripId) return;
+    try {
+      if (next.length === 0) {
+        localStorage.removeItem(`clox.trip.induction.pending.${tripId}`);
+      } else {
+        localStorage.setItem(`clox.trip.induction.pending.${tripId}`, JSON.stringify(next));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  // Client spec (#7): auto-sync queued offline induction confirmations when signal returns
+  useEffect(() => {
+    if (!tripId || pendingOfflineInductions.length === 0) return;
+    const flush = async () => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const remaining: typeof pendingOfflineInductions = [];
+      let syncedCount = 0;
+      for (const item of pendingOfflineInductions) {
+        try {
+          await confirmTripInduction(tripId, {
+            jobStopId: item.jobStopId,
+            inductionReference: item.inductionReference,
+          });
+          syncedCount += 1;
+        } catch {
+          remaining.push(item);
+        }
+      }
+      if (syncedCount > 0) {
+        persistOfflineQueue(remaining);
+        setMsg(
+          t('jobs.induction.offlineSynced', {
+            defaultValue: 'Offline site induction confirmation synced.',
+          }),
+        );
+        await qc.invalidateQueries({ queryKey: ['trips', 'driver', tripId] });
+        await qc.invalidateQueries({ queryKey: ['trips', 'mine'] });
+      }
+    };
+    void flush();
+    window.addEventListener('online', flush);
+    return () => window.removeEventListener('online', flush);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- flush reacts to queue & tripId
+  }, [tripId, pendingOfflineInductions.length]);
+
   const confirmInductionMut = useMutation({
-    mutationFn: () =>
-      confirmTripInduction(tripId, {
-        inductionReference: inductionRef.trim() || null,
-      }),
-    onSuccess: async () => {
+    mutationFn: async (vars?: { jobStopId?: string | null; inductionReference?: string | null }) => {
+      const payload = {
+        jobStopId: vars?.jobStopId ?? null,
+        inductionReference: (vars?.inductionReference ?? inductionRef).trim() || null,
+      };
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const next = [
+          ...pendingOfflineInductions.filter((x) => x.jobStopId !== payload.jobStopId),
+          { ...payload, queuedAt: new Date().toISOString() },
+        ];
+        persistOfflineQueue(next);
+        return { queuedOffline: true as const };
+      }
+      try {
+        await confirmTripInduction(tripId, payload);
+        return { queuedOffline: false as const };
+      } catch (err) {
+        const isNetworkError =
+          !(err && typeof err === 'object' && 'response' in err && (err as { response?: unknown }).response);
+        if (isNetworkError) {
+          const next = [
+            ...pendingOfflineInductions.filter((x) => x.jobStopId !== payload.jobStopId),
+            { ...payload, queuedAt: new Date().toISOString() },
+          ];
+          persistOfflineQueue(next);
+          return { queuedOffline: true as const };
+        }
+        throw err;
+      }
+    },
+    onSuccess: async (res) => {
       setInductionRef('');
+      if (res.queuedOffline) {
+        setMsg(
+          t('jobs.induction.queuedOfflineNotice', {
+            defaultValue: 'Saved offline — will sync automatically when signal returns.',
+          }),
+        );
+        return;
+      }
       setMsg(
         t('jobs.induction.confirmSuccess', {
           defaultValue: 'Site induction marked as completed.',
@@ -1327,7 +1425,8 @@ export function DriverTripDetailPage() {
         ) : null}
       </ul>
 
-      {tripData.siteAccess?.inductionUrl ? (
+      {tripData.siteAccess?.inductionUrl ||
+      (tripData.job?.stops ?? []).some((s) => Boolean(s.siteInductionUrl)) ? (
         <div className="mt-4 rounded-clox-md border border-clox-border bg-clox-surface p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -1342,44 +1441,121 @@ export function DriverTripDetailPage() {
                   })}
                 </p>
               ) : null}
-              {tripData.siteAccess.inductionNotes ? (
+              {tripData.siteAccess?.inductionNotes ? (
                 <p className="mt-0.5 text-xs text-clox-mute">
                   {tripData.siteAccess.inductionNotes}
                 </p>
               ) : null}
             </div>
-            <StatusPill
-              tone={inductionStatusTone(
-                tripData.inductionStatus ??
-                  (tripData.driverInductionConfirmedAt ? 'COMPLETED' : 'NOT_STARTED'),
-              )}
-            >
-              {inductionStatusLabel(
-                t,
-                tripData.inductionStatus ??
-                  (tripData.driverInductionConfirmedAt ? 'COMPLETED' : 'NOT_STARTED'),
-              )}
-            </StatusPill>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {pendingOfflineInductions.length > 0 ? (
+                <StatusPill tone="warn">
+                  {t('jobs.induction.queuedOfflinePill', {
+                    defaultValue: 'Queued offline',
+                  })}
+                </StatusPill>
+              ) : null}
+              <StatusPill
+                tone={inductionStatusTone(
+                  tripData.inductionStatus ??
+                    (tripData.driverInductionConfirmedAt ? 'COMPLETED' : 'NOT_STARTED'),
+                )}
+              >
+                {inductionStatusLabel(
+                  t,
+                  tripData.inductionStatus ??
+                    (tripData.driverInductionConfirmedAt ? 'COMPLETED' : 'NOT_STARTED'),
+                )}
+              </StatusPill>
+            </div>
           </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <a
-              href={tripData.siteAccess.inductionUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="clox-btn clox-btn-secondary clox-btn-sm inline-flex items-center"
-            >
-              {t('jobs.induction.openLink', { defaultValue: 'Open induction link ↗' })}
-            </a>
-            {tripData.driverInductionConfirmedAt && tripData.driverInductionReference ? (
-              <span className="font-mono text-xs text-clox-mute">
-                {t('jobs.induction.refPrefix', { defaultValue: 'Ref:' })}{' '}
-                {tripData.driverInductionReference}
-              </span>
-            ) : null}
-          </div>
-          {!tripData.driverInductionConfirmedAt &&
-          tripData.status !== 'COMPLETED' &&
-          tripData.status !== 'CANCELLED' ? (
+          {tripData.siteAccess?.inductionUrl ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <a
+                href={tripData.siteAccess.inductionUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="clox-btn clox-btn-secondary clox-btn-sm inline-flex items-center"
+              >
+                {t('jobs.induction.openLink', { defaultValue: 'Open induction link ↗' })}
+              </a>
+              {tripData.driverInductionConfirmedAt && tripData.driverInductionReference ? (
+                <span className="font-mono text-xs text-clox-mute">
+                  {t('jobs.induction.refPrefix', { defaultValue: 'Ref:' })}{' '}
+                  {tripData.driverInductionReference}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+          {(tripData.job?.stops ?? []).filter((s) => Boolean(s.siteInductionUrl)).length > 0 ? (
+            <ul className="mt-3 space-y-2 border-t border-clox-border-soft pt-3">
+              {(tripData.job?.stops ?? [])
+                .filter((s) => Boolean(s.siteInductionUrl))
+                .map((s) => {
+                  const stProg = (tripData.stopsProgress ?? []).find((sp) => sp.jobStopId === s.id);
+                  const queuedStop = pendingOfflineInductions.some((q) => q.jobStopId === s.id);
+                  const stStatus = stProg?.driverInductionConfirmedAt
+                    ? 'COMPLETED'
+                    : tripData.inductionStatus === 'OVERDUE'
+                      ? 'OVERDUE'
+                      : 'NOT_STARTED';
+                  return (
+                    <li
+                      key={s.id ?? s.sequence}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-clox-sm border border-clox-border-soft bg-clox-surface-alt p-2.5 text-xs"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-clox-ink">
+                            {s.stopType} ({s.suburb || s.label || `#${s.sequence + 1}`})
+                          </span>
+                          <StatusPill tone={queuedStop ? 'warn' : inductionStatusTone(stStatus)}>
+                            {queuedStop
+                              ? t('jobs.induction.queuedOfflinePill', {
+                                  defaultValue: 'Queued offline',
+                                })
+                              : inductionStatusLabel(t, stStatus)}
+                          </StatusPill>
+                        </div>
+                        {s.siteInductionNotes ? (
+                          <p className="text-clox-mute">{s.siteInductionNotes}</p>
+                        ) : null}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <a
+                          href={s.siteInductionUrl!}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="clox-btn clox-btn-secondary clox-btn-sm inline-flex items-center"
+                        >
+                          {t('jobs.induction.openLink', { defaultValue: 'Open induction link ↗' })}
+                        </a>
+                        {!stProg?.driverInductionConfirmedAt &&
+                        !queuedStop &&
+                        s.id &&
+                        tripData.status !== 'COMPLETED' &&
+                        tripData.status !== 'CANCELLED' ? (
+                          <Button
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            disabled={confirmInductionMut.isPending}
+                            onClick={() => confirmInductionMut.mutate({ jobStopId: s.id })}
+                          >
+                            {t('jobs.induction.markCompletedCta', {
+                              defaultValue: 'Mark Induction Completed',
+                            })}
+                          </Button>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+            </ul>
+          ) : !tripData.driverInductionConfirmedAt &&
+            !pendingOfflineInductions.some((q) => q.jobStopId === null) &&
+            tripData.status !== 'COMPLETED' &&
+            tripData.status !== 'CANCELLED' ? (
             <div className="mt-3 flex flex-col gap-2 border-t border-clox-border-soft pt-3 sm:flex-row sm:items-end">
               <div className="flex-1">
                 <Field
@@ -1398,7 +1574,7 @@ export function DriverTripDetailPage() {
                 variant="primary"
                 size="sm"
                 disabled={confirmInductionMut.isPending}
-                onClick={() => confirmInductionMut.mutate()}
+                onClick={() => confirmInductionMut.mutate({})}
               >
                 {confirmInductionMut.isPending
                   ? t('loading')

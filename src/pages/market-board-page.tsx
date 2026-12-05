@@ -871,16 +871,20 @@ export function MarketBoardPage() {
                       )}
                       {j.hasSiteInduction || j.siteInductionUrl ? (
                         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-                          <StatusPill tone="info">
-                            {j.siteInductionMode === 'SHORTLIST_FIRST'
-                              ? t('jobs.induction.requiredBadge', {
-                                  defaultValue: 'Site induction required',
+                          <StatusPill tone={j.isShortlisted ? 'ok' : 'info'}>
+                            {j.isShortlisted
+                              ? t('jobs.induction.shortlistedBadge', {
+                                  defaultValue: 'Shortlisted — induction link shared',
                                 })
-                              : t('jobs.induction.afterAwardBadge', {
-                                  defaultValue: 'Induction after award',
-                                })}
+                              : j.siteInductionMode === 'SHORTLIST_FIRST'
+                                ? t('jobs.induction.shortlistFirstBoardBadge', {
+                                    defaultValue: 'Shortlist first — site induction',
+                                  })
+                                : t('jobs.induction.afterAwardBadge', {
+                                    defaultValue: 'Induction after award',
+                                  })}
                           </StatusPill>
-                          {j.siteInductionMode === 'SHORTLIST_FIRST' && j.siteInductionUrl ? (
+                          {j.isShortlisted && j.siteInductionUrl ? (
                             <a
                               href={j.siteInductionUrl}
                               target="_blank"
@@ -989,16 +993,19 @@ export function MarketBoardPage() {
             <div className="mb-3 rounded-clox-sm border border-clox-border bg-clox-surface-alt p-2.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-clox-ink">
-                  {selectedJob.siteInductionMode === 'SHORTLIST_FIRST'
-                    ? t('jobs.induction.requiredBadge', {
-                        defaultValue: 'Site induction required',
+                  {selectedJob.isShortlisted
+                    ? t('jobs.induction.shortlistedBadge', {
+                        defaultValue: 'Shortlisted — induction link shared',
                       })
-                    : t('jobs.induction.afterAwardBadge', {
-                        defaultValue: 'Induction after award',
-                      })}
+                    : selectedJob.siteInductionMode === 'SHORTLIST_FIRST'
+                      ? t('jobs.induction.shortlistFirstBoardBadge', {
+                          defaultValue: 'Shortlist first — site induction',
+                        })
+                      : t('jobs.induction.afterAwardBadge', {
+                          defaultValue: 'Induction after award',
+                        })}
                 </span>
-                {selectedJob.siteInductionMode === 'SHORTLIST_FIRST' &&
-                selectedJob.siteInductionUrl ? (
+                {selectedJob.isShortlisted && selectedJob.siteInductionUrl ? (
                   <a
                     href={selectedJob.siteInductionUrl}
                     target="_blank"
@@ -1009,12 +1016,17 @@ export function MarketBoardPage() {
                   </a>
                 ) : null}
               </div>
-              {selectedJob.siteInductionMode !== 'SHORTLIST_FIRST' ? (
+              {!selectedJob.isShortlisted ? (
                 <p className="mt-1 text-clox-mute">
-                  {t('jobs.induction.afterAwardBidHint', {
-                    defaultValue:
-                      'No extra steps while bidding. If you win this job, you will receive the induction link and completion deadline.',
-                  })}
+                  {selectedJob.siteInductionMode === 'SHORTLIST_FIRST'
+                    ? t('jobs.induction.shortlistFirstBidHint', {
+                        defaultValue:
+                          'Only shortlisted carriers receive the induction link. Submit your bid first — the sender will share the link if shortlisted.',
+                      })
+                    : t('jobs.induction.afterAwardBidHint', {
+                        defaultValue:
+                          'No extra steps while bidding. If you win this job, you will receive the induction link and completion deadline.',
+                      })}
                 </p>
               ) : selectedJob.siteInductionNotes ? (
                 <p className="mt-1 text-clox-mute">{selectedJob.siteInductionNotes}</p>
@@ -1220,7 +1232,7 @@ export function MarketBoardPage() {
             ) : null;
           })()}
 
-          {selectedJob.siteInductionMode === 'SHORTLIST_FIRST' && selectedJob.siteInductionUrl ? (
+          {selectedJob.isShortlisted && selectedJob.siteInductionUrl ? (
             <div className="mb-3 rounded-clox-sm border border-clox-border bg-clox-surface p-3 space-y-2">
               <label className="flex cursor-pointer items-start gap-2 text-xs text-clox-ink">
                 <input

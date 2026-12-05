@@ -2013,8 +2013,8 @@ function SubmitStep({
           {t('carrierOnboarding.reviewChecklistTitle')}
         </h3>
 
-        <div className="flex items-center justify-between border-b border-clox-border pb-2">
-          <div>
+        <div className="flex items-center justify-between gap-4 border-b border-clox-border pb-2">
+          <div className="min-w-0">
             <p className="font-medium text-clox-ink">
               {data.company.legalName || t('carrierOnboarding.legalEntityFallback')}
             </p>
@@ -2025,21 +2025,21 @@ function SubmitStep({
               })}
             </p>
           </div>
-          <span className="text-xs font-semibold text-[var(--status-ok)]">
+          <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--status-ok)]">
             {t('carrierOnboarding.statusComplete')}
           </span>
         </div>
 
-        <div className="flex flex-col gap-2 border-b border-clox-border pb-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex items-center gap-2">
+        <div className="flex flex-col gap-3 border-b border-clox-border pb-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium text-clox-ink">{t('carrierOnboarding.publicLiability')}</span>
               {plId ? (
-                <span className="text-xs font-semibold text-[var(--status-ok)]">
+                <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--status-ok)]">
                   {t('carrierOnboarding.statusUploaded')}
                 </span>
               ) : (
-                <span className="text-xs font-semibold text-clox-warn">
+                <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-clox-warn">
                   {t('carrierOnboarding.statusMissing')}
                 </span>
               )}
@@ -2050,7 +2050,7 @@ function SubmitStep({
               </p>
             ) : null}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {plId ? (
               <Button
                 type="button"
@@ -2099,16 +2099,16 @@ function SubmitStep({
           />
         ) : null}
 
-        <div className="flex flex-col gap-2 border-b border-clox-border pb-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex items-center gap-2">
+        <div className="flex flex-col gap-3 border-b border-clox-border pb-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium text-clox-ink">{t('carrierOnboarding.cargoInsurance')}</span>
               {cargoId ? (
-                <span className="text-xs font-semibold text-[var(--status-ok)]">
+                <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--status-ok)]">
                   {t('carrierOnboarding.statusUploaded')}
                 </span>
               ) : (
-                <span className="text-xs font-semibold text-clox-warn">
+                <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-clox-warn">
                   {t('carrierOnboarding.statusMissing')}
                 </span>
               )}
@@ -2119,7 +2119,7 @@ function SubmitStep({
               </p>
             ) : null}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {cargoId ? (
               <Button
                 type="button"
@@ -2168,20 +2168,20 @@ function SubmitStep({
           />
         ) : null}
 
-        <div className="flex items-center justify-between border-b border-clox-border pb-2">
-          <div>
+        <div className="flex items-center justify-between gap-4 border-b border-clox-border pb-2">
+          <div className="min-w-0">
             <p className="font-medium text-clox-ink">{t('carrierOnboarding.stripePayoutsTitle')}</p>
             <p className="text-xs text-clox-mute">{t('carrierOnboarding.stripePayoutsHint')}</p>
           </div>
-          <span className="text-xs font-semibold text-[var(--status-ok)]">
+          <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--status-ok)]">
             {data.company.stripeConnectPayoutsEnabled
               ? t('carrierOnboarding.statusConnected')
               : t('carrierOnboarding.statusPending')}
           </span>
         </div>
 
-        <div className="flex items-center justify-between border-b border-clox-border pb-2">
-          <div>
+        <div className="flex items-center justify-between gap-4 border-b border-clox-border pb-2">
+          <div className="min-w-0">
             <p className="font-medium text-clox-ink">
               {t('carrierOnboarding.fleetCount', { count: data.vehicles.length })}
             </p>
@@ -2190,13 +2190,13 @@ function SubmitStep({
                 t('carrierOnboarding.fleetNone')}
             </p>
           </div>
-          <span className="text-xs font-semibold text-[var(--status-ok)]">
+          <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--status-ok)]">
             {t('carrierOnboarding.fleetRwcsAttached')}
           </span>
         </div>
 
-        <div className="flex items-center justify-between border-b border-clox-border pb-2">
-          <div>
+        <div className="flex items-center justify-between gap-4 border-b border-clox-border pb-2">
+          <div className="min-w-0">
             <p className="font-medium text-clox-ink">
               {t('carrierOnboarding.driversCount', { count: data.drivers.length })}
             </p>
@@ -2205,13 +2205,13 @@ function SubmitStep({
                 t('carrierOnboarding.driversNone')}
             </p>
           </div>
-          <span className="text-xs font-semibold text-[var(--status-ok)]">
+          <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--status-ok)]">
             {t('carrierOnboarding.driversRegistered')}
           </span>
         </div>
 
-        <div className="flex items-center justify-between">
-          <div>
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
             <p className="font-medium text-clox-ink">{t('carrierOnboarding.coverageTitle')}</p>
             <p className="text-xs text-clox-mute">
               {t('carrierOnboarding.coverageRegions', {
@@ -2237,7 +2237,7 @@ function SubmitStep({
                 : ''}
             </p>
           </div>
-          <span className="text-xs font-semibold text-[var(--status-ok)]">
+          <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--status-ok)]">
             {t('carrierOnboarding.statusConfigured')}
           </span>
         </div>

@@ -21,6 +21,7 @@ import {
   getCompany,
   getErrorDetail,
   openDocumentContent,
+  reactivateAdminVehicle,
   reactivateCompany,
   type CompanyDetailDriver,
   type CompanyDetailVehicle,
@@ -132,6 +133,29 @@ export function CompanyDetailPage() {
     },
     onError: (err) => setActionError(getErrorDetail(err)),
   });
+
+  const reactivateVehicleMutation = useMutation({
+    mutationFn: (vehicleId: string) => reactivateAdminVehicle(vehicleId),
+    onSuccess: async () => {
+      toast.success(t('fleet.reactivateSuccess', { defaultValue: 'Vehicle reactivated.' }));
+      await invalidate();
+    },
+    onError: (err) => setActionError(getErrorDetail(err)),
+  });
+
+  async function handleReactivateVehicle(vehicle: CompanyDetailVehicle) {
+    const ok = await confirm({
+      title: t('fleet.reactivateTitle', { defaultValue: 'Reactivate vehicle' }),
+      description: t('fleet.reactivateBody', {
+        rego: vehicle.registration || vehicle.label || vehicle.id,
+        defaultValue: `Return ${vehicle.registration || vehicle.label || vehicle.id} to active fleet status?`,
+      }),
+      confirmLabel: t('fleet.reactivate', { defaultValue: 'Reactivate' }),
+    });
+    if (!ok) return;
+    setActionError(null);
+    reactivateVehicleMutation.mutate(vehicle.id);
+  }
 
   const deleteMutation = useMutation({
     mutationFn: () => deleteCompany(id),
@@ -649,6 +673,17 @@ export function CompanyDetailPage() {
                 highlighted={highlightVehicleId === v.id}
                 openingDocId={openingDocId}
                 onViewDoc={handleViewDoc}
+                canReactivate={
+                  detail.company.status !== 'SUSPENDED' &&
+                  (v.status === 'MAINTENANCE' ||
+                    v.status === 'SUSPENDED' ||
+                    v.status === 'RETIRED')
+                }
+                reactivating={
+                  reactivateVehicleMutation.isPending &&
+                  reactivateVehicleMutation.variables === v.id
+                }
+                onReactivate={() => void handleReactivateVehicle(v)}
                 t={t}
               />
             ))
@@ -884,15 +919,28 @@ function VehicleCard({
   highlighted = false,
   openingDocId,
   onViewDoc,
+  canReactivate = false,
+  reactivating = false,
+  onReactivate,
   t,
 }: {
   vehicle: CompanyDetailVehicle;
   highlighted?: boolean;
   openingDocId: string | null;
   onViewDoc: (id: string) => void;
+  canReactivate?: boolean;
+  reactivating?: boolean;
+  onReactivate?: () => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
 }) {
   const isParked = vehicle.status === 'SUSPENDED' || vehicle.status === 'RETIRED';
+  const statusTone = isParked
+    ? 'danger'
+    : vehicle.status === 'MAINTENANCE'
+      ? 'warn'
+      : vehicle.status === 'ACTIVE'
+        ? 'ok'
+        : 'neutral';
 
   return (
     <div
@@ -911,7 +959,7 @@ function VehicleCard({
             {vehicle.label ? (
               <span className="text-xs text-clox-mute">({vehicle.label})</span>
             ) : null}
-            <StatusPill tone={isParked ? 'danger' : 'ok'}>{vehicle.status}</StatusPill>
+            <StatusPill tone={statusTone}>{vehicle.status}</StatusPill>
           </div>
           <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-clox-mute">
             <span>
@@ -931,8 +979,23 @@ function VehicleCard({
           </div>
         </div>
 
-        <div className="text-xs text-clox-mute font-mono">
-          Registered: {formatDateTime(vehicle.createdAt)}
+        <div className="flex flex-wrap items-center gap-3">
+          {canReactivate && onReactivate ? (
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={reactivating}
+              onClick={onReactivate}
+            >
+              {reactivating
+                ? t('loading')
+                : t('fleet.reactivate', { defaultValue: 'Reactivate' })}
+            </Button>
+          ) : null}
+          <div className="text-xs text-clox-mute font-mono">
+            Registered: {formatDateTime(vehicle.createdAt)}
+          </div>
         </div>
       </div>
 

@@ -1201,6 +1201,9 @@ export function CarrierFleetPage() {
     const layout = opts?.layout ?? 'row';
     const canEdit = row.status !== 'RETIRED';
     const isParked = row.status === 'SUSPENDED' || row.status === 'RETIRED';
+    const canReactivate =
+      isParked ||
+      (row.status === 'MAINTENANCE' && row.maintenanceCause !== 'SERVICE_INTERVAL');
     const rwcDocId = row.compliance?.rwc?.documentId ?? null;
     const openingRwc = rwcDocId != null && openingDocId === rwcDocId;
     const openingDg = row.dgDocumentId != null && openingDocId === row.dgDocumentId;
@@ -1372,7 +1375,7 @@ export function CarrierFleetPage() {
             />
           )
         ) : null}
-        {isParked ? (
+        {canReactivate ? (
           <IconButton
             icon={RotateCcw}
             label={t('fleet.reactivate')}
@@ -1709,6 +1712,19 @@ export function CarrierFleetPage() {
                       loading={uploadingVehicleId === row.id}
                       onFile={(file) => rwcUploadMutation.mutate({ vehicleId: row.id, file })}
                     />
+                  ) : null}
+                  {cause !== 'SERVICE_INTERVAL' ? (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      className="gap-1.5"
+                      disabled={busy}
+                      onClick={() => void onReactivate(row)}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+                      {t('fleet.reactivate')}
+                    </Button>
                   ) : null}
                   <Button
                     type="button"

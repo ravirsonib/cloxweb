@@ -481,7 +481,7 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
             {t('nav.myTrips')}
           </SidebarLink>
           <SidebarLink to="/driver/schedule" icon={navIconForPath('/driver/schedule')} onNavigate={onNavigate}>
-            {t('nav.driverSchedule', { defaultValue: 'My Schedule' })}
+            {t('nav.driverSchedule', { defaultValue: 'My roster' })}
           </SidebarLink>
           <SidebarLink to="/driver/ewd" icon={navIconForPath('/driver/ewd')} onNavigate={onNavigate}>
             {t('nav.driverEwd', { defaultValue: 'Work diary' })}
@@ -610,7 +610,7 @@ function DriverCabShell({ children }: { children?: ReactNode }) {
         />
         <CabTab
           to="/driver/schedule"
-          label={t('nav.cabSchedule', { defaultValue: 'Schedule' })}
+          label={t('nav.cabSchedule', { defaultValue: 'Roster' })}
           icon={navIconForPath('/driver/schedule')}
         />
         <CabTab to="/account" label={t('nav.cabAccount')} icon={navIconForPath('/account')} />

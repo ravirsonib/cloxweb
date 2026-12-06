@@ -682,6 +682,16 @@ export function reactivateCompany(id: string, options?: { signal?: AbortSignal }
     .then((res) => res.data);
 }
 
+export function reactivateAdminVehicle(id: string, options?: { signal?: AbortSignal }) {
+  return http
+    .post<{ id: string; status: string; companyId: string }>(
+      `/admin/vehicles/${id}/reactivate`,
+      undefined,
+      { signal: options?.signal },
+    )
+    .then((res) => res.data);
+}
+
 export function deleteCompany(id: string, options?: { signal?: AbortSignal }) {
   return http
     .delete<{ ok: true; id: string }>(`/admin/companies/${id}`, {

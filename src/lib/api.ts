@@ -84,6 +84,7 @@ export {
   type RunDisbursementResult,
   type DiscrepancyItem,
   type ReconciliationReport,
+  reactivateAdminVehicle,
   reactivateCompany,
   softDeleteAdminJob,
   updateLead,

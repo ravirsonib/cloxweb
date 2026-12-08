@@ -599,7 +599,7 @@ type ExtraPickupStopForm = {
   suburb: string;
   state: string;
   postcode: string;
-  weightKg: number;
+  weightKg?: number;
 };
 
 type ExtraDropoffStopForm = {
@@ -607,7 +607,7 @@ type ExtraDropoffStopForm = {
   suburb: string;
   state: string;
   postcode: string;
-  weightKg: number;
+  weightKg?: number;
   receiverName?: string;
   receiverEmail?: string;
 };
@@ -724,7 +724,6 @@ function buildStopsFromForm(
   > &
     Partial<Pick<JobCreateForm, 'deadWeightKg' | 'siteInductionUrl' | 'dropoffInductionUrl'>>,
 ) {
-  const fallbackWeightKg = positiveWeightKg(values.deadWeightKg, DEFAULT_STOP_WEIGHT_KG);
   const pickupState = values.pickupState?.trim() || 'VIC';
   const pickupDefaults = getStateStopDefaults(pickupState);
   const pickupPostcode = values.pickupPostcode?.trim() || pickupDefaults.pickupPostcode;
@@ -745,9 +744,9 @@ function buildStopsFromForm(
     postcode: string;
     lat: number;
     lng: number;
-    weightKg: number;
     receiverName?: string;
     receiverEmail?: string;
+    siteInductionUrl?: string;
   }> = [
     {
       stopType: 'PICKUP',
@@ -757,7 +756,6 @@ function buildStopsFromForm(
       postcode: pickupPostcode,
       lat: pickupCoords.lat,
       lng: pickupCoords.lng,
-      weightKg: positiveWeightKg(values.pickupWeightKg, fallbackWeightKg),
       ...(values.dropoffInductionUrl?.trim() && values.siteInductionUrl?.trim()
         ? { siteInductionUrl: values.siteInductionUrl.trim() }
         : {}),
@@ -781,14 +779,9 @@ function buildStopsFromForm(
         postcode: pPostcode,
         lat: Number((pCoords.lat - jitter).toFixed(5)),
         lng: Number((pCoords.lng - jitter).toFixed(5)),
-        weightKg: positiveWeightKg(p.weightKg, values.pickupWeightKg, fallbackWeightKg),
       });
     });
   }
-
-  const hasActiveExtraStops =
-    values.pricingModel === 'HOURLY' &&
-    ((values.extraPickups?.length ?? 0) > 0 || (values.extraDropoffs?.length ?? 0) > 0);
 
   rawStops.push({
     stopType: 'DROPOFF',
@@ -798,11 +791,6 @@ function buildStopsFromForm(
     postcode: dropoffPostcode,
     lat: dropoffCoords.lat,
     lng: dropoffCoords.lng,
-    weightKg: positiveWeightKg(
-      hasActiveExtraStops ? values.dropoffWeightKg : values.pickupWeightKg,
-      values.pickupWeightKg,
-      fallbackWeightKg,
-    ),
     receiverName: values.receiverName?.trim() || undefined,
     receiverEmail: values.receiverEmail?.trim() || undefined,
     ...(values.dropoffInductionUrl?.trim()
@@ -827,12 +815,6 @@ function buildStopsFromForm(
         postcode: dPostcode,
         lat: Number((dCoords.lat + jitter).toFixed(5)),
         lng: Number((dCoords.lng + jitter).toFixed(5)),
-        weightKg: positiveWeightKg(
-          d.weightKg,
-          values.dropoffWeightKg,
-          values.pickupWeightKg,
-          fallbackWeightKg,
-        ),
         receiverName:
           d.receiverName?.trim() || values.receiverName?.trim() || undefined,
         receiverEmail:
@@ -887,10 +869,11 @@ function buildJobPayload(values: JobCreateForm) {
   );
   const requiresDg = loadTypes.includes('DG');
   const stops = buildStopsFromForm(values);
-  const loadProfile = buildStopLoadProfile(stops);
-  const deadWeightKg = loadProfile.hasStopWeights
-    ? loadProfile.totalPickupKg
-    : values.deadWeightKg;
+  const deadWeightKg = positiveWeightKg(
+    values.pickupWeightKg,
+    values.deadWeightKg,
+    DEFAULT_STOP_WEIGHT_KG,
+  );
   const pickupCount = stops.filter((s) => s.stopType === 'PICKUP').length;
   return {
     title: buildJobTitle({ ...values, deadWeightKg }, stops),
@@ -1549,11 +1532,7 @@ export function JobDraftForm({
           suburb: z.string().trim(),
           state: z.string().trim(),
           postcode: z.string().trim(),
-          weightKg: positiveNumberFromInputSchema(MAX_JOB_DEAD_WEIGHT_KG, {
-            required: t('validation.weightPositive'),
-            positive: t('validation.weightPositive'),
-            max: t('validation.weightMax', { max: MAX_JOB_DEAD_WEIGHT_KG }),
-          }),
+          weightKg: z.number().positive().max(MAX_JOB_DEAD_WEIGHT_KG).optional(),
         }),
       ),
       dropoffAddressLine: z
@@ -1580,11 +1559,7 @@ export function JobDraftForm({
           suburb: z.string().trim(),
           state: z.string().trim(),
           postcode: z.string().trim(),
-          weightKg: positiveNumberFromInputSchema(MAX_JOB_DEAD_WEIGHT_KG, {
-            required: t('validation.weightPositive'),
-            positive: t('validation.weightPositive'),
-            max: t('validation.weightMax', { max: MAX_JOB_DEAD_WEIGHT_KG }),
-          }),
+          weightKg: z.number().positive().max(MAX_JOB_DEAD_WEIGHT_KG).optional(),
           receiverName: z.string().trim().optional(),
           receiverEmail: z.string().trim().optional(),
         }),
@@ -1727,27 +1702,11 @@ export function JobDraftForm({
           }),
         });
       }
-      const isSingleStop =
-        values.pricingModel !== 'HOURLY' ||
-        (values.extraPickups.length === 0 && values.extraDropoffs.length === 0);
-      const stopsPreview = buildStopsFromForm(
-        isSingleStop
-          ? { ...values, dropoffWeightKg: values.pickupWeightKg }
-          : values,
+      const deadForChargeable = positiveWeightKg(
+        values.pickupWeightKg,
+        values.deadWeightKg,
+        DEFAULT_STOP_WEIGHT_KG,
       );
-      const loadProfile = buildStopLoadProfile(stopsPreview);
-      if (loadProfile.hasStopWeights && !loadProfile.ok) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['pickupWeightKg'],
-          message: loadProfile.errors[0] ?? t('jobs.stopLoadInvalid', {
-            defaultValue: 'Pickup and dropoff weights must balance and stay non-negative onboard.',
-          }),
-        });
-      }
-      const deadForChargeable = loadProfile.hasStopWeights
-        ? loadProfile.totalPickupKg
-        : values.deadWeightKg;
       const chargeable = chargeableWeightKg({
         deadWeightKg: deadForChargeable,
         lengthCm: values.lengthCm,
@@ -1757,7 +1716,7 @@ export function JobDraftForm({
       if (isChargeableOverLimit(chargeable)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          path: ['deadWeightKg'],
+          path: ['pickupWeightKg'],
           message: t('validation.chargeableOverLimit', {
             kg: chargeable.toFixed(1),
             max: MAX_JOB_CHARGEABLE_WEIGHT_KG,
@@ -2462,43 +2421,7 @@ export function JobDraftForm({
   const hasExtraStops =
     extraPickupsArray.fields.length > 0 || extraDropoffsArray.fields.length > 0;
   const isMultiStop = pricingModel === 'HOURLY' && hasExtraStops;
-  const liveLoadStops = useMemo(() => {
-    const p1 =
-      typeof pickupWeightKg === 'number' && Number.isFinite(pickupWeightKg) && pickupWeightKg > 0
-        ? pickupWeightKg
-        : null;
-    const stops: Array<{ stopType: 'PICKUP' | 'DROPOFF'; weightKg: number | null }> = [
-      { stopType: 'PICKUP', weightKg: p1 },
-    ];
-    if (isMultiStop && Array.isArray(extraPickups)) {
-      for (const p of extraPickups) {
-        const w = typeof p?.weightKg === 'number' ? p.weightKg : Number(p?.weightKg);
-        stops.push({
-          stopType: 'PICKUP',
-          weightKg: Number.isFinite(w) && w > 0 ? w : null,
-        });
-      }
-    }
-    const d1 = isMultiStop
-      ? typeof dropoffWeightKg === 'number' &&
-        Number.isFinite(dropoffWeightKg) &&
-        dropoffWeightKg > 0
-        ? dropoffWeightKg
-        : null
-      : p1;
-    stops.push({ stopType: 'DROPOFF', weightKg: d1 });
-    if (isMultiStop && Array.isArray(extraDropoffs)) {
-      for (const d of extraDropoffs) {
-        const w = typeof d?.weightKg === 'number' ? d.weightKg : Number(d?.weightKg);
-        stops.push({
-          stopType: 'DROPOFF',
-          weightKg: Number.isFinite(w) && w > 0 ? w : null,
-        });
-      }
-    }
-    return stops;
-  }, [isMultiStop, pickupWeightKg, extraPickups, dropoffWeightKg, extraDropoffs]);
-  const liveLoadProfile = useMemo(() => buildStopLoadProfile(liveLoadStops), [liveLoadStops]);
+  const liveLoadProfile = useMemo(() => buildStopLoadProfile([]), []);
   const effectiveDistanceKm =
     routeEstimate?.distanceKm ??
     (Number.isFinite(distanceKm) && (distanceKm as number) > 0 ? Number(distanceKm) : null);
@@ -2515,62 +2438,33 @@ export function JobDraftForm({
     }
   }, [isMultiStopLockedHourly, isLinehaulLockedPerKm, pricingModel, form]);
 
-  // Sync both pickup & dropoff weights atomically on 1-to-1 jobs so validation
-  // never sees a mismatched pair while typing.
+  // Keep total cargo weight synced across job-level weight fields.
   const applySingleStopWeight = (totalKg: number) => {
-    if (!isMultiStop) {
-      form.setValue('dropoffWeightKg', totalKg, { shouldValidate: false, shouldDirty: true });
-      form.setValue('deadWeightKg', totalKg, { shouldValidate: false });
-    }
+    form.setValue('dropoffWeightKg', totalKg, { shouldValidate: false, shouldDirty: true });
+    form.setValue('deadWeightKg', totalKg, { shouldValidate: false });
     form.setValue('pickupWeightKg', totalKg, { shouldValidate: true, shouldDirty: true });
   };
 
-  // For single pickup → single dropoff jobs, mirror pickup weight to dropoff automatically
-  // so the sender only enters weight once.
   useEffect(() => {
-    if (isMultiStop) return;
     if (typeof pickupWeightKg === 'number' && Number.isFinite(pickupWeightKg) && pickupWeightKg > 0) {
       if (form.getValues('dropoffWeightKg') !== pickupWeightKg) {
         form.setValue('dropoffWeightKg', pickupWeightKg, { shouldValidate: false });
       }
+      if (form.getValues('deadWeightKg') !== pickupWeightKg) {
+        form.setValue('deadWeightKg', pickupWeightKg, { shouldValidate: false });
+      }
     }
-  }, [isMultiStop, pickupWeightKg, form]);
-
-  // When there are multiple pickups and a single dropoff, keep the single dropoff weight
-  // balanced to the sum of all pickup weights so the route always finishes empty.
-  useEffect(() => {
-    if (!isMultiStop || extraDropoffsArray.fields.length > 0) return;
-    const p1 =
-      typeof pickupWeightKg === 'number' && Number.isFinite(pickupWeightKg) && pickupWeightKg > 0
-        ? pickupWeightKg
-        : 0;
-    const extraSum = (extraPickups ?? []).reduce((sum, p) => {
-      const w = typeof p?.weightKg === 'number' ? p.weightKg : Number(p?.weightKg);
-      return sum + (Number.isFinite(w) && w > 0 ? w : 0);
-    }, 0);
-    const totalPickups = Math.round((p1 + extraSum) * 10) / 10;
-    if (totalPickups > 0 && form.getValues('dropoffWeightKg') !== totalPickups) {
-      form.setValue('dropoffWeightKg', totalPickups, { shouldValidate: false });
-    }
-  }, [isMultiStop, extraDropoffsArray.fields.length, pickupWeightKg, extraPickups, form]);
-
-  useEffect(() => {
-    if (!liveLoadProfile.hasStopWeights || !liveLoadProfile.ok) return;
-    if (Number(deadWeightKg) === liveLoadProfile.totalPickupKg) return;
-    form.setValue('deadWeightKg', liveLoadProfile.totalPickupKg, { shouldValidate: true });
-  }, [liveLoadProfile, deadWeightKg, form]);
+  }, [pickupWeightKg, form]);
 
   const cargoForRecommend = {
-    deadWeightKg: liveLoadProfile.hasStopWeights
-      ? liveLoadProfile.totalPickupKg
-      : Number(deadWeightKg) || 0,
+    deadWeightKg:
+      typeof pickupWeightKg === 'number' && Number.isFinite(pickupWeightKg) && pickupWeightKg > 0
+        ? pickupWeightKg
+        : Number(deadWeightKg) || 0,
     lengthCm: Number(lengthCm) || 0,
     widthCm: Number(widthCm) || 0,
     heightCm: Number(heightCm) || 0,
-    peakOnboardKg:
-      liveLoadProfile.hasStopWeights && liveLoadProfile.ok
-        ? liveLoadProfile.peakOnboardKg
-        : undefined,
+    peakOnboardKg: undefined,
   };
   const localVolumetricKg =
     cargoForRecommend.lengthCm > 0 &&
@@ -2990,25 +2884,11 @@ export function JobDraftForm({
         ok = false;
       }
 
-      const singleStop =
-        values.pricingModel !== 'HOURLY' ||
-        ((values.extraPickups?.length ?? 0) === 0 && (values.extraDropoffs?.length ?? 0) === 0);
-      const stopsPreview = buildStopsFromForm(
-        singleStop ? { ...values, dropoffWeightKg: values.pickupWeightKg } : values,
+      const deadForChargeable = positiveWeightKg(
+        values.pickupWeightKg,
+        values.deadWeightKg,
+        DEFAULT_STOP_WEIGHT_KG,
       );
-      const profile = buildStopLoadProfile(stopsPreview);
-      if (!singleStop && profile.hasStopWeights && !profile.ok) {
-        form.setError('pickupWeightKg', {
-          type: 'manual',
-          message:
-            profile.errors[0] ??
-            t('jobs.stopLoadInvalid', {
-              defaultValue: 'Pickup and dropoff weights must balance and stay non-negative onboard.',
-            }),
-        });
-        ok = false;
-      }
-      const deadForChargeable = profile.hasStopWeights ? profile.totalPickupKg : values.deadWeightKg;
       const chargeable = chargeableWeightKg({
         deadWeightKg: deadForChargeable,
         lengthCm: values.lengthCm,
@@ -3016,7 +2896,7 @@ export function JobDraftForm({
         heightCm: values.heightCm,
       });
       if (isChargeableOverLimit(chargeable)) {
-        form.setError('deadWeightKg', {
+        form.setError('pickupWeightKg', {
           type: 'manual',
           message: t('validation.chargeableOverLimit', {
             kg: chargeable.toFixed(1),
@@ -3123,49 +3003,6 @@ export function JobDraftForm({
             ok = false;
           }
         });
-
-        const hasExtras =
-          (values.extraPickups?.length ?? 0) > 0 || (values.extraDropoffs?.length ?? 0) > 0;
-        const allStopWeightsPositive =
-          Number.isFinite(values.pickupWeightKg) &&
-          values.pickupWeightKg > 0 &&
-          Number.isFinite(values.dropoffWeightKg) &&
-          values.dropoffWeightKg > 0 &&
-          (values.extraPickups ?? []).every((p) => Number.isFinite(p.weightKg) && p.weightKg > 0) &&
-          (values.extraDropoffs ?? []).every((d) => Number.isFinite(d.weightKg) && d.weightKg > 0);
-        if (hasExtras && allStopWeightsPositive) {
-          const stopsPreview = buildStopsFromForm(values);
-          const profile = buildStopLoadProfile(stopsPreview);
-          if (profile.hasStopWeights && !profile.ok) {
-            form.setError('pickupWeightKg', {
-              type: 'manual',
-              message:
-                profile.errors[0] ??
-                t('jobs.stopLoadInvalid', {
-                  defaultValue:
-                    'Pickup and dropoff weights must balance and stay non-negative onboard.',
-                }),
-            });
-            ok = false;
-          } else {
-            const chargeable = chargeableWeightKg({
-              deadWeightKg: profile.hasStopWeights ? profile.totalPickupKg : values.deadWeightKg,
-              lengthCm: values.lengthCm,
-              widthCm: values.widthCm,
-              heightCm: values.heightCm,
-            });
-            if (isChargeableOverLimit(chargeable)) {
-              form.setError('pickupWeightKg', {
-                type: 'manual',
-                message: t('validation.chargeableOverLimit', {
-                  kg: chargeable.toFixed(1),
-                  max: MAX_JOB_CHARGEABLE_WEIGHT_KG,
-                }),
-              });
-              ok = false;
-            }
-          }
-        }
       }
     }
 
@@ -3178,17 +3015,8 @@ export function JobDraftForm({
     if (targetIdx > stepIndex) {
       for (let i = stepIndex; i < targetIdx; i++) {
         const stepId = DRAFT_WIZARD_STEPS[i]!;
-        if (stepId === 'load' || (stepId === 'route' && isMultiStop)) repairNaNCargoNumbers();
-        const fieldsToValidate =
-          stepId === 'route' && isMultiStop
-            ? ([
-                ...DRAFT_STEP_FIELDS.route,
-                'pickupWeightKg',
-                'dropoffWeightKg',
-                'deadWeightKg',
-              ] as (keyof JobCreateForm)[])
-            : DRAFT_STEP_FIELDS[stepId];
-        const ok = await form.trigger(fieldsToValidate);
+        if (stepId === 'load') repairNaNCargoNumbers();
+        const ok = await form.trigger(DRAFT_STEP_FIELDS[stepId]);
         const crossOk = validateStepCrossFields(stepId);
         if (!ok || !crossOk) {
           setStep(stepId);
@@ -3326,18 +3154,6 @@ export function JobDraftForm({
                 : save.mutate(values as JobCreateForm),
             (errors) => {
               const errorKeys = Object.keys(errors) as (keyof JobCreateForm)[];
-              const isMultiStopWeightOnlyOnLoad =
-                isMultiStop &&
-                errorKeys.every(
-                  (k) =>
-                    k === 'pickupWeightKg' ||
-                    k === 'dropoffWeightKg' ||
-                    DRAFT_STEP_FIELDS.route.includes(k),
-                );
-              if (isMultiStopWeightOnlyOnLoad) {
-                setStep('route');
-                return;
-              }
               const stepWithError = DRAFT_WIZARD_STEPS.find((stepId) =>
                 DRAFT_STEP_FIELDS[stepId].some((field) => errorKeys.includes(field)),
               );
@@ -3482,22 +3298,6 @@ export function JobDraftForm({
                   {...form.register('pickupPostcode')}
                 />
               </div>
-              {isMultiStop ? (
-                <Field
-                  type="number"
-                  step="0.1"
-                  min={0.1}
-                  label={t('jobs.stopWeightKgLabel', {
-                    defaultValue: 'Weight loaded here (kg)',
-                  })}
-                  required
-                  hint={t('jobs.stopWeightPickupHint', {
-                    defaultValue: 'Cargo mass added to the vehicle at this pickup.',
-                  })}
-                  error={form.formState.errors.pickupWeightKg?.message}
-                  {...form.register('pickupWeightKg', { valueAsNumber: true })}
-                />
-              ) : null}
             </div>
 
             <div className="mb-4 space-y-3">
@@ -3569,19 +3369,6 @@ export function JobDraftForm({
                         {...form.register(`extraPickups.${index}.postcode` as const)}
                       />
                     </div>
-                    <Field
-                      type="number"
-                      step="0.1"
-                      min={0.1}
-                      label={t('jobs.stopWeightKgLabel', {
-                        defaultValue: 'Weight loaded here (kg)',
-                      })}
-                      required
-                      error={form.formState.errors.extraPickups?.[index]?.weightKg?.message}
-                      {...form.register(`extraPickups.${index}.weightKg` as const, {
-                        valueAsNumber: true,
-                      })}
-                    />
                   </div>
                 );
               })}
@@ -3595,7 +3382,6 @@ export function JobDraftForm({
                       suburb: '',
                       state: pickupState || senderDefaultState,
                       postcode: '',
-                      weightKg: positiveWeightKg(pickupWeightKg, DEFAULT_STOP_WEIGHT_KG),
                     });
                     if (pricingModel !== 'HOURLY') {
                       form.setValue('pricingModel', 'HOURLY', { shouldValidate: true, shouldDirty: true });
@@ -3689,30 +3475,6 @@ export function JobDraftForm({
                   {...form.register('dropoffPostcode')}
                 />
               </div>
-              {isMultiStop ? (
-                <Field
-                  type="number"
-                  step="0.1"
-                  min={0.1}
-                  readOnly={extraDropoffsArray.fields.length === 0}
-                  label={t('jobs.stopWeightDropKgLabel', {
-                    defaultValue: 'Weight unloaded here (kg)',
-                  })}
-                  required
-                  hint={
-                    extraDropoffsArray.fields.length === 0
-                      ? t('jobs.stopWeightSingleDropoffAutoHint', {
-                          defaultValue:
-                            'Auto-balanced to match total pickup weight for a single dropoff.',
-                        })
-                      : t('jobs.stopWeightDropoffHint', {
-                          defaultValue: 'Cargo mass removed from the vehicle at this dropoff.',
-                        })
-                  }
-                  error={form.formState.errors.dropoffWeightKg?.message}
-                  {...form.register('dropoffWeightKg', { valueAsNumber: true })}
-                />
-              ) : null}
             </div>
 
             <div className="mb-4 space-y-3">
@@ -3784,19 +3546,6 @@ export function JobDraftForm({
                         {...form.register(`extraDropoffs.${index}.postcode` as const)}
                       />
                     </div>
-                    <Field
-                      type="number"
-                      step="0.1"
-                      min={0.1}
-                      label={t('jobs.stopWeightDropKgLabel', {
-                        defaultValue: 'Weight unloaded here (kg)',
-                      })}
-                      required
-                      error={form.formState.errors.extraDropoffs?.[index]?.weightKg?.message}
-                      {...form.register(`extraDropoffs.${index}.weightKg` as const, {
-                        valueAsNumber: true,
-                      })}
-                    />
                   </div>
                 );
               })}
@@ -3805,59 +3554,11 @@ export function JobDraftForm({
                   type="button"
                   variant="secondary"
                   onClick={() => {
-                    const p1 = positiveWeightKg(pickupWeightKg, DEFAULT_STOP_WEIGHT_KG);
-                    const extraPickupSum = (form.getValues('extraPickups') ?? []).reduce(
-                      (sum, p) => {
-                        const w = typeof p?.weightKg === 'number' ? p.weightKg : Number(p?.weightKg);
-                        return sum + (Number.isFinite(w) && w > 0 ? w : 0);
-                      },
-                      0,
-                    );
-                    const totalPickups = Math.round((p1 + extraPickupSum) * 10) / 10;
-                    const currentExtraDrops = form.getValues('extraDropoffs') ?? [];
-                    const d1 = positiveWeightKg(dropoffWeightKg, DEFAULT_STOP_WEIGHT_KG);
-                    const currentDropSum =
-                      Math.round(
-                        (d1 +
-                          currentExtraDrops.reduce((sum, d) => {
-                            const w =
-                              typeof d?.weightKg === 'number' ? d.weightKg : Number(d?.weightKg);
-                            return sum + (Number.isFinite(w) && w > 0 ? w : 0);
-                          }, 0)) *
-                          10,
-                      ) / 10;
-
-                    let newDropWeight = positiveWeightKg(dropoffWeightKg, DEFAULT_STOP_WEIGHT_KG);
-                    if (totalPickups > currentDropSum + 0.05) {
-                      newDropWeight = Math.round((totalPickups - currentDropSum) * 10) / 10;
-                    } else if (
-                      Math.abs(totalPickups - currentDropSum) <= 0.1 &&
-                      totalPickups >= (currentExtraDrops.length + 2) * 0.1
-                    ) {
-                      // Evenly split total pickup weight across all dropoffs so adding a dropoff stays balanced.
-                      const newDropCount = currentExtraDrops.length + 2;
-                      const each = Math.floor((totalPickups / newDropCount) * 10) / 10;
-                      const firstDrop =
-                        Math.round((totalPickups - each * (newDropCount - 1)) * 10) / 10;
-                      form.setValue('dropoffWeightKg', firstDrop, {
-                        shouldValidate: false,
-                        shouldDirty: true,
-                      });
-                      currentExtraDrops.forEach((_, i) => {
-                        form.setValue(`extraDropoffs.${i}.weightKg`, each, {
-                          shouldValidate: false,
-                          shouldDirty: true,
-                        });
-                      });
-                      newDropWeight = each;
-                    }
-
                     extraDropoffsArray.append({
                       addressLine: '',
                       suburb: '',
                       state: dropoffState || senderDefaultState,
                       postcode: '',
-                      weightKg: newDropWeight,
                       receiverName: '',
                       receiverEmail: '',
                     });
@@ -3873,16 +3574,6 @@ export function JobDraftForm({
                 </Button>
               </div>
             </div>
-
-            {isMultiStop ? (
-              <StopLoadProfileSummary
-                isMultiStop={isMultiStop}
-                loadProfile={liveLoadProfile}
-                deadWeightKg={cargoForRecommend.deadWeightKg}
-                chargeableKg={localChargeable}
-                recommendedVehicleClass={recommend.data?.recommendedVehicleClass}
-              />
-            ) : null}
 
             {routeEstimate?.encodedPolyline ? (
               <div className="mb-4">
@@ -4565,127 +4256,30 @@ export function JobDraftForm({
               </div>
             </div>
 
-            {/* Primary pickup weight (single weight for 1-to-1 jobs) */}
+            {/* Total / max cargo weight (entered once at job level) */}
             <Field
               type="number"
               step="0.1"
               min={0.1}
-              label={
-                isMultiStop
-                  ? t('jobs.stopWeightKgLabel', {
-                      defaultValue: 'Weight loaded here (kg)',
-                    })
-                  : t('jobs.totalWeightKgLabel', {
-                      defaultValue: 'Total cargo weight (kg)',
-                    })
-              }
+              label={t('jobs.totalWeightKgLabel', {
+                defaultValue: 'Total cargo weight (kg)',
+              })}
               required
-              hint={
-                isMultiStop
-                  ? t('jobs.stopWeightPickupHint', {
-                      defaultValue: 'Cargo mass added to the vehicle at this pickup.',
-                    })
-                  : t('jobs.totalWeightKgHint', {
-                      defaultValue: 'Total weight of the freight to be picked up and delivered.',
-                    })
-              }
+              hint={t('jobs.totalWeightKgHint', {
+                defaultValue: 'Total weight of the freight to be picked up and delivered.',
+              })}
               error={form.formState.errors.pickupWeightKg?.message}
               {...form.register('pickupWeightKg', {
                 valueAsNumber: true,
                 onChange: (e) => {
-                  if (!isMultiStop) {
-                    const nextVal = Number(e.target.value);
-                    if (Number.isFinite(nextVal) && nextVal > 0) {
-                      form.setValue('dropoffWeightKg', nextVal, { shouldValidate: false });
-                      form.setValue('deadWeightKg', nextVal, { shouldValidate: false });
-                    }
+                  const nextVal = Number(e.target.value);
+                  if (Number.isFinite(nextVal) && nextVal > 0) {
+                    form.setValue('dropoffWeightKg', nextVal, { shouldValidate: false });
+                    form.setValue('deadWeightKg', nextVal, { shouldValidate: false });
                   }
                 },
               })}
             />
-
-            {/* Extra pickup weights (HOURLY only) */}
-            {pricingModel === 'HOURLY'
-              ? extraPickupsArray.fields.map((field, index) => (
-                  <Field
-                    key={field.id}
-                    type="number"
-                    step="0.1"
-                    min={0.1}
-                    label={t('jobs.additionalPickupWeightLabel', {
-                      defaultValue: `Pickup #${index + 2} — Weight loaded (kg)`,
-                      num: index + 2,
-                    })}
-                    required
-                    error={form.formState.errors.extraPickups?.[index]?.weightKg?.message}
-                    {...form.register(`extraPickups.${index}.weightKg` as const, {
-                      valueAsNumber: true,
-                    })}
-                  />
-                ))
-              : null}
-
-            {/* Primary dropoff weight (only needed for multi-stop jobs; auto-synced for 1-to-1) */}
-            {isMultiStop ? (
-              <Field
-                type="number"
-                step="0.1"
-                min={0.1}
-                readOnly={extraDropoffsArray.fields.length === 0}
-                label={t('jobs.stopWeightDropKgLabel', {
-                  defaultValue: 'Weight unloaded here (kg)',
-                })}
-                required
-                hint={
-                  extraDropoffsArray.fields.length === 0
-                    ? t('jobs.stopWeightSingleDropoffAutoHint', {
-                        defaultValue:
-                          'Auto-balanced to match total pickup weight for a single dropoff.',
-                      })
-                    : t('jobs.stopWeightDropoffHint', {
-                        defaultValue: 'Cargo mass removed from the vehicle at this dropoff.',
-                      })
-                }
-                error={form.formState.errors.dropoffWeightKg?.message}
-                {...form.register('dropoffWeightKg', { valueAsNumber: true })}
-              />
-            ) : null}
-
-            {/* Extra dropoff weights (HOURLY only) */}
-            {pricingModel === 'HOURLY'
-              ? extraDropoffsArray.fields.map((field, index) => (
-                  <Field
-                    key={field.id}
-                    type="number"
-                    step="0.1"
-                    min={0.1}
-                    label={t('jobs.additionalDropoffWeightLabel', {
-                      defaultValue: `Drop-off #${index + 2} — Weight unloaded (kg)`,
-                      num: index + 2,
-                    })}
-                    required
-                    error={form.formState.errors.extraDropoffs?.[index]?.weightKg?.message}
-                    {...form.register(`extraDropoffs.${index}.weightKg` as const, {
-                      valueAsNumber: true,
-                    })}
-                  />
-                ))
-              : null}
-
-            {isMultiStop ? (
-              <Field
-                type="number"
-                label={t('validation.deadWeightLabel')}
-                required
-                readOnly
-                hint={t('jobs.deadWeightFromStopsHint', {
-                  defaultValue:
-                    'Synced from sum of pickup stop weights. Peak onboard drives vehicle class.',
-                })}
-                error={form.formState.errors.deadWeightKg?.message}
-                {...form.register('deadWeightKg', { valueAsNumber: true })}
-              />
-            ) : null}
             <div className="grid grid-cols-3 gap-2">
               <Field
                 type="number"
@@ -5620,9 +5214,6 @@ export function JobDraftForm({
                   </dt>
                   <dd className="text-right font-medium text-clox-ink">
                     {pickupAddressLine}, {pickupSuburb} {pickupState} {pickupPostcode}
-                    {isMultiStop && Number.isFinite(pickupWeightKg) && pickupWeightKg > 0
-                      ? ` (+${pickupWeightKg} kg)`
-                      : ''}
                     {pricingModel === 'HOURLY' &&
                       (extraPickups ?? []).map((p, idx) =>
                         p.suburb ? (
@@ -5631,17 +5222,11 @@ export function JobDraftForm({
                             className="mt-0.5 block text-xs font-normal text-clox-faint"
                           >
                             + Pickup #{idx + 2}: {p.addressLine}, {p.suburb} {p.state} {p.postcode}
-                            {Number.isFinite(p.weightKg) && Number(p.weightKg) > 0
-                              ? ` (+${p.weightKg} kg)`
-                              : ''}
                           </span>
                         ) : null,
                       )}
                     <span className="mt-0.5 block text-xs font-normal text-clox-faint">
                       → {dropoffAddressLine}, {dropoffSuburb} {dropoffState} {dropoffPostcode}
-                      {isMultiStop && Number.isFinite(dropoffWeightKg) && dropoffWeightKg > 0
-                        ? ` (−${dropoffWeightKg} kg)`
-                        : ''}
                     </span>
                     {pricingModel === 'HOURLY' &&
                       (extraDropoffs ?? []).map((d, idx) =>
@@ -5651,9 +5236,6 @@ export function JobDraftForm({
                             className="mt-0.5 block text-xs font-normal text-clox-faint"
                           >
                             → Dropoff #{idx + 2}: {d.addressLine}, {d.suburb} {d.state} {d.postcode}
-                            {Number.isFinite(d.weightKg) && Number(d.weightKg) > 0
-                              ? ` (−${d.weightKg} kg)`
-                              : ''}
                           </span>
                         ) : null,
                       )}
@@ -5662,11 +5244,7 @@ export function JobDraftForm({
                 <div className="flex flex-wrap justify-between gap-2">
                   <dt className="text-clox-mute">{t('jobs.wizard.summaryCargo')}</dt>
                   <dd className="text-right font-medium text-clox-ink">
-                    {deadWeightKg} kg
-                    {isMultiStop && liveLoadProfile.hasStopWeights
-                      ? ` · Peak onboard: ${liveLoadProfile.peakOnboardKg} kg`
-                      : ''}{' '}
-                    ·{' '}
+                    {deadWeightKg} kg ·{' '}
                     {t('jobs.wizard.summaryDims', {
                       l: lengthCm,
                       w: widthCm,

@@ -103,6 +103,7 @@ function PaymentElementConfirmForm({
  */
 export function ScaPaymentConfirm({
   clientSecret,
+  customerSessionClientSecret,
   publishableKey,
   stripeStatus,
   amountIncGstCents,
@@ -110,6 +111,7 @@ export function ScaPaymentConfirm({
   onCancel,
 }: {
   clientSecret: string;
+  customerSessionClientSecret?: string | null;
   publishableKey: string;
   stripeStatus?: string;
   amountIncGstCents?: number;
@@ -203,7 +205,7 @@ export function ScaPaymentConfirm({
               {showPaymentElement
                 ? t('jobs.paymentModalSubtitle', {
                     defaultValue:
-                      'Enter your card details below to pay the accepted fare and lock the carrier for this shipment.',
+                      'Select a saved card or enter new card details below to pay the accepted fare and lock the carrier for this shipment.',
                   })
                 : t('jobs.scaBody')}
             </p>
@@ -225,6 +227,7 @@ export function ScaPaymentConfirm({
             stripe={stripePromise}
             options={{
               clientSecret,
+              ...(customerSessionClientSecret ? { customerSessionClientSecret } : {}),
               locale: 'en-AU',
               appearance: STRIPE_PAYMENT_APPEARANCE,
             }}

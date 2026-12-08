@@ -5409,6 +5409,7 @@ export function JobDetailPage() {
   const [acceptMsg, setAcceptMsg] = useState<string | null>(null);
   const [scaChallenge, setScaChallenge] = useState<{
     clientSecret: string;
+    customerSessionClientSecret?: string | null;
     publishableKey: string;
     stripeStatus?: string;
     amountIncGstCents?: number;
@@ -5502,6 +5503,7 @@ export function JobDetailPage() {
       );
       setScaChallenge({
         clientSecret: res.clientSecret,
+        customerSessionClientSecret: res.customerSessionClientSecret ?? null,
         publishableKey: res.publishableKey,
         stripeStatus: res.stripeStatus,
         amountIncGstCents: res.amountIncGstCents,
@@ -6521,6 +6523,7 @@ export function JobDetailPage() {
           {scaChallenge ? (
             <ScaPaymentConfirm
               clientSecret={scaChallenge.clientSecret}
+              customerSessionClientSecret={scaChallenge.customerSessionClientSecret}
               publishableKey={scaChallenge.publishableKey}
               stripeStatus={scaChallenge.stripeStatus}
               amountIncGstCents={scaChallenge.amountIncGstCents}

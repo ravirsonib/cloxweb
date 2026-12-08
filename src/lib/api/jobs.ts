@@ -199,6 +199,7 @@ export type AcceptProposalResult = {
   paidAndConfirmed: boolean;
   idempotentReplay: boolean;
   clientSecret?: string | null;
+  customerSessionClientSecret?: string | null;
   publishableKey?: string | null;
   stripeStatus?: string;
   mock?: boolean;

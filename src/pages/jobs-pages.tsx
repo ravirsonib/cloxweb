@@ -2595,6 +2595,15 @@ export function JobDraftForm({
   const cargoOverLimit =
     localChargeable != null && isChargeableOverLimit(localChargeable);
 
+  useEffect(() => {
+    if (liveLoadProfile.ok && !cargoOverLimit && form.formState.errors.pickupWeightKg?.type === 'manual') {
+      form.clearErrors('pickupWeightKg');
+    }
+    if (!cargoOverLimit && form.formState.errors.deadWeightKg?.type === 'manual') {
+      form.clearErrors('deadWeightKg');
+    }
+  }, [liveLoadProfile.ok, cargoOverLimit, form]);
+
   const recommend = useQuery({
     queryKey: [
       'jobs',
@@ -2937,6 +2946,232 @@ export function JobDraftForm({
     }
   };
 
+  /**
+   * Run step-specific cross-field checks that live in Zod `.superRefine()`.
+   * Zod skips object-level `.superRefine()` while later-step fields (e.g. receiver
+   * details or siteDisclaimerAccepted on `confirm`) are still invalid, so we enforce
+   * each step's cross-field rules here before advancing.
+   */
+  const validateStepCrossFields = (stepId: DraftWizardStep): boolean => {
+    const values = form.getValues();
+    let ok = true;
+
+    if (stepId === 'load') {
+      const nonDgParents = (values.loadTypes ?? []).filter((c) => c !== 'DG');
+      if (nonDgParents.length > 1) {
+        form.setError('loadTypes', {
+          type: 'manual',
+          message: t('validation.loadTypesOneParent', {
+            defaultValue: 'Select at most one freight category (plus optional Dangerous Goods)',
+          }),
+        });
+        ok = false;
+      }
+      const missingSubtypeParents = parentsMissingRequiredSubtype(
+        values.loadTypes ?? [],
+        values.loadTypeSubtypes ?? [],
+      );
+      if (missingSubtypeParents.length > 0) {
+        form.setError('loadTypeSubtypes', {
+          type: 'manual',
+          message: t('validation.loadTypeSubtypeRequired', {
+            defaultValue: 'Select at least one sub-type for each selected load type.',
+          }),
+        });
+        ok = false;
+      }
+      if (!guest && (values.loadDg || values.loadTypes?.includes('DG')) && !values.dgDocumentId) {
+        form.setError('dgDocumentId', {
+          type: 'manual',
+          message: t('validation.dgDocumentRequired', {
+            defaultValue: 'Please upload the Dangerous Goods (DG) document for this load',
+          }),
+        });
+        ok = false;
+      }
+
+      const singleStop =
+        values.pricingModel !== 'HOURLY' ||
+        ((values.extraPickups?.length ?? 0) === 0 && (values.extraDropoffs?.length ?? 0) === 0);
+      const stopsPreview = buildStopsFromForm(
+        singleStop ? { ...values, dropoffWeightKg: values.pickupWeightKg } : values,
+      );
+      const profile = buildStopLoadProfile(stopsPreview);
+      if (!singleStop && profile.hasStopWeights && !profile.ok) {
+        form.setError('pickupWeightKg', {
+          type: 'manual',
+          message:
+            profile.errors[0] ??
+            t('jobs.stopLoadInvalid', {
+              defaultValue: 'Pickup and dropoff weights must balance and stay non-negative onboard.',
+            }),
+        });
+        ok = false;
+      }
+      const deadForChargeable = profile.hasStopWeights ? profile.totalPickupKg : values.deadWeightKg;
+      const chargeable = chargeableWeightKg({
+        deadWeightKg: deadForChargeable,
+        lengthCm: values.lengthCm,
+        widthCm: values.widthCm,
+        heightCm: values.heightCm,
+      });
+      if (isChargeableOverLimit(chargeable)) {
+        form.setError('deadWeightKg', {
+          type: 'manual',
+          message: t('validation.chargeableOverLimit', {
+            kg: chargeable.toFixed(1),
+            max: MAX_JOB_CHARGEABLE_WEIGHT_KG,
+          }),
+        });
+        ok = false;
+      }
+    }
+
+    if (stepId === 'route') {
+      if (
+        values.pricingModel === 'PER_KM' &&
+        (values.distanceKm == null || !Number.isFinite(values.distanceKm) || values.distanceKm <= 0)
+      ) {
+        form.setError('distanceKm', {
+          type: 'manual',
+          message: t('validation.distancePositive'),
+        });
+        ok = false;
+      }
+      if (!isValidAuPostcodeForState(values.pickupPostcode, values.pickupState)) {
+        form.setError('pickupPostcode', {
+          type: 'manual',
+          message: auPostcodeErrorForState(values.pickupState),
+        });
+        ok = false;
+      }
+      if (!isValidAuPostcodeForState(values.dropoffPostcode, values.dropoffState)) {
+        form.setError('dropoffPostcode', {
+          type: 'manual',
+          message: auPostcodeErrorForState(values.dropoffState),
+        });
+        ok = false;
+      }
+      if (
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(values.pickupAt) &&
+        !isDatetimeLocalNotInPast(values.pickupAt, values.pickupState)
+      ) {
+        form.setError('pickupAt', {
+          type: 'manual',
+          message: t('validation.pickupAtPast', {
+            defaultValue: 'Pickup must be the current time or later.',
+          }),
+        });
+        ok = false;
+      }
+
+      if (values.pricingModel === 'HOURLY') {
+        (values.extraPickups ?? []).forEach((p, idx) => {
+          if (!p.addressLine || p.addressLine.length < 2) {
+            form.setError(`extraPickups.${idx}.addressLine`, {
+              type: 'manual',
+              message: t('validation.pickupAddressRequired', {
+                defaultValue: `Enter pickup #${idx + 2} street address`,
+              }),
+            });
+            ok = false;
+          }
+          if (!p.suburb || p.suburb.length < 2) {
+            form.setError(`extraPickups.${idx}.suburb`, {
+              type: 'manual',
+              message: t('validation.pickupSuburbRequired', {
+                defaultValue: `Enter pickup #${idx + 2} suburb`,
+              }),
+            });
+            ok = false;
+          }
+          const pState = p.state?.trim() || values.pickupState?.trim() || senderDefaultState;
+          if (!isValidAuPostcodeForState(p.postcode, pState)) {
+            form.setError(`extraPickups.${idx}.postcode`, {
+              type: 'manual',
+              message: auPostcodeErrorForState(pState),
+            });
+            ok = false;
+          }
+        });
+
+        (values.extraDropoffs ?? []).forEach((d, idx) => {
+          if (!d.addressLine || d.addressLine.length < 2) {
+            form.setError(`extraDropoffs.${idx}.addressLine`, {
+              type: 'manual',
+              message: t('validation.dropoffAddressRequired', {
+                defaultValue: `Enter dropoff #${idx + 2} street address`,
+              }),
+            });
+            ok = false;
+          }
+          if (!d.suburb || d.suburb.length < 2) {
+            form.setError(`extraDropoffs.${idx}.suburb`, {
+              type: 'manual',
+              message: t('validation.dropoffSuburbRequired', {
+                defaultValue: `Enter dropoff #${idx + 2} suburb`,
+              }),
+            });
+            ok = false;
+          }
+          const dState = d.state?.trim() || values.dropoffState?.trim() || senderDefaultState;
+          if (!isValidAuPostcodeForState(d.postcode, dState)) {
+            form.setError(`extraDropoffs.${idx}.postcode`, {
+              type: 'manual',
+              message: auPostcodeErrorForState(dState),
+            });
+            ok = false;
+          }
+        });
+
+        const hasExtras =
+          (values.extraPickups?.length ?? 0) > 0 || (values.extraDropoffs?.length ?? 0) > 0;
+        const allStopWeightsPositive =
+          Number.isFinite(values.pickupWeightKg) &&
+          values.pickupWeightKg > 0 &&
+          Number.isFinite(values.dropoffWeightKg) &&
+          values.dropoffWeightKg > 0 &&
+          (values.extraPickups ?? []).every((p) => Number.isFinite(p.weightKg) && p.weightKg > 0) &&
+          (values.extraDropoffs ?? []).every((d) => Number.isFinite(d.weightKg) && d.weightKg > 0);
+        if (hasExtras && allStopWeightsPositive) {
+          const stopsPreview = buildStopsFromForm(values);
+          const profile = buildStopLoadProfile(stopsPreview);
+          if (profile.hasStopWeights && !profile.ok) {
+            form.setError('pickupWeightKg', {
+              type: 'manual',
+              message:
+                profile.errors[0] ??
+                t('jobs.stopLoadInvalid', {
+                  defaultValue:
+                    'Pickup and dropoff weights must balance and stay non-negative onboard.',
+                }),
+            });
+            ok = false;
+          } else {
+            const chargeable = chargeableWeightKg({
+              deadWeightKg: profile.hasStopWeights ? profile.totalPickupKg : values.deadWeightKg,
+              lengthCm: values.lengthCm,
+              widthCm: values.widthCm,
+              heightCm: values.heightCm,
+            });
+            if (isChargeableOverLimit(chargeable)) {
+              form.setError('pickupWeightKg', {
+                type: 'manual',
+                message: t('validation.chargeableOverLimit', {
+                  kg: chargeable.toFixed(1),
+                  max: MAX_JOB_CHARGEABLE_WEIGHT_KG,
+                }),
+              });
+              ok = false;
+            }
+          }
+        }
+      }
+    }
+
+    return ok;
+  };
+
   const goToStep = async (next: DraftWizardStep) => {
     const targetIdx = DRAFT_WIZARD_STEPS.indexOf(next);
     if (targetIdx < 0 || targetIdx === stepIndex) return;
@@ -2954,7 +3189,8 @@ export function JobDraftForm({
               ] as (keyof JobCreateForm)[])
             : DRAFT_STEP_FIELDS[stepId];
         const ok = await form.trigger(fieldsToValidate);
-        if (!ok) {
+        const crossOk = validateStepCrossFields(stepId);
+        if (!ok || !crossOk) {
           setStep(stepId);
           return;
         }
@@ -3090,6 +3326,18 @@ export function JobDraftForm({
                 : save.mutate(values as JobCreateForm),
             (errors) => {
               const errorKeys = Object.keys(errors) as (keyof JobCreateForm)[];
+              const isMultiStopWeightOnlyOnLoad =
+                isMultiStop &&
+                errorKeys.every(
+                  (k) =>
+                    k === 'pickupWeightKg' ||
+                    k === 'dropoffWeightKg' ||
+                    DRAFT_STEP_FIELDS.route.includes(k),
+                );
+              if (isMultiStopWeightOnlyOnLoad) {
+                setStep('route');
+                return;
+              }
               const stepWithError = DRAFT_WIZARD_STEPS.find((stepId) =>
                 DRAFT_STEP_FIELDS[stepId].some((field) => errorKeys.includes(field)),
               );
@@ -3557,12 +3805,59 @@ export function JobDraftForm({
                   type="button"
                   variant="secondary"
                   onClick={() => {
+                    const p1 = positiveWeightKg(pickupWeightKg, DEFAULT_STOP_WEIGHT_KG);
+                    const extraPickupSum = (form.getValues('extraPickups') ?? []).reduce(
+                      (sum, p) => {
+                        const w = typeof p?.weightKg === 'number' ? p.weightKg : Number(p?.weightKg);
+                        return sum + (Number.isFinite(w) && w > 0 ? w : 0);
+                      },
+                      0,
+                    );
+                    const totalPickups = Math.round((p1 + extraPickupSum) * 10) / 10;
+                    const currentExtraDrops = form.getValues('extraDropoffs') ?? [];
+                    const d1 = positiveWeightKg(dropoffWeightKg, DEFAULT_STOP_WEIGHT_KG);
+                    const currentDropSum =
+                      Math.round(
+                        (d1 +
+                          currentExtraDrops.reduce((sum, d) => {
+                            const w =
+                              typeof d?.weightKg === 'number' ? d.weightKg : Number(d?.weightKg);
+                            return sum + (Number.isFinite(w) && w > 0 ? w : 0);
+                          }, 0)) *
+                          10,
+                      ) / 10;
+
+                    let newDropWeight = positiveWeightKg(dropoffWeightKg, DEFAULT_STOP_WEIGHT_KG);
+                    if (totalPickups > currentDropSum + 0.05) {
+                      newDropWeight = Math.round((totalPickups - currentDropSum) * 10) / 10;
+                    } else if (
+                      Math.abs(totalPickups - currentDropSum) <= 0.1 &&
+                      totalPickups >= (currentExtraDrops.length + 2) * 0.1
+                    ) {
+                      // Evenly split total pickup weight across all dropoffs so adding a dropoff stays balanced.
+                      const newDropCount = currentExtraDrops.length + 2;
+                      const each = Math.floor((totalPickups / newDropCount) * 10) / 10;
+                      const firstDrop =
+                        Math.round((totalPickups - each * (newDropCount - 1)) * 10) / 10;
+                      form.setValue('dropoffWeightKg', firstDrop, {
+                        shouldValidate: false,
+                        shouldDirty: true,
+                      });
+                      currentExtraDrops.forEach((_, i) => {
+                        form.setValue(`extraDropoffs.${i}.weightKg`, each, {
+                          shouldValidate: false,
+                          shouldDirty: true,
+                        });
+                      });
+                      newDropWeight = each;
+                    }
+
                     extraDropoffsArray.append({
                       addressLine: '',
                       suburb: '',
                       state: dropoffState || senderDefaultState,
                       postcode: '',
-                      weightKg: positiveWeightKg(dropoffWeightKg, DEFAULT_STOP_WEIGHT_KG),
+                      weightKg: newDropWeight,
                       receiverName: '',
                       receiverEmail: '',
                     });

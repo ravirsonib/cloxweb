@@ -48,7 +48,12 @@ export function getGeolocationStatus() {
     .then((r) => r.data);
 }
 
-export function searchAuLocalities(params: { q: string; state?: string; limit?: number }) {
+export function searchAuLocalities(params: {
+  q: string;
+  state?: string;
+  preferState?: string;
+  limit?: number;
+}) {
   return http
     .get<{ items: AuLocality[] }>('/geolocation/localities', { params })
     .then((r) => r.data.items);

@@ -22,7 +22,7 @@ export function AuLocalityPicker({ state, placeholder, onSelect }: Props) {
 
   useEffect(() => {
     const trimmed = query.trim();
-    if (trimmed.length < 2) {
+    if (trimmed.length < 1) {
       setResults([]);
       setLoading(false);
       return;
@@ -30,7 +30,11 @@ export function AuLocalityPicker({ state, placeholder, onSelect }: Props) {
     let cancelled = false;
     setLoading(true);
     const timer = window.setTimeout(() => {
-      searchAuLocalities({ q: trimmed, state: state?.trim() || undefined, limit: 8 })
+      searchAuLocalities({
+        q: trimmed,
+        preferState: state?.trim() || undefined,
+        limit: 8,
+      })
         .then((items) => {
           if (cancelled) return;
           setResults(items);
@@ -67,7 +71,11 @@ export function AuLocalityPicker({ state, placeholder, onSelect }: Props) {
           aria-hidden
         />
         <input
-          type="text"
+          type="search"
+          name="au-locality-quickfill"
+          autoComplete="new-password"
+          autoCorrect="off"
+          spellCheck={false}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -80,7 +88,7 @@ export function AuLocalityPicker({ state, placeholder, onSelect }: Props) {
           className="w-full rounded-clox-sm border border-clox-border bg-clox-surface py-1.5 pl-8 pr-3 text-xs text-clox-ink placeholder:text-clox-faint focus:border-clox-orange focus:outline-none"
         />
       </div>
-      {open && query.trim().length >= 2 ? (
+      {open && query.trim().length >= 1 ? (
         <div className="absolute z-30 mt-1 max-h-52 w-full overflow-y-auto rounded-clox-sm border border-clox-border bg-clox-surface shadow-clox-2">
           {loading ? (
             <div className="px-3 py-2 text-xs text-clox-mute">Searching AU localities…</div>

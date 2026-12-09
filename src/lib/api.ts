@@ -441,6 +441,10 @@ export {
 export {
   getGeolocationRoute,
   getGeolocationStatus,
+  searchAuLocalities,
+  resolveAuLocality,
+  type AuLocality,
+  type ResolvedAuLocality,
   type GeolocationRouteResponse,
   type GeolocationStatusResponse,
 } from '@/lib/api/geolocation';

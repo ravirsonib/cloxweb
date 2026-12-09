@@ -30,8 +30,36 @@ export function getGeolocationRoute(params: {
     .then((r) => r.data);
 }
 
+export type AuLocality = {
+  postcode: string;
+  suburb: string;
+  state: string;
+  lat: number;
+  lng: number;
+};
+
+export type ResolvedAuLocality = AuLocality & {
+  matchType: 'exact' | 'suburb_postcode' | 'suburb_state' | 'postcode_centroid' | 'state_fallback';
+};
+
 export function getGeolocationStatus() {
   return http
     .get<GeolocationStatusResponse>('/geolocation/_status')
+    .then((r) => r.data);
+}
+
+export function searchAuLocalities(params: { q: string; state?: string; limit?: number }) {
+  return http
+    .get<{ items: AuLocality[] }>('/geolocation/localities', { params })
+    .then((r) => r.data.items);
+}
+
+export function resolveAuLocality(params: {
+  suburb?: string;
+  state?: string;
+  postcode?: string;
+}) {
+  return http
+    .get<ResolvedAuLocality>('/geolocation/resolve', { params })
     .then((r) => r.data);
 }

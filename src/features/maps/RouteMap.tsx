@@ -42,6 +42,9 @@ export type RouteMapProps = {
   followTruck?: boolean;
   /** Optional Google-Directions-style stop legend bar above the map. */
   showLegend?: boolean;
+  /** Allow dragging stop markers to fine-tune exact depot/gate coordinates. */
+  draggableStops?: boolean;
+  onStopDragEnd?: (stop: MapStopPin, coords: { lat: number; lng: number }) => void;
   distanceKm?: number | null;
   durationMinutes?: number | null;
   hasToll?: boolean | null;
@@ -152,6 +155,8 @@ export function RouteMap({
   onSelectTruck,
   followTruck = false,
   showLegend = false,
+  draggableStops = false,
+  onStopDragEnd,
   distanceKm = null,
   durationMinutes = null,
   hasToll = null,
@@ -352,6 +357,9 @@ export function RouteMap({
     }
   }, [routeCoordinates, styleReady]);
 
+  const onStopDragEndRef = useRef(onStopDragEnd);
+  onStopDragEndRef.current = onStopDragEnd;
+
   // Render stop markers
   useEffect(() => {
     const map = mapRef.current;
@@ -360,19 +368,32 @@ export function RouteMap({
     stopMarkersRef.current.forEach((m) => m.remove());
     stopMarkersRef.current = validStops.map((stop, idx) => {
       const el = createStopMarkerEl(stop, idx);
+      if (draggableStops) {
+        el.style.cursor = 'grab';
+      }
       const popupText = [
         `#${stop.sequence != null ? stop.sequence + 1 : idx + 1} ${stop.stopType}`,
         stop.suburb ?? stop.label ?? '',
+        draggableStops ? '(Drag pin to adjust gate/dock)' : '',
       ]
         .filter(Boolean)
         .join(' · ');
-      const marker = new maplibregl.Marker({ element: el })
+      const marker = new maplibregl.Marker({ element: el, draggable: draggableStops })
         .setLngLat([stop.lng, stop.lat])
         .setPopup(new maplibregl.Popup({ offset: 18 }).setText(popupText))
         .addTo(map);
+      if (draggableStops) {
+        marker.on('dragend', () => {
+          const pos = marker.getLngLat();
+          onStopDragEndRef.current?.(stop, {
+            lat: Number(pos.lat.toFixed(5)),
+            lng: Number(pos.lng.toFixed(5)),
+          });
+        });
+      }
       return marker;
     });
-  }, [validStops, mapInstance]);
+  }, [validStops, mapInstance, draggableStops]);
 
   // Fit bounds on initial data paint, or when a new road route polyline arrives (not on every GPS ping)
   useEffect(() => {

@@ -39,6 +39,7 @@ import {
   recommendVehicle,
   rejectTripExceptionReplacement,
   requestPublishJob,
+  resolveAuLocality,
   syncJobPayment,
   updateJob,
   updateJobReceiver,
@@ -47,6 +48,7 @@ import {
   type JobRouteEstimate,
   type JobSummary,
 } from '@/lib/api';
+import { AuLocalityPicker } from '@/components/au-locality-picker';
 import { JobRateFloorPanel } from '@/components/job-rate-floor-panel';
 import { SenderSavedAddressPicker } from '@/components/sender-saved-address-picker';
 import { RouteMap, type MapStopPin } from '@/features/maps';
@@ -581,17 +583,99 @@ const STATE_ANCHOR_COORDS: Record<string, { lat: number; lng: number }> = {
   NT: { lat: -12.4634, lng: 130.8456 },
 };
 
-function computeStopCoords(state: string, postcode: string, suburb: string, isDropoff: boolean) {
+type ResolvedStopCoord = {
+  lat: number;
+  lng: number;
+  addressKey: string;
+  pinned?: boolean;
+};
+
+type StopCoordsMap = Record<string, ResolvedStopCoord>;
+
+const localityCoordCache = new Map<string, { lat: number; lng: number }>();
+
+function makeStopAddressKey(state: string, postcode: string, suburb: string): string {
+  return `${state.trim().toUpperCase()}|${postcode.trim()}|${suburb.trim().toUpperCase()}`;
+}
+
+async function resolveLocalityCached(
+  state: string,
+  postcode: string,
+  suburb: string,
+): Promise<{ lat: number; lng: number }> {
+  const key = makeStopAddressKey(state, postcode, suburb);
+  const cached = localityCoordCache.get(key);
+  if (cached) return cached;
+  try {
+    const res = await resolveAuLocality({ suburb, state, postcode });
+    const pt = { lat: res.lat, lng: res.lng };
+    localityCoordCache.set(key, pt);
+    return pt;
+  } catch {
+    const base = STATE_ANCHOR_COORDS[state.trim().toUpperCase()] ?? STATE_ANCHOR_COORDS.VIC!;
+    return { lat: base.lat, lng: base.lng };
+  }
+}
+
+function fallbackStopCoords(state: string, coordsMap?: StopCoordsMap, stopKey?: string) {
+  const hit = stopKey ? coordsMap?.[stopKey] : undefined;
+  if (hit && Number.isFinite(hit.lat) && Number.isFinite(hit.lng)) {
+    return { lat: hit.lat, lng: hit.lng };
+  }
   const base = STATE_ANCHOR_COORDS[state.toUpperCase()] ?? STATE_ANCHOR_COORDS.VIC!;
-  const pcNum = parseInt(postcode.replace(/\D/g, ''), 10);
-  const offsetSeed = Number.isFinite(pcNum)
-    ? ((pcNum % 100) - 30) * 0.0035
-    : (suburb.trim().length % 20) * 0.005;
-  const dir = isDropoff ? 1 : -1;
-  return {
-    lat: Number((base.lat + dir * (0.06 + offsetSeed)).toFixed(5)),
-    lng: Number((base.lng - dir * (0.05 + offsetSeed * 0.8)).toFixed(5)),
+  return { lat: base.lat, lng: base.lng };
+}
+
+function hydrateStopCoordsFromStops(
+  pickupStops: Array<{
+    suburb?: string | null;
+    state?: string | null;
+    postcode?: string | null;
+    lat?: number | null;
+    lng?: number | null;
+  }>,
+  dropoffStops: Array<{
+    suburb?: string | null;
+    state?: string | null;
+    postcode?: string | null;
+    lat?: number | null;
+    lng?: number | null;
+  }>,
+  defaultPickupState: string,
+  defaultDropoffState: string,
+): StopCoordsMap {
+  const map: StopCoordsMap = {};
+  const put = (
+    key: string,
+    stop: {
+      suburb?: string | null;
+      state?: string | null;
+      postcode?: string | null;
+      lat?: number | null;
+      lng?: number | null;
+    },
+    fallbackState: string,
+  ) => {
+    const lat = typeof stop.lat === 'number' ? stop.lat : Number(stop.lat);
+    const lng = typeof stop.lng === 'number' ? stop.lng : Number(stop.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return;
+    const st = stop.state?.trim() || fallbackState;
+    const defs = getStateStopDefaults(st);
+    const isDrop = key === 'dropoff' || key.startsWith('extra-dropoff-');
+    const pc = stop.postcode?.trim() || (isDrop ? defs.dropoffPostcode : defs.pickupPostcode);
+    const sub = stop.suburb?.trim() || (isDrop ? defs.dropoffSuburb : defs.pickupSuburb);
+    map[key] = {
+      lat,
+      lng,
+      addressKey: makeStopAddressKey(st, pc, sub),
+      pinned: true,
+    };
   };
+  if (pickupStops[0]) put('pickup', pickupStops[0], defaultPickupState);
+  pickupStops.slice(1).forEach((s, idx) => put(`extra-pickup-${idx}`, s, defaultPickupState));
+  if (dropoffStops[0]) put('dropoff', dropoffStops[0], defaultDropoffState);
+  dropoffStops.slice(1).forEach((s, idx) => put(`extra-dropoff-${idx}`, s, defaultDropoffState));
+  return map;
 }
 
 type ExtraPickupStopForm = {
@@ -723,20 +807,22 @@ function buildStopsFromForm(
     | 'receiverEmail'
   > &
     Partial<Pick<JobCreateForm, 'deadWeightKg' | 'siteInductionUrl' | 'dropoffInductionUrl'>>,
+  coordsMap?: StopCoordsMap,
 ) {
   const pickupState = values.pickupState?.trim() || 'VIC';
   const pickupDefaults = getStateStopDefaults(pickupState);
   const pickupPostcode = values.pickupPostcode?.trim() || pickupDefaults.pickupPostcode;
   const pickupSuburb = values.pickupSuburb?.trim() || pickupDefaults.pickupSuburb;
-  const pickupCoords = computeStopCoords(pickupState, pickupPostcode, pickupSuburb, false);
+  const pickupCoords = fallbackStopCoords(pickupState, coordsMap, 'pickup');
 
   const dropoffState = values.dropoffState?.trim() || pickupState;
   const dropoffDefaults = getStateStopDefaults(dropoffState);
   const dropoffPostcode = values.dropoffPostcode?.trim() || dropoffDefaults.dropoffPostcode;
   const dropoffSuburb = values.dropoffSuburb?.trim() || dropoffDefaults.dropoffSuburb;
-  const dropoffCoords = computeStopCoords(dropoffState, dropoffPostcode, dropoffSuburb, true);
+  const dropoffCoords = fallbackStopCoords(dropoffState, coordsMap, 'dropoff');
 
   const rawStops: Array<{
+    stopKey: string;
     stopType: 'PICKUP' | 'DROPOFF';
     addressLine: string;
     suburb: string;
@@ -749,6 +835,7 @@ function buildStopsFromForm(
     siteInductionUrl?: string;
   }> = [
     {
+      stopKey: 'pickup',
       stopType: 'PICKUP',
       addressLine: values.pickupAddressLine?.trim() || pickupDefaults.pickupAddressLine,
       suburb: pickupSuburb,
@@ -769,21 +856,23 @@ function buildStopsFromForm(
       const pDefaults = getStateStopDefaults(pState);
       const pPostcode = p.postcode?.trim() || pDefaults.pickupPostcode;
       const pSuburb = p.suburb?.trim() || pDefaults.pickupSuburb;
-      const pCoords = computeStopCoords(pState, pPostcode, pSuburb, false);
-      const jitter = (idx + 1) * 0.02;
+      const stopKey = `extra-pickup-${idx}`;
+      const pCoords = fallbackStopCoords(pState, coordsMap, stopKey);
       rawStops.push({
+        stopKey,
         stopType: 'PICKUP',
         addressLine: p.addressLine?.trim() || `${idx + 2} Pickup St`,
         suburb: pSuburb,
         state: pState,
         postcode: pPostcode,
-        lat: Number((pCoords.lat - jitter).toFixed(5)),
-        lng: Number((pCoords.lng - jitter).toFixed(5)),
+        lat: Number(pCoords.lat.toFixed(5)),
+        lng: Number(pCoords.lng.toFixed(5)),
       });
     });
   }
 
   rawStops.push({
+    stopKey: 'dropoff',
     stopType: 'DROPOFF',
     addressLine: values.dropoffAddressLine?.trim() || dropoffDefaults.dropoffAddressLine,
     suburb: dropoffSuburb,
@@ -805,16 +894,17 @@ function buildStopsFromForm(
       const dDefaults = getStateStopDefaults(dState);
       const dPostcode = d.postcode?.trim() || dDefaults.dropoffPostcode;
       const dSuburb = d.suburb?.trim() || dDefaults.dropoffSuburb;
-      const dCoords = computeStopCoords(dState, dPostcode, dSuburb, true);
-      const jitter = (idx + 1) * 0.025;
+      const stopKey = `extra-dropoff-${idx}`;
+      const dCoords = fallbackStopCoords(dState, coordsMap, stopKey);
       rawStops.push({
+        stopKey,
         stopType: 'DROPOFF',
         addressLine: d.addressLine?.trim() || `${idx + 2} Dropoff St`,
         suburb: dSuburb,
         state: dState,
         postcode: dPostcode,
-        lat: Number((dCoords.lat + jitter).toFixed(5)),
-        lng: Number((dCoords.lng + jitter).toFixed(5)),
+        lat: Number(dCoords.lat.toFixed(5)),
+        lng: Number(dCoords.lng.toFixed(5)),
         receiverName:
           d.receiverName?.trim() || values.receiverName?.trim() || undefined,
         receiverEmail:
@@ -823,7 +913,7 @@ function buildStopsFromForm(
     });
   }
 
-  return rawStops.map((s, idx) => ({
+  return rawStops.map(({ stopKey: _stopKey, ...s }, idx) => ({
     sequence: idx,
     ...s,
   }));
@@ -856,7 +946,7 @@ function buildJobTitle(
   return `${origin} → ${destination} · ${values.pricingModel} · ${values.deadWeightKg}kg`;
 }
 
-function buildJobPayload(values: JobCreateForm) {
+function buildJobPayload(values: JobCreateForm, coordsMap?: StopCoordsMap) {
   const loadTypes =
     Array.isArray(values.loadTypes) && values.loadTypes.length > 0
       ? values.loadTypes
@@ -868,7 +958,7 @@ function buildJobPayload(values: JobCreateForm) {
     Array.isArray(values.loadTypeSubtypes) ? values.loadTypeSubtypes : [],
   );
   const requiresDg = loadTypes.includes('DG');
-  const stops = buildStopsFromForm(values);
+  const stops = buildStopsFromForm(values, coordsMap);
   const deadWeightKg = positiveWeightKg(
     values.pickupWeightKg,
     values.deadWeightKg,
@@ -1946,6 +2036,25 @@ export function JobDraftForm({
   const routeSuggestPromise = useRef<Promise<JobRouteEstimate | null> | null>(null);
   const [routeEstimate, setRouteEstimate] = useState<JobRouteEstimate | null>(null);
   const [routePreviewStops, setRoutePreviewStops] = useState<MapStopPin[]>([]);
+  const [stopCoords, setStopCoords] = useState<StopCoordsMap>({});
+  const [pinRevision, setPinRevision] = useState(0);
+  const stopCoordsRef = useRef<StopCoordsMap>({});
+  stopCoordsRef.current = stopCoords;
+  const setPinnedStopCoord = (
+    stopKey: string,
+    coords: { lat: number; lng: number },
+    addressKey: string,
+  ) => {
+    setStopCoords((prev) => {
+      const next = {
+        ...prev,
+        [stopKey]: { lat: coords.lat, lng: coords.lng, addressKey, pinned: true },
+      };
+      stopCoordsRef.current = next;
+      return next;
+    });
+    setPinRevision((r) => r + 1);
+  };
   const pricingManuallySelectedRef = useRef(isEdit);
   const [showManualDistance, setShowManualDistance] = useState(false);
   const [presetQty, setPresetQty] = useState<number | ''>(1);
@@ -2053,6 +2162,16 @@ export function JobDraftForm({
       lastSuggestedKm.current = savedKm;
       setSuggestedKm(savedKm);
     }
+    const hydratedCoords = hydrateStopCoordsFromStops(
+      pickupStops,
+      dropoffStops,
+      resolvedPickupState,
+      resolvedDropoffState,
+    );
+    if (Object.keys(hydratedCoords).length > 0) {
+      stopCoordsRef.current = hydratedCoords;
+      setStopCoords(hydratedCoords);
+    }
     hydratedEdit.current = true;
     // Prefill once when draft job loads.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional one-shot hydrate
@@ -2139,6 +2258,17 @@ export function JobDraftForm({
     if (Number.isFinite(savedKm) && savedKm > 0) {
       lastSuggestedKm.current = savedKm;
       setSuggestedKm(savedKm);
+    }
+    const hydratedCloneCoords = hydrateStopCoordsFromStops(
+      pickupStops,
+      dropoffStops,
+      resolvedPickupState,
+      resolvedDropoffState,
+    );
+    if (Object.keys(hydratedCloneCoords).length > 0) {
+      stopCoordsRef.current = hydratedCloneCoords;
+      setStopCoords(hydratedCloneCoords);
+      setPinRevision((r) => r + 1);
     }
     hydratedCloneRef.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional one-shot clone hydrate
@@ -2298,77 +2428,167 @@ export function JobDraftForm({
     if (isEdit && !hydratedEdit.current) return;
     let cancelled = false;
     setRouteSuggestStatus('loading');
-    const stops = buildStopsFromForm({
-      pricingModel,
-      pickupAddressLine,
-      pickupSuburb,
-      pickupState,
-      pickupPostcode,
-      pickupWeightKg,
-      extraPickups: extraPickups ?? [],
-      dropoffAddressLine,
-      dropoffSuburb,
-      dropoffState,
-      dropoffPostcode,
-      dropoffWeightKg,
-      extraDropoffs: extraDropoffs ?? [],
-      deadWeightKg,
-      receiverName: receiverName.trim() || 'Receiver',
-      receiverEmail: receiverEmail.trim() || 'receiver@example.com',
+
+    const runPreview = async (): Promise<JobRouteEstimate | null> => {
+      const currentMap: StopCoordsMap = { ...stopCoordsRef.current };
+      const pState = pickupState?.trim() || 'VIC';
+      const pDefaults = getStateStopDefaults(pState);
+      const pPostcode = pickupPostcode?.trim() || pDefaults.pickupPostcode;
+      const pSuburb = pickupSuburb?.trim() || pDefaults.pickupSuburb;
+      const dState = dropoffState?.trim() || pState;
+      const dDefaults = getStateStopDefaults(dState);
+      const dPostcode = dropoffPostcode?.trim() || dDefaults.dropoffPostcode;
+      const dSuburb = dropoffSuburb?.trim() || dDefaults.dropoffSuburb;
+
+      const stopsToResolve: Array<{
+        key: string;
+        state: string;
+        postcode: string;
+        suburb: string;
+      }> = [
+        { key: 'pickup', state: pState, postcode: pPostcode, suburb: pSuburb },
+        { key: 'dropoff', state: dState, postcode: dPostcode, suburb: dSuburb },
+      ];
+
+      if (pricingModel === 'HOURLY' && Array.isArray(extraPickups)) {
+        extraPickups.forEach((p, idx) => {
+          if (!p.addressLine?.trim() && !p.suburb?.trim()) return;
+          const st = p.state?.trim() || pState;
+          const def = getStateStopDefaults(st);
+          stopsToResolve.push({
+            key: `extra-pickup-${idx}`,
+            state: st,
+            postcode: p.postcode?.trim() || def.pickupPostcode,
+            suburb: p.suburb?.trim() || def.pickupSuburb,
+          });
+        });
+      }
+      if (pricingModel === 'HOURLY' && Array.isArray(extraDropoffs)) {
+        extraDropoffs.forEach((d, idx) => {
+          if (!d.addressLine?.trim() && !d.suburb?.trim()) return;
+          const st = d.state?.trim() || dState;
+          const def = getStateStopDefaults(st);
+          stopsToResolve.push({
+            key: `extra-dropoff-${idx}`,
+            state: st,
+            postcode: d.postcode?.trim() || def.dropoffPostcode,
+            suburb: d.suburb?.trim() || def.dropoffSuburb,
+          });
+        });
+      }
+
+      let mapChanged = false;
+      await Promise.all(
+        stopsToResolve.map(async (item) => {
+          const addrKey = makeStopAddressKey(item.state, item.postcode, item.suburb);
+          const existingCoord = currentMap[item.key];
+          if (existingCoord && existingCoord.addressKey === addrKey) {
+            return;
+          }
+          const pt = await resolveLocalityCached(item.state, item.postcode, item.suburb);
+          currentMap[item.key] = { lat: pt.lat, lng: pt.lng, addressKey: addrKey, pinned: false };
+          mapChanged = true;
+        }),
+      );
+      if (cancelled) return null;
+      if (mapChanged) {
+        stopCoordsRef.current = currentMap;
+        setStopCoords(currentMap);
+      }
+
+      const stops = buildStopsFromForm(
+        {
+          pricingModel,
+          pickupAddressLine,
+          pickupSuburb,
+          pickupState,
+          pickupPostcode,
+          pickupWeightKg,
+          extraPickups: extraPickups ?? [],
+          dropoffAddressLine,
+          dropoffSuburb,
+          dropoffState,
+          dropoffPostcode,
+          dropoffWeightKg,
+          extraDropoffs: extraDropoffs ?? [],
+          deadWeightKg,
+          receiverName: receiverName.trim() || 'Receiver',
+          receiverEmail: receiverEmail.trim() || 'receiver@example.com',
+        },
+        currentMap,
+      );
+
+      const stopIds: string[] = ['pickup'];
+      if (pricingModel === 'HOURLY' && Array.isArray(extraPickups)) {
+        extraPickups.forEach((p, idx) => {
+          if (p.addressLine?.trim() || p.suburb?.trim()) stopIds.push(`extra-pickup-${idx}`);
+        });
+      }
+      stopIds.push('dropoff');
+      if (pricingModel === 'HOURLY' && Array.isArray(extraDropoffs)) {
+        extraDropoffs.forEach((d, idx) => {
+          if (d.addressLine?.trim() || d.suburb?.trim()) stopIds.push(`extra-dropoff-${idx}`);
+        });
+      }
+
+      const route = await previewJobRoute(
+        {
+          pricingModel,
+          stops,
+          vehicleClass: minVehicleClass || undefined,
+          requiresDg: loadTypes.includes('DG'),
+        },
+        { guest },
+      );
+      if (cancelled) return null;
+      setRouteEstimate(route);
+      setRoutePreviewStops(
+        stops
+          .filter(
+            (s): s is typeof s & { lat: number; lng: number } =>
+              typeof s.lat === 'number' && typeof s.lng === 'number',
+          )
+          .map((s, idx) => ({
+            id: stopIds[idx],
+            sequence: s.sequence,
+            stopType: s.stopType,
+            suburb: s.suburb ?? null,
+            label: s.addressLine ?? null,
+            lat: s.lat,
+            lng: s.lng,
+          })),
+      );
+      setSuggestedKm(route.distanceKm);
+      setRouteSuggestStatus('ok');
+      if (route.routeSource === 'valhalla') {
+        setShowManualDistance(false);
+      }
+      if (
+        !isEdit &&
+        !pricingManuallySelectedRef.current &&
+        route.recommendedPricingModel &&
+        route.recommendedPricingModel !== pricingModel
+      ) {
+        form.setValue('pricingModel', route.recommendedPricingModel, { shouldValidate: true });
+      }
+      const current = form.getValues('distanceKm');
+      const last = lastSuggestedKm.current;
+      const isEmpty = current == null || !Number.isFinite(current) || current <= 0;
+      const matchesLastSuggestion = last != null && current === last;
+      if (route.routeSource === 'valhalla' || isEmpty || matchesLastSuggestion) {
+        form.setValue('distanceKm', route.distanceKm, { shouldValidate: true });
+      }
+      lastSuggestedKm.current = route.distanceKm;
+      return route;
+    };
+
+    const request = runPreview().catch(() => {
+      if (cancelled) return null;
+      setRouteSuggestStatus('error');
+      setRoutePreviewStops([]);
+      setRouteEstimate((prev) => (prev ? { ...prev, encodedPolyline: null } : null));
+      return null;
     });
-    const request = previewJobRoute(
-      {
-        pricingModel,
-        stops,
-        vehicleClass: minVehicleClass || undefined,
-      },
-      { guest },
-    )
-      .then((route) => {
-        if (cancelled) return null;
-        setRouteEstimate(route);
-        setRoutePreviewStops(
-          stops
-            .filter(
-              (s): s is typeof s & { lat: number; lng: number } =>
-                typeof s.lat === 'number' && typeof s.lng === 'number',
-            )
-            .map((s) => ({
-              sequence: s.sequence,
-              stopType: s.stopType,
-              suburb: s.suburb ?? null,
-              label: s.addressLine ?? null,
-              lat: s.lat,
-              lng: s.lng,
-            })),
-        );
-        setSuggestedKm(route.distanceKm);
-        setRouteSuggestStatus('ok');
-        if (
-          !isEdit &&
-          !pricingManuallySelectedRef.current &&
-          route.recommendedPricingModel &&
-          route.recommendedPricingModel !== pricingModel
-        ) {
-          form.setValue('pricingModel', route.recommendedPricingModel, { shouldValidate: true });
-        }
-        const current = form.getValues('distanceKm');
-        const last = lastSuggestedKm.current;
-        const isEmpty = current == null || !Number.isFinite(current) || current <= 0;
-        const matchesLastSuggestion = last != null && current === last;
-        if (isEmpty || matchesLastSuggestion) {
-          form.setValue('distanceKm', route.distanceKm, { shouldValidate: true });
-        }
-        lastSuggestedKm.current = route.distanceKm;
-        return route;
-      })
-      .catch(() => {
-        if (cancelled) return null;
-        setRouteSuggestStatus('error');
-        setRoutePreviewStops([]);
-        setRouteEstimate((prev) => (prev ? { ...prev, encodedPolyline: null } : null));
-        return null;
-      });
     routeSuggestPromise.current = request;
     return () => {
       cancelled = true;
@@ -2386,6 +2606,8 @@ export function JobDraftForm({
     isEdit,
     role,
     minVehicleClass,
+    loadTypes.includes('DG'),
+    pinRevision,
   ]);
 
   const handleDgUpload = async (file: File) => {
@@ -2614,7 +2836,7 @@ export function JobDraftForm({
 
   const save = useMutation({
     mutationFn: async (values: JobCreateForm) => {
-      const payload = buildJobPayload(values);
+      const payload = buildJobPayload(values, stopCoordsRef.current);
       if (isEdit) return { job: await updateJob(jobId, payload), publish: null };
       const job = await createJob(payload);
       if (!isClaimingGuestDraft) {
@@ -3244,15 +3466,40 @@ export function JobDraftForm({
                     suburb: pickupSuburb || '',
                     state: pickupState || senderDefaultState,
                     postcode: pickupPostcode || '',
+                    lat: stopCoords.pickup?.lat ?? null,
+                    lng: stopCoords.pickup?.lng ?? null,
                   }}
                   onSelect={(addr) => {
                     form.setValue('pickupAddressLine', addr.addressLine, { shouldValidate: true, shouldDirty: true });
                     form.setValue('pickupSuburb', addr.suburb, { shouldValidate: true, shouldDirty: true });
                     form.setValue('pickupState', addr.state, { shouldValidate: true, shouldDirty: true });
                     form.setValue('pickupPostcode', addr.postcode, { shouldValidate: true, shouldDirty: true });
+                    if (typeof addr.lat === 'number' && typeof addr.lng === 'number') {
+                      setPinnedStopCoord(
+                        'pickup',
+                        { lat: addr.lat, lng: addr.lng },
+                        makeStopAddressKey(addr.state, addr.postcode, addr.suburb),
+                      );
+                    }
                   }}
                 />
               ) : null}
+              <AuLocalityPicker
+                state={pickupState || senderDefaultState}
+                placeholder={t('jobs.pickupLocalitySearch', {
+                  defaultValue: 'Quick-fill pickup suburb or postcode (e.g. Dandenong South or 3175)…',
+                })}
+                onSelect={(loc) => {
+                  form.setValue('pickupSuburb', loc.suburb, { shouldValidate: true, shouldDirty: true });
+                  form.setValue('pickupState', loc.state, { shouldValidate: true, shouldDirty: true });
+                  form.setValue('pickupPostcode', loc.postcode, { shouldValidate: true, shouldDirty: true });
+                  setPinnedStopCoord(
+                    'pickup',
+                    { lat: loc.lat, lng: loc.lng },
+                    makeStopAddressKey(loc.state, loc.postcode, loc.suburb),
+                  );
+                }}
+              />
               <Field
                 label={t('jobs.addressLineLabel', { defaultValue: 'Street Address' })}
                 required
@@ -3325,6 +3572,31 @@ export function JobDraftForm({
                         {t('jobs.removeStop', { defaultValue: 'Remove Pickup' })}
                       </Button>
                     </div>
+                    <AuLocalityPicker
+                      state={extraState}
+                      placeholder={t('jobs.extraPickupLocalitySearch', {
+                        defaultValue: 'Quick-fill pickup suburb or postcode…',
+                      })}
+                      onSelect={(loc) => {
+                        form.setValue(`extraPickups.${index}.suburb`, loc.suburb, {
+                          shouldValidate: true,
+                          shouldDirty: true,
+                        });
+                        form.setValue(`extraPickups.${index}.state`, loc.state, {
+                          shouldValidate: true,
+                          shouldDirty: true,
+                        });
+                        form.setValue(`extraPickups.${index}.postcode`, loc.postcode, {
+                          shouldValidate: true,
+                          shouldDirty: true,
+                        });
+                        setPinnedStopCoord(
+                          `extra-pickup-${index}`,
+                          { lat: loc.lat, lng: loc.lng },
+                          makeStopAddressKey(loc.state, loc.postcode, loc.suburb),
+                        );
+                      }}
+                    />
                     <Field
                       label={t('jobs.addressLineLabel', { defaultValue: 'Street Address' })}
                       required
@@ -3409,6 +3681,8 @@ export function JobDraftForm({
                     suburb: dropoffSuburb || '',
                     state: dropoffState || senderDefaultState,
                     postcode: dropoffPostcode || '',
+                    lat: stopCoords.dropoff?.lat ?? null,
+                    lng: stopCoords.dropoff?.lng ?? null,
                     contactName: receiverName || undefined,
                     contactPhone: receiverPhone || undefined,
                     contactEmail: receiverEmail || undefined,
@@ -3418,6 +3692,13 @@ export function JobDraftForm({
                     form.setValue('dropoffSuburb', addr.suburb, { shouldValidate: true, shouldDirty: true });
                     form.setValue('dropoffState', addr.state, { shouldValidate: true, shouldDirty: true });
                     form.setValue('dropoffPostcode', addr.postcode, { shouldValidate: true, shouldDirty: true });
+                    if (typeof addr.lat === 'number' && typeof addr.lng === 'number') {
+                      setPinnedStopCoord(
+                        'dropoff',
+                        { lat: addr.lat, lng: addr.lng },
+                        makeStopAddressKey(addr.state, addr.postcode, addr.suburb),
+                      );
+                    }
                     if (addr.defaultContactName && !form.getValues('receiverName')) {
                       form.setValue('receiverName', addr.defaultContactName, { shouldValidate: true });
                     }
@@ -3430,6 +3711,22 @@ export function JobDraftForm({
                   }}
                 />
               ) : null}
+              <AuLocalityPicker
+                state={dropoffState || senderDefaultState}
+                placeholder={t('jobs.dropoffLocalitySearch', {
+                  defaultValue: 'Quick-fill dropoff suburb or postcode (e.g. Mildura or 3500)…',
+                })}
+                onSelect={(loc) => {
+                  form.setValue('dropoffSuburb', loc.suburb, { shouldValidate: true, shouldDirty: true });
+                  form.setValue('dropoffState', loc.state, { shouldValidate: true, shouldDirty: true });
+                  form.setValue('dropoffPostcode', loc.postcode, { shouldValidate: true, shouldDirty: true });
+                  setPinnedStopCoord(
+                    'dropoff',
+                    { lat: loc.lat, lng: loc.lng },
+                    makeStopAddressKey(loc.state, loc.postcode, loc.suburb),
+                  );
+                }}
+              />
               <Field
                 label={t('jobs.addressLineLabel', { defaultValue: 'Street Address' })}
                 required
@@ -3502,6 +3799,31 @@ export function JobDraftForm({
                         {t('jobs.removeDropoffStop', { defaultValue: 'Remove Dropoff' })}
                       </Button>
                     </div>
+                    <AuLocalityPicker
+                      state={extraDropState}
+                      placeholder={t('jobs.extraDropoffLocalitySearch', {
+                        defaultValue: 'Quick-fill dropoff suburb or postcode…',
+                      })}
+                      onSelect={(loc) => {
+                        form.setValue(`extraDropoffs.${index}.suburb`, loc.suburb, {
+                          shouldValidate: true,
+                          shouldDirty: true,
+                        });
+                        form.setValue(`extraDropoffs.${index}.state`, loc.state, {
+                          shouldValidate: true,
+                          shouldDirty: true,
+                        });
+                        form.setValue(`extraDropoffs.${index}.postcode`, loc.postcode, {
+                          shouldValidate: true,
+                          shouldDirty: true,
+                        });
+                        setPinnedStopCoord(
+                          `extra-dropoff-${index}`,
+                          { lat: loc.lat, lng: loc.lng },
+                          makeStopAddressKey(loc.state, loc.postcode, loc.suburb),
+                        );
+                      }}
+                    />
                     <Field
                       label={t('jobs.addressLineLabel', { defaultValue: 'Street Address' })}
                       required
@@ -3575,20 +3897,38 @@ export function JobDraftForm({
               </div>
             </div>
 
-            {routeEstimate?.encodedPolyline ? (
+            {routeEstimate?.encodedPolyline || routePreviewStops.length >= 2 ? (
               <div className="mb-4">
                 <div className="mb-1.5 flex items-center justify-between text-xs text-clox-mute">
                   <span className="font-medium text-clox-ink">
                     {t('jobs.routePreviewMapTitle', { defaultValue: 'Road route preview' })}
                   </span>
+                  <span className="text-[11px] text-clox-mute">
+                    {t('jobs.routePreviewDragHint', {
+                      defaultValue: 'Drag pins to fine-tune exact gate/dock location',
+                    })}
+                  </span>
                 </div>
                 <RouteMap
-                  encodedPolyline={routeEstimate.encodedPolyline}
+                  encodedPolyline={routeEstimate?.encodedPolyline ?? null}
                   stops={routePreviewStops}
                   showLegend
-                  distanceKm={routeEstimate.distanceKm}
-                  durationMinutes={routeEstimate.durationMinutes}
-                  hasToll={routeEstimate.hasToll}
+                  draggableStops
+                  onStopDragEnd={(stop, coords) => {
+                    const key = stop.id;
+                    if (!key) return;
+                    const existingAddrKey =
+                      stopCoordsRef.current[key]?.addressKey ??
+                      makeStopAddressKey(
+                        key === 'pickup' ? pickupState : dropoffState,
+                        key === 'pickup' ? pickupPostcode : dropoffPostcode,
+                        key === 'pickup' ? pickupSuburb : dropoffSuburb,
+                      );
+                    setPinnedStopCoord(key, coords, existingAddrKey);
+                  }}
+                  distanceKm={routeEstimate?.distanceKm ?? null}
+                  durationMinutes={routeEstimate?.durationMinutes ?? null}
+                  hasToll={routeEstimate?.hasToll ?? null}
                   className="h-64 sm:h-72"
                   ariaLabel={t('jobs.routePreviewMapTitle', { defaultValue: 'Road route preview' })}
                 />
@@ -3677,13 +4017,15 @@ export function JobDraftForm({
                     defaultValue: `Road distance auto-calculated: ${suggestedKm} km`,
                   })}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setShowManualDistance(true)}
-                  className="font-medium text-clox-orange hover:underline"
-                >
-                  {t('jobs.editDistanceManually', { defaultValue: 'Edit km manually' })}
-                </button>
+                {routeEstimate?.routeSource !== 'valhalla' ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowManualDistance(true)}
+                    className="font-medium text-clox-orange hover:underline"
+                  >
+                    {t('jobs.editDistanceManually', { defaultValue: 'Edit km manually' })}
+                  </button>
+                ) : null}
               </div>
             ) : null}
 

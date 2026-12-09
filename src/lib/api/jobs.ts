@@ -579,6 +579,7 @@ export function previewJobRoute(
     pricingModel: 'PER_KM' | 'HOURLY';
     stops: Array<Record<string, unknown>>;
     vehicleClass?: string;
+    requiresDg?: boolean;
   },
   options?: { guest?: boolean },
 ) {

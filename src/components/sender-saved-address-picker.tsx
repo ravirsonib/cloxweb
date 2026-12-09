@@ -18,6 +18,8 @@ type Props = {
     suburb: string;
     state: string;
     postcode: string;
+    lat?: number | null;
+    lng?: number | null;
     contactName?: string;
     contactPhone?: string;
     contactEmail?: string;
@@ -48,6 +50,9 @@ export function SenderSavedAddressPicker({
         suburb: currentAddress.suburb.trim(),
         state: currentAddress.state.trim(),
         postcode: currentAddress.postcode.trim(),
+        ...(typeof currentAddress.lat === 'number' && typeof currentAddress.lng === 'number'
+          ? { lat: currentAddress.lat, lng: currentAddress.lng }
+          : {}),
         defaultContactName: currentAddress.contactName?.trim() || null,
         defaultContactPhone: currentAddress.contactPhone?.trim() || null,
         defaultContactEmail: currentAddress.contactEmail?.trim() || null,

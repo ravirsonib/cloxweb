@@ -195,7 +195,8 @@ http.interceptors.response.use(
       original &&
       !original._retry &&
       !String(original.url ?? '').includes('/auth/otp') &&
-      !String(original.url ?? '').includes('/auth/refresh')
+      !String(original.url ?? '').includes('/auth/refresh') &&
+      !String(original.url ?? '').includes('/auth/logout')
     ) {
       original._retry = true;
       const nextToken = await queueRefresh();

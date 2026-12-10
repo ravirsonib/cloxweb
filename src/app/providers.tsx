@@ -5,6 +5,7 @@ import { I18nextProvider } from 'react-i18next';
 import { RoleThemeProvider } from '@/components/role-theme-provider';
 import { ConfirmProvider, ToastProvider } from '@/components/ui';
 import { getIdentityMe } from '@/lib/api/auth';
+import { markIntentionalLogoutRedirect } from '@/lib/auth-session';
 import { i18n, setAppLocale } from '@/lib/i18n';
 import { normalizeAppLocale } from '@/locales';
 import { bindAuthStoreCrossTabSync, useAuthStore } from '@/stores/auth-store';
@@ -47,7 +48,10 @@ export function AppProviders({ children }: { children: ReactNode }) {
   const principalId = useAuthStore((s) => s.principalId);
   const prevPrincipalRef = useRef(principalId);
 
-  useEffect(() => bindAuthStoreCrossTabSync(), []);
+  useEffect(
+    () => bindAuthStoreCrossTabSync({ onRemoteSignOut: markIntentionalLogoutRedirect }),
+    [],
+  );
 
   useEffect(() => {
     if (prevPrincipalRef.current !== principalId) {

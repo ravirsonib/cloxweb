@@ -74,6 +74,7 @@ function isSafeAppPath(pathname: string): boolean {
 }
 
 export function applyAuthTokensToStore(tokens: AuthTokens) {
+  clearIntentionalLogoutRedirect();
   const principal = tokens.principal;
   const admin = tokens.admin;
   const kind: PrincipalKind = principal?.kind ?? 'admin';

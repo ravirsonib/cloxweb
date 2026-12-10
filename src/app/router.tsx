@@ -92,6 +92,9 @@ function RequireRoles({
   const role = useAuthStore((s) => s.role);
   const location = useLocation();
   if (!role || !roles.includes(role)) {
+    if (isIntentionalLogoutRedirect()) {
+      return <Navigate to="/login" replace />;
+    }
     const next = encodeURIComponent(`${location.pathname}${location.search}`);
     return <Navigate to={`/login?next=${next}&switch=1`} replace />;
   }

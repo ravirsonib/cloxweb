@@ -158,11 +158,14 @@ export function readPersistedAuthSession(): AuthSessionFields | null {
 }
 
 /** Keep in-memory session aligned when another tab rotates or clears tokens. */
-export function bindAuthStoreCrossTabSync() {
+export function bindAuthStoreCrossTabSync(options?: { onRemoteSignOut?: () => void }) {
   if (typeof window === 'undefined') return () => undefined;
   const onStorage = (event: StorageEvent) => {
     if (event.key !== AUTH_STORAGE_KEY) return;
     if (event.newValue == null) {
+      if (useAuthStore.getState().accessToken) {
+        options?.onRemoteSignOut?.();
+      }
       useAuthStore.getState().clearSession();
       return;
     }
@@ -177,6 +180,9 @@ export function bindAuthStoreCrossTabSync() {
       return;
     }
     if (!persisted.accessToken || !persisted.refreshToken || !persisted.role || !persisted.kind) {
+      if (current.accessToken) {
+        options?.onRemoteSignOut?.();
+      }
       useAuthStore.getState().clearSession();
       return;
     }

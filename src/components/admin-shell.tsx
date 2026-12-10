@@ -533,18 +533,13 @@ function CabTab({
   );
 }
 
-function DriverCabShell({ children }: { children?: ReactNode }) {
+function useSignOut() {
   const { t } = useTranslation('common');
   const navigate = useNavigate();
   const confirm = useConfirm();
-  const email = useAuthStore((state) => state.email);
-  const displayName = useAuthStore((state) => state.displayName);
-  const role = useAuthStore((state) => state.role);
   const clearSession = useAuthStore((state) => state.clearSession);
-  const theme = roleThemeFromRole(role);
-  const title = displayName || email || t('userFallback');
 
-  async function signOut() {
+  return async function signOut() {
     const ok = await confirm({
       title: t('confirm.signOutTitle'),
       description: t('confirm.signOutBody'),
@@ -552,16 +547,27 @@ function DriverCabShell({ children }: { children?: ReactNode }) {
       tone: 'destructive',
     });
     if (!ok) return;
+    // Mark before the network call so a 401/refresh failure during logout
+    // cannot cause ProtectedRoute or RequireRoles to attach ?next=<previousPage>.
+    markIntentionalLogoutRedirect();
     try {
       await logout({ allDevices: false });
     } catch {
       // still clear local session
     }
-    // Mark before clearSession so ProtectedRoute does not attach ?next= previous page.
-    markIntentionalLogoutRedirect();
     clearSession();
     navigate('/login', { replace: true });
-  }
+  };
+}
+
+function DriverCabShell({ children }: { children?: ReactNode }) {
+  const { t } = useTranslation('common');
+  const signOut = useSignOut();
+  const email = useAuthStore((state) => state.email);
+  const displayName = useAuthStore((state) => state.displayName);
+  const role = useAuthStore((state) => state.role);
+  const theme = roleThemeFromRole(role);
+  const title = displayName || email || t('userFallback');
 
   return (
     <div className="cab-shell" data-role={theme} data-theme="cab">
@@ -621,34 +627,13 @@ function DriverCabShell({ children }: { children?: ReactNode }) {
 
 function OpsShell({ children }: { children?: ReactNode }) {
   const { t } = useTranslation('common');
-  const navigate = useNavigate();
-  const confirm = useConfirm();
+  const signOut = useSignOut();
   const email = useAuthStore((state) => state.email);
   const displayName = useAuthStore((state) => state.displayName);
   const role = useAuthStore((state) => state.role);
   const kind = useAuthStore((state) => state.kind);
-  const clearSession = useAuthStore((state) => state.clearSession);
   const [mobileOpen, setMobileOpen] = useState(false);
   const theme = roleThemeFromRole(role);
-
-  async function signOut() {
-    const ok = await confirm({
-      title: t('confirm.signOutTitle'),
-      description: t('confirm.signOutBody'),
-      confirmLabel: t('signOut'),
-      tone: 'destructive',
-    });
-    if (!ok) return;
-    try {
-      await logout({ allDevices: false });
-    } catch {
-      // still clear local session
-    }
-    // Mark before clearSession so ProtectedRoute does not attach ?next= previous page.
-    markIntentionalLogoutRedirect();
-    clearSession();
-    navigate('/login', { replace: true });
-  }
 
   const title = displayName || email || t('userFallback');
   const initials = title

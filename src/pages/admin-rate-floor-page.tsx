@@ -127,6 +127,7 @@ const BODY_LABELS: Record<string, string> = {
   DG: 'Dangerous Goods (DG)',
   REEFER: 'Refrigerated (Reefer)',
   CRANE: 'Crane / Hiab',
+  MEZZANINE: 'Mezzanine Floor (Mezz Decks)',
 };
 
 const LABOUR_PERIOD_LABELS: Record<string, string> = {

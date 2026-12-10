@@ -50,6 +50,13 @@ import {
 } from '@/lib/api';
 import { AuLocalityPicker } from '@/components/au-locality-picker';
 import { JobRateFloorPanel } from '@/components/job-rate-floor-panel';
+import {
+  formatTrailerBodyLabel,
+  getPalletCapacityGuidance,
+  isTrailerEquipmentClass,
+  SENDER_TRAILER_BODY_OPTIONS,
+  type TrailerBodyType,
+} from '@/lib/trailer-equipment';
 import { SenderSavedAddressPicker } from '@/components/sender-saved-address-picker';
 import { RouteMap, type MapStopPin } from '@/features/maps';
 import { ScaPaymentConfirm } from '@/components/stripe/ScaPaymentConfirm';
@@ -723,6 +730,8 @@ type JobCreateForm = {
   loadTypes: string[];
   loadTypeSubtypes: string[];
   minVehicleClass?: string;
+  requiredTrailerBodyType?: '' | TrailerBodyType;
+  requiresMezzanineFloor?: boolean;
   dgDocumentId?: string | null;
   receiverName: string;
   receiverEmail: string;
@@ -984,6 +993,12 @@ function buildJobPayload(values: JobCreateForm, coordsMap?: StopCoordsMap) {
     receiverAltPhone: values.receiverAltPhone?.trim() || null,
     dgDocumentId: requiresDg ? (values.dgDocumentId ?? null) : null,
     minVehicleClass: values.minVehicleClass || undefined,
+    requiredTrailerBodyType:
+      isTrailerEquipmentClass(values.minVehicleClass) && values.requiredTrailerBodyType
+        ? values.requiredTrailerBodyType
+        : null,
+    requiresMezzanineFloor:
+      isTrailerEquipmentClass(values.minVehicleClass) && Boolean(values.requiresMezzanineFloor),
     deadWeightKg,
     lengthCm: values.lengthCm,
     widthCm: values.widthCm,
@@ -2144,6 +2159,8 @@ export function JobDraftForm({
         Array.isArray(existing.data.loadTypeSubtypes) ? existing.data.loadTypeSubtypes : [],
       ),
       minVehicleClass: existing.data.minVehicleClass || undefined,
+      requiredTrailerBodyType: (existing.data.requiredTrailerBodyType ?? '') as '' | TrailerBodyType,
+      requiresMezzanineFloor: Boolean(existing.data.requiresMezzanineFloor),
       dgDocumentId: existing.data.dgDocumentId ?? null,
       receiverName: existing.data.receiverName || '',
       receiverEmail: existing.data.receiverEmail || '',
@@ -2241,6 +2258,8 @@ export function JobDraftForm({
         Array.isArray(src.loadTypeSubtypes) ? src.loadTypeSubtypes : [],
       ),
       minVehicleClass: src.minVehicleClass || undefined,
+      requiredTrailerBodyType: (src.requiredTrailerBodyType ?? '') as '' | TrailerBodyType,
+      requiresMezzanineFloor: Boolean(src.requiresMezzanineFloor),
       dgDocumentId: null,
       receiverName: src.receiverName || '',
       receiverEmail: src.receiverEmail || '',
@@ -2301,6 +2320,8 @@ export function JobDraftForm({
   const loadTypes = form.watch('loadTypes') ?? ['GENERAL'];
   const loadTypeSubtypes = form.watch('loadTypeSubtypes') ?? [];
   const minVehicleClass = form.watch('minVehicleClass');
+  const requiredTrailerBodyType = form.watch('requiredTrailerBodyType') ?? '';
+  const requiresMezzanineFloor = Boolean(form.watch('requiresMezzanineFloor'));
   const dgDocumentId = form.watch('dgDocumentId');
 
   const floorPreviewInput = useMemo(() => {
@@ -2332,7 +2353,15 @@ export function JobDraftForm({
       pickupState: pickupState?.trim() ? pickupState.trim().toUpperCase() : null,
       requiresDg,
       requiresReefer,
-      bodyCode: requiresReefer ? ('REEFER' as const) : requiresDg ? ('DG' as const) : ('DRY' as const),
+      requiresMezzanineFloor:
+        isTrailerEquipmentClass(vehicleClassCode) && requiresMezzanineFloor,
+      bodyCode: requiresReefer
+        ? ('REEFER' as const)
+        : requiresDg
+          ? ('DG' as const)
+          : isTrailerEquipmentClass(vehicleClassCode) && requiresMezzanineFloor
+            ? ('MEZZANINE' as const)
+            : ('DRY' as const),
       backhaul: false,
     };
   }, [
@@ -2341,6 +2370,7 @@ export function JobDraftForm({
     routeEstimate?.billableHours,
     routeEstimate?.minBillableHours,
     minVehicleClass,
+    requiresMezzanineFloor,
     pricingModel,
     distanceKm,
     pickupAt,
@@ -5149,7 +5179,18 @@ export function JobDraftForm({
                       </div>
 
                       {isApplicable ? (
-                        <div className="mt-3 flex items-center justify-between border-t border-clox-border/60 pt-2 text-xs">
+                        <>
+                          {(() => {
+                            const cap = getPalletCapacityGuidance(v.code);
+                            if (!cap) return null;
+                            return (
+                              <p className="mt-2 rounded bg-slate-50 px-2 py-1 text-[10.5px] leading-snug text-clox-mute dark:bg-slate-800/70">
+                                <span className="font-semibold text-clox-ink">Approximate capacity:</span>{' '}
+                                {cap.standardRange} · {cap.mezzRange}
+                              </p>
+                            );
+                          })()}
+                          <div className="mt-3 flex items-center justify-between border-t border-clox-border/60 pt-2 text-xs">
                           <span
                             className={cn(
                               'text-xs font-semibold',
@@ -5171,6 +5212,7 @@ export function JobDraftForm({
                             {isSelected ? <div className="h-1.5 w-1.5 rounded-full bg-white" /> : null}
                           </div>
                         </div>
+                        </>
                       ) : (
                         <div className="mt-3 flex items-center justify-between border-t border-slate-200 dark:border-slate-800 pt-2 text-xs text-slate-500 dark:text-slate-400">
                           <span className="text-[11px] font-medium">
@@ -5185,6 +5227,88 @@ export function JobDraftForm({
                   );
                 })}
               </div>
+
+              {(() => {
+                const activeClass = minVehicleClass || recommend.data?.recommendedVehicleClass || '';
+                if (!isTrailerEquipmentClass(activeClass)) return null;
+                const cap = getPalletCapacityGuidance(activeClass);
+                return (
+                  <div className="mt-5 rounded-clox-md border border-clox-border bg-clox-surface p-4 shadow-clox-1 space-y-3">
+                    <div className="border-b border-clox-border/60 pb-2.5">
+                      <h4 className="font-display text-sm font-semibold text-clox-ink">
+                        {t('jobs.trailerEquipmentTitle', {
+                          defaultValue: 'Trailer Type & Mezzanine Floor (Semi / B-Double)',
+                        })}
+                      </h4>
+                      <p className="mt-0.5 text-xs text-clox-mute">
+                        {t('jobs.trailerEquipmentSubtitle', {
+                          defaultValue:
+                            'Specify physical trailer requirements so only matching carriers can bid.',
+                        })}
+                      </p>
+                    </div>
+                    <Select
+                      label={t('jobs.requiredTrailerBodyLabel', {
+                        defaultValue: 'Trailer Body Type',
+                      })}
+                      value={requiredTrailerBodyType}
+                      onChange={(e) =>
+                        form.setValue(
+                          'requiredTrailerBodyType',
+                          e.target.value as '' | TrailerBodyType,
+                          { shouldDirty: true },
+                        )
+                      }
+                    >
+                      <option value="">
+                        {t('jobs.requiredTrailerBodyAny', {
+                          defaultValue: 'Any / Standard trailer',
+                        })}
+                      </option>
+                      {SENDER_TRAILER_BODY_OPTIONS.map((opt) => (
+                        <option key={opt.code} value={opt.code}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </Select>
+                    {requiredTrailerBodyType ? (
+                      <p className="text-[11px] text-clox-mute">
+                        {
+                          SENDER_TRAILER_BODY_OPTIONS.find(
+                            (o) => o.code === requiredTrailerBodyType,
+                          )?.description
+                        }
+                      </p>
+                    ) : null}
+                    <ChoiceCheck
+                      checked={requiresMezzanineFloor}
+                      onChange={(e) =>
+                        form.setValue('requiresMezzanineFloor', e.target.checked, {
+                          shouldDirty: true,
+                        })
+                      }
+                    >
+                      <span className="font-medium text-clox-ink">
+                        {t('jobs.requiresMezzanineLabel', {
+                          defaultValue: 'Mezzanine Floor (Mezz Decks) add-on',
+                        })}
+                      </span>
+                      <span className="block text-[11px] text-clox-mute">
+                        {t('jobs.requiresMezzanineHint', {
+                          defaultValue:
+                            'Internal second steel deck for non-crushable double-stacking under Australia’s 4.3 m height limit. Adds the platform mezzanine loading to the minimum rate floor.',
+                        })}
+                      </span>
+                    </ChoiceCheck>
+                    {cap ? (
+                      <div className="rounded-clox-sm border border-clox-border bg-clox-surface-alt px-3 py-2 text-xs">
+                        <p className="font-semibold text-clox-ink">{cap.summaryLine}</p>
+                        <p className="mt-0.5 text-[11px] text-clox-mute">{cap.disclaimer}</p>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })()}
             </div>
           </>
         ) : null}
@@ -5737,11 +5861,14 @@ export function JobDetailPage() {
       pickupState: pickupState?.trim() ? pickupState.trim().toUpperCase() : null,
       requiresDg: j.requiresDg,
       requiresReefer: Boolean(j.requiresReefer),
+      requiresMezzanineFloor: Boolean(j.requiresMezzanineFloor),
       bodyCode: j.requiresReefer
         ? ('REEFER' as const)
         : j.requiresDg
           ? ('DG' as const)
-          : ('DRY' as const),
+          : j.requiresMezzanineFloor
+            ? ('MEZZANINE' as const)
+            : ('DRY' as const),
       backhaul: Boolean(j.isBackhaul),
     };
   }, [job.data]);
@@ -6911,6 +7038,18 @@ export function JobDetailPage() {
               )}
               {j.minVehicleClass
                 ? detailRow(t('jobs.view.minClass'), j.minVehicleClass)
+                : null}
+              {j.requiredTrailerBodyType
+                ? detailRow(
+                    t('jobs.view.trailerBodyType', { defaultValue: 'Trailer type' }),
+                    formatTrailerBodyLabel(j.requiredTrailerBodyType) ?? j.requiredTrailerBodyType,
+                  )
+                : null}
+              {j.requiresMezzanineFloor
+                ? detailRow(
+                    t('jobs.view.mezzanineFloor', { defaultValue: 'Mezzanine floor' }),
+                    t('jobs.view.mezzanineFloorYes', { defaultValue: 'Required (Mezz Decks)' }),
+                  )
                 : null}
             </dl>
             {j.requiresDg && j.dgDocumentId ? (

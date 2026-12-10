@@ -89,12 +89,20 @@ import {
   type CombinationConfigCode,
   type VehicleUnitRoleCode,
 } from '@/lib/vehicle-units';
+import {
+  formatTrailerBodyLabel,
+  isTrailerEquipmentClass,
+  TRAILER_BODY_OPTIONS,
+  type TrailerBodyType,
+} from '@/lib/trailer-equipment';
 
 type VehicleForm = {
   label: string;
   registration: string;
   vehicleClass: string;
   combinationConfig: CombinationConfigCode;
+  trailerBodyType: '' | TrailerBodyType;
+  hasMezzanineFloor: boolean;
   tareKg: number;
   gvmKg: number;
   gcmKg?: number;
@@ -119,11 +127,14 @@ function toVehiclePayload(
         : (unitRegs[role] ?? '').trim().toUpperCase(),
     label: VEHICLE_UNIT_ROLE_LABELS[role],
   }));
+  const isTrailerClass = isTrailerEquipmentClass(values.vehicleClass);
   return {
     label: values.label,
     registration: values.registration,
     vehicleClass: values.vehicleClass,
     combinationConfig: config,
+    trailerBodyType: isTrailerClass && values.trailerBodyType ? values.trailerBodyType : null,
+    hasMezzanineFloor: isTrailerClass ? Boolean(values.hasMezzanineFloor) : false,
     units,
     tareKg: values.tareKg,
     gvmKg: values.gvmKg,
@@ -137,6 +148,8 @@ function defaultVehicleFormValues(): VehicleForm {
     registration: '',
     vehicleClass: 'RIGID_1_2T',
     combinationConfig: 'NONE',
+    trailerBodyType: '',
+    hasMezzanineFloor: false,
     tareKg: suggestedTareKgForClass('RIGID_1_2T'),
     gvmKg: suggestedGvmKgForClass('RIGID_1_2T'),
     gcmKg: undefined,
@@ -435,6 +448,10 @@ export function CarrierFleetPage() {
       registration: z.string().trim().min(1, t('validation.registrationRequired')),
       vehicleClass: z.string().min(1, t('validation.vehicleClassRequired')),
       combinationConfig: z.enum(['NONE', 'SEMI', 'BDOUBLE', 'RT_DOUBLE', 'RT_TRIPLE']),
+      trailerBodyType: z
+        .enum(['', 'TAUTLINER', 'PANTECH', 'DROP_DECK', 'FLATBED', 'REEFER', 'CONTAINER'])
+        .default(''),
+      hasMezzanineFloor: z.boolean().default(false),
       tareKg: z
         .number({ message: t('validation.tareKgRequired') })
         .int()
@@ -583,6 +600,8 @@ export function CarrierFleetPage() {
       registration: row.registration ?? '',
       vehicleClass: row.vehicleClass ?? 'RIGID_1_2T',
       combinationConfig: config,
+      trailerBodyType: (row.trailerBodyType ?? '') as '' | TrailerBodyType,
+      hasMezzanineFloor: Boolean(row.hasMezzanineFloor),
       tareKg: row.tareKg ?? suggestedTareKgForClass(row.vehicleClass ?? 'RIGID_1_2T'),
       gvmKg: row.gvmKg ?? suggestedGvmKgForClass(row.vehicleClass ?? 'RIGID_1_2T'),
       gcmKg: row.gcmKg ?? undefined,
@@ -1420,6 +1439,16 @@ export function CarrierFleetPage() {
             <dt className="text-clox-faint">{t('fleet.colClass')}</dt>
             <dd className="truncate font-medium text-clox-ink">
               {row.vehicleClass ?? t('dash')}
+              {row.trailerBodyType ? (
+                <span className="ml-1.5 inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                  {formatTrailerBodyLabel(row.trailerBodyType)}
+                </span>
+              ) : null}
+              {row.hasMezzanineFloor ? (
+                <span className="ml-1 inline-flex items-center rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:bg-orange-900/40 dark:text-orange-200">
+                  Mezz Decks
+                </span>
+              ) : null}
             </dd>
           </div>
           <div className="min-w-0">
@@ -1957,6 +1986,16 @@ export function CarrierFleetPage() {
                       </td>
                       <td className="whitespace-nowrap px-3 py-3 align-middle text-clox-mute sm:px-4">
                         {row.vehicleClass ?? t('dash')}
+              {row.trailerBodyType ? (
+                <span className="ml-1.5 inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                  {formatTrailerBodyLabel(row.trailerBodyType)}
+                </span>
+              ) : null}
+              {row.hasMezzanineFloor ? (
+                <span className="ml-1 inline-flex items-center rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:bg-orange-900/40 dark:text-orange-200">
+                  Mezz Decks
+                </span>
+              ) : null}
                       </td>
                       <td className="whitespace-nowrap px-3 py-3 align-middle font-mono text-xs text-clox-mute sm:px-4">
                         {formatMassCell(row)}
@@ -2251,6 +2290,52 @@ export function CarrierFleetPage() {
                           {t('fleet.multiUnitHint')}
                         </p>
                       </div>
+                      {isTrailerEquipmentClass(watchedClass) ? (
+                        <div className="rounded-clox-md border border-clox-border bg-clox-surface p-4 space-y-3">
+                          <Select
+                            label={t('fleet.trailerBodyTypeLabel', {
+                              defaultValue: 'Trailer Body Type (Semi / B-Double)',
+                            })}
+                            hint={t('fleet.trailerBodyTypeHint', {
+                              defaultValue:
+                                'Required to bid on jobs specifying Tautliner, Pantech, or Drop-Deck.',
+                            })}
+                            value={form.watch('trailerBodyType')}
+                            {...form.register('trailerBodyType')}
+                          >
+                            <option value="">
+                              {t('fleet.trailerBodyTypeNone', {
+                                defaultValue: 'Standard / Not specified',
+                              })}
+                            </option>
+                            {TRAILER_BODY_OPTIONS.map((opt) => (
+                              <option key={opt.code} value={opt.code}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </Select>
+                          <ChoiceCheck
+                            checked={Boolean(form.watch('hasMezzanineFloor'))}
+                            onChange={(e) =>
+                              form.setValue('hasMezzanineFloor', e.target.checked, {
+                                shouldDirty: true,
+                              })
+                            }
+                          >
+                            <span className="font-medium text-clox-ink">
+                              {t('fleet.mezzanineFloorLabel', {
+                                defaultValue: 'Mezzanine Floor (Mezz Decks)',
+                              })}
+                            </span>
+                            <span className="block text-[11px] text-clox-mute">
+                              {t('fleet.mezzanineFloorHint', {
+                                defaultValue:
+                                  'Internal second steel deck for double-stacked non-crushable pallets under 4.3 m.',
+                              })}
+                            </span>
+                          </ChoiceCheck>
+                        </div>
+                      ) : null}
                       {formTrailerRoles.map((role) => {
                         const existing = editingVehicle?.compliance?.units?.find(
                           (u) => u.role === role,

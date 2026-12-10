@@ -18,6 +18,7 @@ function previewKey(input: RateFloorPreviewInput | null): string {
     input.bodyCode ?? '',
     input.requiresReefer ? '1' : '0',
     input.requiresDg ? '1' : '0',
+    input.requiresMezzanineFloor ? '1' : '0',
     input.backhaul ? '1' : '0',
   ].join('|');
 }

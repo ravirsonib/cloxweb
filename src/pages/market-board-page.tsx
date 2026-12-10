@@ -28,6 +28,10 @@ import {
 } from './jobs-pages';
 import { formatDateTime, formatLocationDateTime } from '@/lib/datetime';
 import {
+  formatTrailerBodyLabel,
+  formatTrailerRequirementBadge,
+} from '@/lib/trailer-equipment';
+import {
   driverScopeShortLabel,
   isLocalDriverOnLongHaulJob,
   sortDriversForJobDistance,
@@ -395,7 +399,10 @@ export function MarketBoardPage() {
             dynamicRanks,
             dynamicMaxChargeable,
           ) &&
-          (!selectedJob.requiresDg || Boolean(v.hasDg && v.dgDocumentId)),
+          (!selectedJob.requiresDg || Boolean(v.hasDg && v.dgDocumentId)) &&
+          (!selectedJob.requiredTrailerBodyType ||
+            v.trailerBodyType === selectedJob.requiredTrailerBodyType) &&
+          (!selectedJob.requiresMezzanineFloor || Boolean(v.hasMezzanineFloor)),
       ) ?? null;
     const nextVehicleId = eligibleVehicle?.id ?? '';
     const netCents =
@@ -450,10 +457,28 @@ export function MarketBoardPage() {
   const selectedVehicleDgOk =
     !selectedJob?.requiresDg ||
     Boolean(selectedVehicle?.hasDg && selectedVehicle?.dgDocumentId);
+  const selectedVehicleTrailerOk =
+    !selectedJob?.requiredTrailerBodyType ||
+    selectedVehicle?.trailerBodyType === selectedJob.requiredTrailerBodyType;
+  const selectedVehicleMezzOk =
+    !selectedJob?.requiresMezzanineFloor || Boolean(selectedVehicle?.hasMezzanineFloor);
+  const jobHasTrailerEquipmentReq = Boolean(
+    selectedJob?.requiredTrailerBodyType || selectedJob?.requiresMezzanineFloor,
+  );
+  const fleetHasMatchingEquipmentVehicle =
+    !jobHasTrailerEquipmentReq ||
+    activeVehicles.some(
+      (v) =>
+        (!selectedJob?.requiredTrailerBodyType ||
+          v.trailerBodyType === selectedJob.requiredTrailerBodyType) &&
+        (!selectedJob?.requiresMezzanineFloor || Boolean(v.hasMezzanineFloor)),
+    );
   const vehicleEligible =
     !!selectedVehicle &&
     selectedVehicle.bidAvailable !== false &&
     selectedVehicleDgOk &&
+    selectedVehicleTrailerOk &&
+    selectedVehicleMezzOk &&
     isVehicleAdequateForJob(
       selectedVehicle.vehicleClass,
       selectedJob?.minVehicleClass,
@@ -774,6 +799,18 @@ export function MarketBoardPage() {
                           <StatusPill tone={tone}>{t(`market.bucket.${bucket}`)}</StatusPill>
                           {j.requiresDg ? (
                             <StatusPill tone="warn">DG</StatusPill>
+                          ) : null}
+                          {j.requiredTrailerBodyType ? (
+                            <StatusPill tone="warn">
+                              {formatTrailerRequirementBadge(j.requiredTrailerBodyType)}
+                            </StatusPill>
+                          ) : null}
+                          {j.requiresMezzanineFloor ? (
+                            <StatusPill tone="warn">
+                              {t('market.mezzanineRequiredBadge', {
+                                defaultValue: 'Mezzanine required',
+                              })}
+                            </StatusPill>
                           ) : null}
                         </div>
                         {netPayoutCents != null ? (
@@ -1125,8 +1162,12 @@ export function MarketBoardPage() {
                 dynamicMaxChargeable,
               );
               const dgOk = !selectedJob.requiresDg || Boolean(v.hasDg && v.dgDocumentId);
+              const trailerOk =
+                !selectedJob.requiredTrailerBodyType ||
+                v.trailerBodyType === selectedJob.requiredTrailerBodyType;
+              const mezzOk = !selectedJob.requiresMezzanineFloor || Boolean(v.hasMezzanineFloor);
               const busy = v.bidAvailable === false;
-              const disabled = !classOk || !dgOk || busy;
+              const disabled = !classOk || !dgOk || !trailerOk || !mezzOk || busy;
               const busyHint = busy
                 ? v.activityStatus === 'BID_COMMITTED'
                   ? t('market.busyOpenBid')
@@ -1137,11 +1178,17 @@ export function MarketBoardPage() {
               return (
                 <option key={v.id} value={v.id} disabled={disabled}>
                   {carrierVehicleSelectLabel(v, t('dash'))}
+                  {v.trailerBodyType ? ` · ${formatTrailerBodyLabel(v.trailerBodyType)}` : ''}
+                  {v.hasMezzanineFloor ? ' · Mezz Decks' : ''}
                   {v.hasDg ? ' · DG' : ''}
                   {!classOk ? ` · ${t('market.notEligible')}` : ''}
                   {!dgOk
                     ? ` · ${t('market.notDgLicensed', { defaultValue: 'Not DG licensed' })}`
                     : ''}
+                  {!trailerOk
+                    ? ` · ${formatTrailerRequirementBadge(selectedJob.requiredTrailerBodyType)}`
+                    : ''}
+                  {!mezzOk ? ' · Mezzanine required' : ''}
                   {busy ? ` · ${busyHint}` : ''}
                 </option>
               );
@@ -1312,9 +1359,50 @@ export function MarketBoardPage() {
               </p>
             </Notice>
           ) : null}
+          {((vehicleIdWatch &&
+            selectedVehicle?.bidAvailable !== false &&
+            selectedVehicleDgOk &&
+            (!selectedVehicleTrailerOk || !selectedVehicleMezzOk)) ||
+            (jobHasTrailerEquipmentReq && !fleetHasMatchingEquipmentVehicle)) ? (
+            <Notice tone="warn" className="mb-3">
+              <p>
+                {selectedJob.requiredTrailerBodyType && selectedJob.requiresMezzanineFloor
+                  ? t('market.errorVehicleTrailerAndMezz', {
+                      trailer:
+                        formatTrailerBodyLabel(selectedJob.requiredTrailerBodyType) ??
+                        selectedJob.requiredTrailerBodyType,
+                      defaultValue: `This job requires a ${formatTrailerBodyLabel(selectedJob.requiredTrailerBodyType) ?? selectedJob.requiredTrailerBodyType} trailer with Mezzanine Floor (Mezz Decks).`,
+                    })
+                  : selectedJob.requiredTrailerBodyType
+                    ? t('market.errorVehicleTrailerMismatch', {
+                        trailer:
+                          formatTrailerBodyLabel(selectedJob.requiredTrailerBodyType) ??
+                          selectedJob.requiredTrailerBodyType,
+                        defaultValue: `This job requires a ${formatTrailerBodyLabel(selectedJob.requiredTrailerBodyType) ?? selectedJob.requiredTrailerBodyType} trailer.`,
+                      })
+                    : t('market.errorVehicleMezzRequired', {
+                        defaultValue:
+                          'This job requires a truck registered with Mezzanine Floor (Mezz Decks).',
+                      })}
+              </p>
+              <p className="mt-1 text-xs">
+                {t('market.errorVehicleEquipmentHint', {
+                  defaultValue:
+                    'Select a matching truck or quickly update your trailer equipment in Fleet:',
+                })}{' '}
+                <Link to="/carrier/fleet" className="font-semibold text-clox-orange underline">
+                  {t('market.addEquipmentInFleetLink', {
+                    defaultValue: 'Add equipment to your fleet →',
+                  })}
+                </Link>
+              </p>
+            </Notice>
+          ) : null}
           {vehicleIdWatch &&
           selectedVehicle?.bidAvailable !== false &&
           selectedVehicleDgOk &&
+          selectedVehicleTrailerOk &&
+          selectedVehicleMezzOk &&
           !vehicleEligible ? (
             <Notice tone="warn" className="mb-3">
               {t('market.errorVehicleUndersize')}

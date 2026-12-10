@@ -34,6 +34,8 @@ export type JobSummary = {
   siteDisclaimerAcceptedAt?: string | null;
   requiresDg: boolean;
   requiresReefer?: boolean;
+  requiredTrailerBodyType?: 'TAUTLINER' | 'PANTECH' | 'DROP_DECK' | 'FLATBED' | 'REEFER' | 'CONTAINER' | null;
+  requiresMezzanineFloor?: boolean;
   isBackhaul?: boolean;
   dgDocumentId?: string | null;
   dgDocumentFilename?: string | null;
@@ -277,6 +279,8 @@ export type MarketBoardJob = {
   dgDocumentFilename?: string | null;
   requiresReefer: boolean;
   requiresOversize?: boolean;
+  requiredTrailerBodyType?: 'TAUTLINER' | 'PANTECH' | 'DROP_DECK' | 'FLATBED' | 'REEFER' | 'CONTAINER' | null;
+  requiresMezzanineFloor?: boolean;
   deadWeightKg?: number | null;
   lengthCm?: number | null;
   widthCm?: number | null;
@@ -559,9 +563,10 @@ export type RateFloorPreviewInput = {
   billableHours?: number | null;
   at?: string | null;
   pickupState?: string | null;
-  bodyCode?: 'DRY' | 'TAILLIFT' | 'REEFER' | 'TIPPER' | 'CRANE' | 'TANKER' | 'DG' | 'LIVESTOCK' | null;
+  bodyCode?: 'DRY' | 'TAILLIFT' | 'REEFER' | 'TIPPER' | 'CRANE' | 'TANKER' | 'DG' | 'LIVESTOCK' | 'MEZZANINE' | null;
   requiresReefer?: boolean | null;
   requiresDg?: boolean | null;
+  requiresMezzanineFloor?: boolean | null;
   backhaul?: boolean | null;
 };
 

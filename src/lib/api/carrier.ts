@@ -37,6 +37,8 @@ export type CarrierOnboarding = {
     registration: string | null;
     vehicleClass: string | null;
     combinationConfig?: 'NONE' | 'SEMI' | 'BDOUBLE' | 'RT_DOUBLE' | 'RT_TRIPLE';
+    trailerBodyType?: 'TAUTLINER' | 'PANTECH' | 'DROP_DECK' | 'FLATBED' | 'REEFER' | 'CONTAINER' | null;
+    hasMezzanineFloor?: boolean;
     tareKg: number | null;
     gvmKg: number | null;
     gcmKg: number | null;
@@ -182,6 +184,8 @@ export type FleetRwcCompliance = {
 
 export type FleetVehicleUnitCompliance = {
   combinationConfig: 'NONE' | 'SEMI' | 'BDOUBLE' | 'RT_DOUBLE' | 'RT_TRIPLE';
+  trailerBodyType?: 'TAUTLINER' | 'PANTECH' | 'DROP_DECK' | 'FLATBED' | 'REEFER' | 'CONTAINER' | null;
+  hasMezzanineFloor?: boolean;
   requiredRoles: Array<'POWERED' | 'TRAILER_1' | 'TRAILER_2' | 'TRAILER_3'>;
   units: Array<{
     id: string | null;
@@ -227,6 +231,8 @@ export type CarrierVehicleListItem = {
   registration: string | null;
   vehicleClass: string | null;
   combinationConfig?: 'NONE' | 'SEMI' | 'BDOUBLE' | 'RT_DOUBLE' | 'RT_TRIPLE';
+  trailerBodyType?: 'TAUTLINER' | 'PANTECH' | 'DROP_DECK' | 'FLATBED' | 'REEFER' | 'CONTAINER' | null;
+  hasMezzanineFloor?: boolean;
   tareKg: number | null;
   gvmKg: number | null;
   gcmKg: number | null;

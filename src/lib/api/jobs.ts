@@ -5,6 +5,7 @@ export type JobEditMode = 'FULL' | 'RECEIVER' | 'NONE';
 
 export type JobSummary = {
   id: string;
+  refCode?: string | null;
   status: string;
   pricingModel: string;
   title: string | null;

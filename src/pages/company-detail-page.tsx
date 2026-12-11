@@ -10,6 +10,7 @@ import {
   EmailLink,
   Notice,
   PhoneLink,
+  RefCodeBadge,
   StatusPill,
   dataCardClassName,
   useConfirm,
@@ -272,6 +273,7 @@ export function CompanyDetailPage() {
               <h1 className="font-display text-2xl font-bold text-clox-ink sm:text-3xl">
                 {company.legalName}
               </h1>
+              <RefCodeBadge code={company.refCode} fallbackId={company.id} size="sm" />
               {company.tradingName ? (
                 <span className="text-sm text-clox-mute">({company.tradingName})</span>
               ) : null}

@@ -1587,7 +1587,7 @@ export function AdminJobDetailPage() {
                       </p>
                       {p.carrierBonusPercent > 0 ? (
                         <p className="text-[10px] text-emerald-700 dark:text-emerald-400">
-                          +{p.carrierBonusPercent}% uplift
+                          +{p.carrierBonusPercent}% extra carrier share
                         </p>
                       ) : null}
                     </td>

@@ -26,6 +26,7 @@ import {
   Button,
   Field,
   Notice,
+  RefCodeBadge,
   StatusPill,
   useConfirm,
   useToast,
@@ -451,9 +452,12 @@ export function JobDetailPage() {
       </Link>
       <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="font-display text-2xl font-bold text-clox-ink">
-            {j.title ?? t('jobs.fallbackTitle')}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-display text-2xl font-bold text-clox-ink">
+              {j.title ?? t('jobs.fallbackTitle')}
+            </h1>
+            <RefCodeBadge code={j.refCode} fallbackId={j.id} size="sm" />
+          </div>
           {j.poReference ? (
             <p className="mt-1 font-mono text-xs font-semibold text-clox-ink">
               {t('jobs.poReferenceShort', { defaultValue: 'PO / Consignment' })}: {j.poReference}
@@ -498,10 +502,36 @@ export function JobDetailPage() {
         </div>
         {(() => {
           const lifecycle = resolveSenderJobLifecycleDisplay(j);
+          const isInTransit = j.status === 'IN_TRANSIT';
+          const canTrack = Boolean(
+            isInTransit || j.assignment?.paidAndConfirmed || j.trip?.id,
+          );
           return (
-            <StatusPill tone={lifecycle.tone}>
-              {t(lifecycle.labelKey, { defaultValue: lifecycle.defaultLabel })}
-            </StatusPill>
+            <div className="flex flex-wrap items-center gap-2">
+              {canTrack ? (
+                <Link
+                  to={`/jobs/${j.id}/track`}
+                  className={
+                    isInTransit
+                      ? 'clox-btn clox-btn-cta inline-flex items-center gap-1.5 text-xs'
+                      : 'clox-btn clox-btn-secondary inline-flex items-center gap-1.5 text-xs'
+                  }
+                >
+                  {isInTransit ? (
+                    <span
+                      className="h-2 w-2 rounded-full bg-emerald-300 animate-pulse"
+                      aria-hidden
+                    />
+                  ) : null}
+                  {isInTransit
+                    ? t('jobs.trackLiveCta', { defaultValue: 'Track live →' })
+                    : t('jobs.viewTrackingCta', { defaultValue: 'Track shipment →' })}
+                </Link>
+              ) : null}
+              <StatusPill tone={lifecycle.tone}>
+                {t(lifecycle.labelKey, { defaultValue: lifecycle.defaultLabel })}
+              </StatusPill>
+            </div>
           );
         })()}
       </div>

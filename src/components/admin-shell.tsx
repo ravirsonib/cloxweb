@@ -20,12 +20,17 @@ import { PageErrorBoundary } from '@/components/error-boundary';
 import { EwdStatusStrip } from '@/components/ewd-status-strip';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { NotificationBell } from '@/components/notification-bell';
-import { Button, RoleBadge, useConfirm } from '@/components/ui';
+import { Button, RefCodeBadge, RoleBadge, useConfirm } from '@/components/ui';
 import { getIdentityMe, logout } from '@/lib/api';
 import { markIntentionalLogoutRedirect } from '@/lib/auth-session';
 import { cn } from '@/lib/cn';
 import { DRIVER_DOCS_ICON, navIconForPath } from '@/lib/nav-icons';
-import { isCabTheme, prefersCabShell, roleThemeFromRole } from '@/lib/role-theme';
+import {
+  isCabTheme,
+  prefersCabShell,
+  roleBadgeLabel,
+  roleThemeFromRole,
+} from '@/lib/role-theme';
 import { AdminRole, AppRole, isAdminRole } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
 
@@ -568,6 +573,12 @@ function DriverCabShell({ children }: { children?: ReactNode }) {
   const displayName = useAuthStore((state) => state.displayName);
   const role = useAuthStore((state) => state.role);
   const theme = roleThemeFromRole(role);
+  const meQuery = useQuery({
+    queryKey: ['identity', 'me'],
+    queryFn: () => getIdentityMe(),
+    staleTime: 60_000,
+    enabled: Boolean(role),
+  });
   const title = displayName || email || t('userFallback');
 
   return (
@@ -581,6 +592,9 @@ function DriverCabShell({ children }: { children?: ReactNode }) {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+          {meQuery.data?.refCode ? (
+            <RefCodeBadge code={meQuery.data.refCode} className="hidden sm:inline-flex" />
+          ) : null}
           <RoleBadge role={role} className="hidden sm:inline-flex" />
           <NotificationBell className="shrink-0" />
           <LanguageSwitcher className="shrink-0" />
@@ -634,6 +648,12 @@ function OpsShell({ children }: { children?: ReactNode }) {
   const role = useAuthStore((state) => state.role);
   const [mobileOpen, setMobileOpen] = useState(false);
   const theme = roleThemeFromRole(role);
+  const meQuery = useQuery({
+    queryKey: ['identity', 'me'],
+    queryFn: () => getIdentityMe(),
+    staleTime: 60_000,
+    enabled: Boolean(role),
+  });
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -707,8 +727,16 @@ function OpsShell({ children }: { children?: ReactNode }) {
             <div className="min-w-0">
               <p className="truncate text-[12.5px] font-medium text-white">{title}</p>
               <p className="truncate font-mono text-[10.5px] text-[#8fa0bc]">
-                {role ? t(`roles.${role}`, { defaultValue: role.replace(/_/g, ' ') }) : ''}
+                {role ? t(`roles.${role}`, { defaultValue: roleBadgeLabel(role) }) : ''}
               </p>
+              {meQuery.data?.refCode ? (
+                <div className="mt-1">
+                  <RefCodeBadge
+                    code={meQuery.data.refCode}
+                    className="border-white/15 bg-white/10 text-white hover:border-clox-orange hover:text-orange-200"
+                  />
+                </div>
+              ) : null}
             </div>
           </div>
         </div>

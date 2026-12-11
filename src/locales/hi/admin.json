@@ -41,7 +41,7 @@
     "auditTitle": "गतिविधि लॉग",
     "auditSubtitle": "{{count}} इवेंट · लीड निर्माण, स्थिति परिवर्तन, नोट्स और ऑथ",
     "allActions": "सभी क्रियाएँ",
-    "leadIdPlaceholder": "लीड UUID से फ़िल्टर…",
+    "leadIdPlaceholder": "लीड ID से फ़िल्टर…",
     "noAudit": "इन फ़िल्टर से कोई ऑडिट इवेंट मेल नहीं खाता।",
     "noAuditDetails": "इस इवेंट के लिए अतिरिक्त विवरण नहीं।",
     "colDetails": "विवरण",

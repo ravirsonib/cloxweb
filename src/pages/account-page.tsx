@@ -30,6 +30,7 @@ import {
   DataCard,
   Field,
   Notice,
+  RefCodeBadge,
   RoleBadge,
   Select,
   StatusPill,
@@ -1095,6 +1096,12 @@ export function AccountPage() {
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="font-display text-2xl font-bold text-clox-ink">{t('account.title')}</h1>
         <RoleBadge role={role} />
+        {me.data?.refCode ? (
+          <RefCodeBadge code={me.data.refCode} label="CLOX ID" size="sm" />
+        ) : null}
+        {me.data?.driver?.refCode && me.data?.company?.refCode ? (
+          <RefCodeBadge code={me.data.company.refCode} label="Carrier" size="sm" />
+        ) : null}
       </div>
       <p className="mt-2 text-sm text-clox-mute">{t('account.subtitle')}</p>
 

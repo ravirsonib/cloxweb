@@ -75,7 +75,7 @@
     "auditTitle": "ਗਤੀਵਿਧੀ ਲਾਗ",
     "auditSubtitle": "{{count}} ਘਟਨਾਵਾਂ · ਲੀਡ ਬਣਾਉਣਾ, ਸਥਿਤੀ ਬਦਲਾਅ, ਨੋਟਸ ਅਤੇ ਆਥ",
     "allActions": "ਸਾਰੀਆਂ ਕਾਰਵਾਈਆਂ",
-    "leadIdPlaceholder": "ਲੀਡ UUID ਨਾਲ ਫਿਲਟਰ ਕਰੋ…",
+    "leadIdPlaceholder": "ਲੀਡ ID ਨਾਲ ਫਿਲਟਰ ਕਰੋ…",
     "noAudit": "ਇਹਨਾਂ ਫਿਲਟਰਾਂ ਨਾਲ ਕੋਈ ਆਡਿਟ ਘਟਨਾ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
     "noAuditDetails": "ਇਸ ਘਟਨਾ ਲਈ ਕੋਈ ਵਾਧੂ ਵੇਰਵਾ ਨਹੀਂ।",
     "colDetails": "ਵੇਰਵਾ",

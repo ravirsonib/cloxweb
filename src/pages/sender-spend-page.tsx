@@ -23,6 +23,7 @@ import {
   DataTable,
   InteractiveChart,
   Notice,
+  RefCodeBadge,
   useTableSort,
   useToast,
   type ChartDataItem,
@@ -484,8 +485,9 @@ export function SenderSpendPage() {
                     >
                       {row.jobTitle}
                     </Link>
-                    <div className="text-[10px] font-normal text-clox-mute">
-                      {row.poReference ? `PO: ${row.poReference} · ` : ''}ID: {row.jobId}
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] font-normal text-clox-mute">
+                      <RefCodeBadge code={row.jobRefCode} fallbackId={row.jobId} />
+                      {row.poReference ? <span>· PO: {row.poReference}</span> : null}
                     </div>
                   </td>
                   <td className="px-4 py-3 text-clox-mute">

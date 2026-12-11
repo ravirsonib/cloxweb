@@ -715,6 +715,7 @@ export type CompanyComplianceDoc = {
 
 export type CompanyDetailVehicle = {
   id: string;
+  refCode?: string | null;
   label: string | null;
   registration: string;
   vehicleClass: string;
@@ -753,6 +754,7 @@ export type CompanyDetailDriver = {
 export type CompanyDetail = {
   company: {
     id: string;
+    refCode?: string | null;
     type: CompanyType;
     status: CompanyStatus;
     legalName: string;
@@ -884,6 +886,8 @@ export async function exportLeadsCsv(
 
 export type AdminJobListItem = {
   id: string;
+  refCode?: string | null;
+  poReference?: string | null;
   status: string;
   title: string | null;
   pricingModel: string;
@@ -1657,6 +1661,7 @@ export type SenderFinanceOverview = {
   };
   jobSpendHistory: Array<{
     jobId: string;
+    jobRefCode?: string | null;
     jobTitle: string;
     poReference?: string | null;
     createdAt: string;

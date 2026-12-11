@@ -11,9 +11,11 @@ import {
 } from '@/lib/api';
 import type { TripDocumentKind } from '@/lib/api/trips';
 import { LoadingBlock } from '@/components/status-blocks';
-import { Button, Notice, useToast } from '@/components/ui';
+import { Button, Notice, RefCodeBadge, StatusPill, useToast } from '@/components/ui';
 import { RouteMap, useTrackingSocket, type MapStopPin, type MapTruckPosition } from '@/features/maps';
 import { formatDollars } from '@/lib/currency';
+import { formatDateTime } from '@/lib/datetime';
+import { formatEnumLabel, tripStatusTone } from '@/lib/status-tone';
 import { formatStopNumber, formatStopTypeLabel } from '@/lib/trip-stops';
 import { AppRole } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
@@ -201,6 +203,130 @@ export function SenderTrackPage() {
         <Notice tone="error" className="mt-4">
           {getErrorDetail(track.error)}
         </Notice>
+      ) : null}
+
+      {data?.job ? (
+        <section className="clox-card mt-4 p-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-base font-bold text-clox-ink sm:text-lg">
+                  {data.job.title ?? t('jobs.fallbackTitle', { defaultValue: 'Freight shipment' })}
+                </h2>
+                <RefCodeBadge code={data.job.refCode} fallbackId={data.job.id} label="Job" />
+                {data.tripId ? (
+                  <RefCodeBadge code={data.tripRefCode} fallbackId={data.tripId} label="Trip" />
+                ) : null}
+              </div>
+              {data.job.poReference ? (
+                <p className="mt-1 font-mono text-xs text-clox-mute">
+                  PO / Consignment: <span className="font-semibold text-clox-ink">{data.job.poReference}</span>
+                </p>
+              ) : null}
+            </div>
+            {data.tripStatus ? (
+              <StatusPill tone={tripStatusTone(data.tripStatus)}>
+                {formatEnumLabel(data.tripStatus)}
+              </StatusPill>
+            ) : null}
+          </div>
+
+          <div className="mt-4 grid gap-4 border-t border-clox-border-soft pt-3.5 text-xs sm:grid-cols-3">
+            {/* 1. Pickup → Drop-off stops */}
+            <div className="sm:col-span-2 space-y-2">
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-clox-faint">
+                {t('track.routeStopsHeading', { defaultValue: 'Pickup & Drop-off' })}
+              </p>
+              <ol className="space-y-1.5">
+                {data.job.stops.map((stop, idx) => {
+                  const isPickup = String(stop.stopType).toUpperCase() === 'PICKUP';
+                  const placeParts = [
+                    stop.addressLine?.trim(),
+                    [stop.suburb, stop.state, stop.postcode].filter(Boolean).join(' '),
+                  ].filter(Boolean);
+                  return (
+                    <li key={stop.id ?? `${stop.stopType}-${idx}`} className="flex items-start gap-2">
+                      <span
+                        className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
+                          isPickup ? 'bg-emerald-500' : 'bg-clox-orange'
+                        }`}
+                        aria-hidden
+                      />
+                      <div className="min-w-0">
+                        <span className="font-semibold text-clox-ink">
+                          {formatStopTypeLabel(stop.stopType)}
+                          {data.job!.stops.length > 2 && stop.sequence != null
+                            ? ` #${formatStopNumber(stop.sequence)}`
+                            : ''}
+                          :
+                        </span>{' '}
+                        <span className="text-clox-mute">
+                          {placeParts.length > 0 ? placeParts.join(', ') : '—'}
+                        </span>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+              {data.job.pickupAt ? (
+                <p className="text-[11px] text-clox-faint">
+                  Scheduled pickup: {formatDateTime(data.job.pickupAt)}
+                </p>
+              ) : null}
+            </div>
+
+            {/* 2. Cargo, Vehicle & Receiver */}
+            <div className="space-y-2">
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-clox-faint">
+                {t('track.shipmentMetaHeading', { defaultValue: 'Load & Truck' })}
+              </p>
+              <div className="space-y-1 text-clox-mute">
+                {data.job.deadWeightKg != null ? (
+                  <p>
+                    <span className="font-semibold text-clox-ink">Weight:</span>{' '}
+                    {data.job.deadWeightKg.toLocaleString()} kg
+                  </p>
+                ) : null}
+                {data.vehicle ? (
+                  <p>
+                    <span className="font-semibold text-clox-ink">Truck:</span>{' '}
+                    {[data.vehicle.registration, data.vehicle.vehicleClass]
+                      .filter(Boolean)
+                      .join(' · ') || data.vehicle.label || 'Assigned'}
+                  </p>
+                ) : null}
+                {data.job.receiverName ? (
+                  <p>
+                    <span className="font-semibold text-clox-ink">Receiver:</span>{' '}
+                    {data.job.receiverName}
+                  </p>
+                ) : null}
+                {(data.job.loadTypes?.length || data.job.requiresDg || data.job.requiresReefer) ? (
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {(data.job.loadTypes ?? []).map((lt) => (
+                      <span
+                        key={lt}
+                        className="rounded bg-clox-surface-alt px-1.5 py-0.5 text-[10px] font-medium text-clox-ink"
+                      >
+                        {formatEnumLabel(lt)}
+                      </span>
+                    ))}
+                    {data.job.requiresDg ? (
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                        DG
+                      </span>
+                    ) : null}
+                    {data.job.requiresReefer ? (
+                      <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-900">
+                        Reefer
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        </section>
       ) : null}
 
       {data && !data.visible ? (

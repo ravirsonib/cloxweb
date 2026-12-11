@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { RoleBadge } from '@/components/ui';
 import type { IdentityMe } from '@/lib/api/identity.types';
-import { roleBadgeLabel } from '@/lib/role-theme';
 import { AppRole } from '@/shared/types';
 
 export type { IdentityMe };
@@ -49,7 +48,6 @@ export function IdentitySummary({
       <dl className="mt-4 grid gap-3 sm:grid-cols-2">
         <Row label={t('email')} value={me.email} />
         {me.phone ? <Row label={t('phone')} value={me.phone} /> : null}
-        <Row label={t('identity.role')} value={roleBadgeLabel(me.role)} />
         {me.kind === 'admin' ? (
           <Row label={t('identity.accountStatus')} value={humanStatus(me.active, t)} />
         ) : (

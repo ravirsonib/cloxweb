@@ -13,6 +13,7 @@ import {
   DataTable,
   Notice,
   PaginationBar,
+  RefCodeBadge,
   ResponsiveDataView,
   StatusFilterChips,
   StatusPill,
@@ -75,6 +76,8 @@ export function JobsListPage() {
     const searched = q
       ? items.filter((j) => {
           const haystack = [
+            j.refCode,
+            j.poReference,
             j.title,
             j.id,
             j.minVehicleClass,
@@ -178,22 +181,51 @@ export function JobsListPage() {
         </div>
         {(() => {
           const repeatAction = canRepeatOrRepostJob(j.status);
-          if (!repeatAction) return null;
+          const isInTransit = j.status === 'IN_TRANSIT';
+          const canTrack = Boolean(
+            isInTransit || j.assignment?.paidAndConfirmed || j.trip?.id,
+          );
+          if (!repeatAction && !canTrack) return null;
           return (
-            <div className="mt-2.5 flex justify-end border-t border-clox-border-soft pt-2">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  navigate(`/jobs/new?cloneFrom=${j.id}`);
-                }}
-                className="text-xs font-semibold text-clox-orange hover:underline"
-              >
-                {repeatAction === 'book_again'
-                  ? t('jobs.bookAgain', { defaultValue: 'Book again' })
-                  : t('jobs.repostJob', { defaultValue: 'Repost job' })}
-              </button>
+            <div className="mt-2.5 flex flex-wrap items-center justify-end gap-3 border-t border-clox-border-soft pt-2">
+              {canTrack ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    navigate(`/jobs/${j.id}/track`);
+                  }}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-clox-sm px-2.5 py-1 text-xs font-semibold transition',
+                    isInTransit
+                      ? 'bg-clox-orange text-white hover:bg-clox-orange-hover'
+                      : 'border border-clox-border bg-clox-surface-alt text-clox-ink hover:border-clox-orange hover:text-clox-orange',
+                  )}
+                >
+                  {isInTransit ? (
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 animate-pulse" aria-hidden />
+                  ) : null}
+                  {isInTransit
+                    ? t('jobs.trackLiveCta', { defaultValue: 'Track live →' })
+                    : t('jobs.trackShort', { defaultValue: 'Track →' })}
+                </button>
+              ) : null}
+              {repeatAction ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    navigate(`/jobs/new?cloneFrom=${j.id}`);
+                  }}
+                  className="text-xs font-semibold text-clox-orange hover:underline"
+                >
+                  {repeatAction === 'book_again'
+                    ? t('jobs.bookAgain', { defaultValue: 'Book again' })
+                    : t('jobs.repostJob', { defaultValue: 'Repost job' })}
+                </button>
+              ) : null}
             </div>
           );
         })()}
@@ -336,11 +368,11 @@ export function JobsListPage() {
                           to={`/jobs/${j.id}`}
                           className="font-medium text-clox-ink hover:text-clox-orange"
                         >
-                          {j.title ?? j.id.slice(0, 8)}
+                          {j.title ?? j.refCode ?? j.id.slice(0, 8)}
                         </Link>
-                        <p className="font-mono text-[11px] text-clox-faint">
-                          {j.id.slice(0, 8)}
-                        </p>
+                        <div className="mt-1">
+                          <RefCodeBadge code={j.refCode} fallbackId={j.id} />
+                        </div>
                         {formatPickupWhen(j.pickupAt) ? (
                           <p className="mt-0.5 text-[11px] text-clox-mute">
                             {t('jobs.pickupAtLine', {
@@ -385,18 +417,47 @@ export function JobsListPage() {
                       <td className="px-4 py-3 text-xs">
                         {(() => {
                           const repeatAction = canRepeatOrRepostJob(j.status);
-                          if (!repeatAction) {
+                          const isInTransit = j.status === 'IN_TRANSIT';
+                          const canTrack = Boolean(
+                            isInTransit || j.assignment?.paidAndConfirmed || j.trip?.id,
+                          );
+                          if (!repeatAction && !canTrack) {
                             return <span className="text-clox-faint">{t('dash')}</span>;
                           }
                           return (
-                            <Link
-                              to={`/jobs/new?cloneFrom=${j.id}`}
-                              className="font-semibold text-clox-orange hover:underline"
-                            >
-                              {repeatAction === 'book_again'
-                                ? t('jobs.bookAgain', { defaultValue: 'Book again' })
-                                : t('jobs.repostJob', { defaultValue: 'Repost job' })}
-                            </Link>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {canTrack ? (
+                                <Link
+                                  to={`/jobs/${j.id}/track`}
+                                  className={cn(
+                                    'inline-flex items-center gap-1.5 rounded-clox-sm px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition',
+                                    isInTransit
+                                      ? 'bg-clox-orange text-white hover:bg-clox-orange-hover'
+                                      : 'border border-clox-border bg-clox-surface-alt text-clox-ink hover:border-clox-orange hover:text-clox-orange',
+                                  )}
+                                >
+                                  {isInTransit ? (
+                                    <span
+                                      className="h-1.5 w-1.5 rounded-full bg-emerald-300 animate-pulse"
+                                      aria-hidden
+                                    />
+                                  ) : null}
+                                  {isInTransit
+                                    ? t('jobs.trackLiveCta', { defaultValue: 'Track live →' })
+                                    : t('jobs.trackShort', { defaultValue: 'Track →' })}
+                                </Link>
+                              ) : null}
+                              {repeatAction ? (
+                                <Link
+                                  to={`/jobs/new?cloneFrom=${j.id}`}
+                                  className="font-semibold text-clox-orange whitespace-nowrap hover:underline"
+                                >
+                                  {repeatAction === 'book_again'
+                                    ? t('jobs.bookAgain', { defaultValue: 'Book again' })
+                                    : t('jobs.repostJob', { defaultValue: 'Repost job' })}
+                                </Link>
+                              ) : null}
+                            </div>
                           );
                         })()}
                       </td>

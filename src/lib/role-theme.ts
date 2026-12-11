@@ -37,17 +37,17 @@ export function isCabTheme(theme: RoleTheme): boolean {
 export function roleBadgeLabel(role: string | null | undefined): string {
   switch (role) {
     case AdminRole.SUPER_ADMIN:
-      return 'Super · National';
+      return 'Super Admin';
     case AdminRole.STATE_MASTER:
-      return 'State scope';
+      return 'State Master';
     case AdminRole.LOCAL_BDE:
-      return 'Local scope';
+      return 'Local BDE';
     case AppRole.SENDER:
       return 'Sender';
     case AppRole.TRANSPORT_COMPANY:
       return 'Carrier';
     case AppRole.DRIVER:
-      return 'Driver · Cab';
+      return 'Driver';
     default:
       return role || 'CLOX';
   }

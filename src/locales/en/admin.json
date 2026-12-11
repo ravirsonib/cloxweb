@@ -75,7 +75,7 @@
     "auditTitle": "Activity log",
     "auditSubtitle": "{{count}} events · lead creates, status changes, notes, and auth",
     "allActions": "All actions",
-    "leadIdPlaceholder": "Filter by lead UUID…",
+    "leadIdPlaceholder": "Filter by lead ID…",
     "noAudit": "No audit events match these filters.",
     "noAuditDetails": "No extra details for this event.",
     "colDetails": "Details",

@@ -14,6 +14,7 @@ import {
   Notice,
   PaginationBar,
   PhoneLink,
+  RefCodeBadge,
   ResponsiveDataView,
   Select,
   StatusPill,
@@ -244,7 +245,7 @@ export function CustomersPage() {
       const bonus = policy.bonusPercent ?? 0;
       const effective = policy.effectiveCarrierPercent ?? policy.nationalCarrierPercent;
       return t('companies.listUpliftBadge', {
-        defaultValue: `Preferred · ${effective}% (+${bonus})`,
+        defaultValue: `Custom share · ${effective}% (+${bonus}%)`,
         effective,
         bonus,
       });
@@ -358,6 +359,12 @@ export function CustomersPage() {
             >
               {row.legalName}
             </Link>
+            <div className="mt-1">
+              <RefCodeBadge
+                code={(row as { refCode?: string | null }).refCode}
+                fallbackId={row.id}
+              />
+            </div>
             {row.tradingName ? (
               <p
                 className="break-words text-xs leading-snug text-clox-faint [overflow-wrap:anywhere]"
@@ -528,7 +535,7 @@ export function CustomersPage() {
           </option>
           <option value="custom">
             {type === CompanyType.CARRIER
-              ? t('companies.policyFilterUplift', { defaultValue: 'Has uplift only' })
+              ? t('companies.policyFilterUplift', { defaultValue: 'Custom payout share only' })
               : t('companies.policyFilterFee', { defaultValue: 'Has custom fee only' })}
           </option>
         </Select>
@@ -642,6 +649,12 @@ export function CustomersPage() {
                         >
                           {row.legalName}
                         </Link>
+                        <div className="mt-1">
+                          <RefCodeBadge
+                            code={(row as { refCode?: string | null }).refCode}
+                            fallbackId={row.id}
+                          />
+                        </div>
                         {row.tradingName ? (
                           <div className="text-xs text-clox-faint">{row.tradingName}</div>
                         ) : null}

@@ -3,7 +3,9 @@ import { http } from '@/lib/http';
 
 export type TripSummary = {
   id: string;
+  refCode?: string | null;
   jobId: string;
+  jobRefCode?: string | null;
   status: string;
   safetyPassedAt: string | null;
   driverInductionConfirmedAt?: string | null;
@@ -130,10 +132,16 @@ export type SenderTrack = {
   message?: string;
   code?: string;
   tripId?: string;
+  tripRefCode?: string | null;
   onBreak?: boolean;
   etaPaused?: boolean;
   tripStatus?: string;
   startedAt?: string;
+  vehicle?: {
+    label: string | null;
+    registration: string | null;
+    vehicleClass: string | null;
+  } | null;
   latest?: { lat: number; lng: number; recordedAt: string } | null;
   locations?: Array<{ lat: number; lng: number; recordedAt: string }>;
   route?: {
@@ -147,10 +155,22 @@ export type SenderTrack = {
   nextStopId?: string | null;
   job?: {
     id: string;
+    refCode?: string | null;
+    poReference?: string | null;
     title: string | null;
+    pricingModel?: string | null;
+    pickupAt?: string | null;
+    deadWeightKg?: number | null;
+    receiverName?: string | null;
+    loadTypes?: string[];
+    requiresDg?: boolean;
+    requiresReefer?: boolean;
     stops: Array<{
       id?: string;
+      addressLine?: string | null;
       suburb: string | null;
+      state?: string | null;
+      postcode?: string | null;
       stopType: string;
       sequence?: number;
       lat?: number | null;

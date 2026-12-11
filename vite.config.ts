@@ -24,7 +24,7 @@ export default defineConfig({
         name: 'CLOX',
         short_name: 'CLOX',
         description:
-          'CLOX platform PWA — sender, carrier, driver, and ops verification against the live API.',
+          'CLOX — Australian heavy-vehicle freight marketplace, compliance, and live trip tracking.',
         theme_color: '#0A1F3C',
         background_color: '#020617',
         display: 'standalone',

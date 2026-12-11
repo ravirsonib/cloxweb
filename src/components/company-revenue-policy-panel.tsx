@@ -179,14 +179,15 @@ export function CompanyRevenuePolicyPanel({ companyId, companyType }: Props) {
         <div>
           <h2 className="font-display text-base font-semibold text-clox-ink">
             {isCarrier
-              ? t('companies.revenueUpliftTitle', { defaultValue: 'Carrier revenue uplift' })
+              ? t('companies.revenueUpliftTitle', { defaultValue: 'Carrier payout share' })
               : t('companies.senderFeeTitle', { defaultValue: 'Sender platform fee override' })}
           </h2>
           <p className="mt-1 text-xs text-clox-mute">
             {isCarrier
               ? t('companies.revenueUpliftHint', {
-                  defaultValue: `National carrier share is ${nationalCarrier}%. Bonus points raise this carrier’s share (CLOX pool shrinks).`,
+                  defaultValue: `Standard national carrier payout is ${nationalCarrier}% (CLOX keeps ${nationalClox}%). Add extra % below to increase this carrier’s payout share — the extra % comes directly from CLOX’s share.`,
                   nationalCarrier,
+                  nationalClox,
                 })
               : t('companies.senderFeeHint', {
                   defaultValue:
@@ -197,7 +198,8 @@ export function CompanyRevenuePolicyPanel({ companyId, companyType }: Props) {
         {isCarrier && bonusPoints > 0 ? (
           <StatusPill tone="info">
             {t('companies.primeUplift', {
-              defaultValue: `Preferred +${bonusPoints}%`,
+              defaultValue: `Custom share · ${previewEffective}% (+${bonusPoints}%)`,
+              effective: previewEffective,
               bonus: bonusPoints,
             })}
           </StatusPill>
@@ -220,21 +222,31 @@ export function CompanyRevenuePolicyPanel({ companyId, companyType }: Props) {
             </p>
             <p>
               {t('companies.carrierEffectiveLine', {
-                defaultValue: `Carrier ${previewEffective}% (= national ${nationalCarrier}% + ${bonusPoints}) · CLOX ${previewClox}%`,
+                defaultValue:
+                  bonusPoints > 0
+                    ? `Carrier gets ${previewEffective}% (${nationalCarrier}% standard + ${bonusPoints}% extra) · CLOX keeps ${previewClox}%`
+                    : `Carrier gets ${previewEffective}% (standard national split) · CLOX keeps ${previewClox}%`,
                 effective: previewEffective,
                 national: nationalCarrier,
                 bonus: bonusPoints,
                 clox: previewClox,
               })}
             </p>
+            <p className="font-mono text-[11px] text-clox-ink">
+              {t('companies.carrierExampleLine', {
+                defaultValue: `Example on a $1,000 freight job: Carrier gets $${previewEffective * 10} · CLOX keeps $${previewClox * 10}`,
+                carrierDollars: previewEffective * 10,
+                cloxDollars: previewClox * 10,
+              })}
+            </p>
             <p className="text-clox-mute">
               {bonusPoints > 0
                 ? t('companies.sourceOverride', {
-                    defaultValue: `Source: published uplift${latestUplift ? ` from ${formatDateTime(latestUplift.effectiveFrom)}` : ''}`,
+                    defaultValue: `Source: custom carrier share override${latestUplift ? ` from ${formatDateTime(latestUplift.effectiveFrom)}` : ''}`,
                     at: latestUplift ? formatDateTime(latestUplift.effectiveFrom) : '',
                   })
                 : t('companies.sourceNational', {
-                    defaultValue: 'Source: platform national split (no uplift)',
+                    defaultValue: 'Source: standard national split (no override)',
                   })}
             </p>
           </div>
@@ -242,11 +254,11 @@ export function CompanyRevenuePolicyPanel({ companyId, companyType }: Props) {
           <div className="grid gap-3 sm:grid-cols-2">
             <Field
               label={t('companies.bonusPercent', {
-                defaultValue: `Bonus points (0–${maxBonus})`,
+                defaultValue: `Extra carrier share % (0–${maxBonus}%)`,
                 max: maxBonus,
               })}
               hint={t('companies.bonusPercentHint', {
-                defaultValue: `Added to national Carrier ${nationalCarrier}%. Max keeps CLOX ≥ ${minPlatformPercent}%.`,
+                defaultValue: `Added directly to the ${nationalCarrier}% standard share (e.g. entering 5 gives ${nationalCarrier}% + 5% = ${Math.min(100 - minPlatformPercent, nationalCarrier + 5)}% to carrier). CLOX minimum stays ≥ ${minPlatformPercent}%.`,
                 nationalCarrier,
                 min: minPlatformPercent,
                 maxBonus,
@@ -257,7 +269,7 @@ export function CompanyRevenuePolicyPanel({ companyId, companyType }: Props) {
               error={
                 bonus !== '' && !isBonusValid
                   ? t('companies.bonusPercentInvalid', {
-                      defaultValue: `Enter an integer from 0 to ${maxBonus}`,
+                      defaultValue: `Enter a whole percentage from 0 to ${maxBonus}`,
                       max: maxBonus,
                     })
                   : undefined
@@ -276,8 +288,8 @@ export function CompanyRevenuePolicyPanel({ companyId, companyType }: Props) {
               label={t('companies.upliftAfter', {
                 defaultValue:
                   bonusPoints > 0
-                    ? `This carrier: +${bonusPoints}% → Carrier ${previewEffective}% · CLOX ${previewClox}%`
-                    : `This carrier: Carrier ${previewEffective}% · CLOX ${previewClox}% (national)`,
+                    ? `This carrier: ${previewEffective}% (${nationalCarrier}% + ${bonusPoints}% extra) · CLOX ${previewClox}%`
+                    : `This carrier: ${previewEffective}% · CLOX ${previewClox}% (standard)`,
                 bonus: bonusPoints,
                 carrier: previewEffective,
                 clox: previewClox,
@@ -286,7 +298,7 @@ export function CompanyRevenuePolicyPanel({ companyId, companyType }: Props) {
             {wasCapped ? (
               <p className="text-xs font-medium text-[var(--status-warn)]">
                 {t('companies.upliftCapped', {
-                  defaultValue: `Capped by Min CLOX pool ${minPlatformPercent}% — carrier cannot go above ${100 - minPlatformPercent}%.`,
+                  defaultValue: `Capped by minimum CLOX share (${minPlatformPercent}%) — carrier cannot exceed ${100 - minPlatformPercent}%.`,
                   min: minPlatformPercent,
                   maxCarrier: 100 - minPlatformPercent,
                 })}
@@ -294,7 +306,7 @@ export function CompanyRevenuePolicyPanel({ companyId, companyType }: Props) {
             ) : bonusPoints > 0 ? (
               <p className="text-xs text-clox-mute">
                 {t('companies.effectivePreview', {
-                  defaultValue: `National is ${nationalCarrier}% / ${nationalClox}%. Bonus moves ${bonusPoints} points from CLOX to this carrier.`,
+                  defaultValue: `Standard split is ${nationalCarrier}% carrier / ${nationalClox}% CLOX. Adding +${bonusPoints}% extra shifts ${bonusPoints}% directly from CLOX to this carrier.`,
                   nationalCarrier,
                   nationalClox,
                   bonus: bonusPoints,
@@ -312,7 +324,7 @@ export function CompanyRevenuePolicyPanel({ companyId, companyType }: Props) {
             >
               {publishUplift.isPending
                 ? t('saving')
-                : t('companies.publishUplift', { defaultValue: 'Publish uplift' })}
+                : t('companies.publishUplift', { defaultValue: 'Save carrier share' })}
             </Button>
             {bonusPoints > 0 ? (
               <Button
@@ -321,7 +333,10 @@ export function CompanyRevenuePolicyPanel({ companyId, companyType }: Props) {
                 disabled={publishUplift.isPending}
                 onClick={() => publishUplift.mutate(0)}
               >
-                {t('companies.clearUplift', { defaultValue: 'Clear uplift (back to national)' })}
+                {t('companies.clearUplift', {
+                  defaultValue: `Reset to standard ${nationalCarrier}%`,
+                  nationalCarrier,
+                })}
               </Button>
             ) : null}
           </div>

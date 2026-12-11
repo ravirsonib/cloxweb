@@ -36,6 +36,7 @@ import {
   LockedCta,
   Notice,
   PaginationBar,
+  RefCodeBadge,
   useToast,
   Select,
   StatusPill,
@@ -1528,6 +1529,8 @@ export function DriverTripDetailPage() {
         <h1 className="font-display text-2xl font-bold text-clox-ink">
           {tripData.job?.title ?? t('trips.fallbackTitle')}
         </h1>
+        <RefCodeBadge code={tripData.refCode} fallbackId={tripData.id} label="Trip" />
+        <RefCodeBadge code={tripData.jobRefCode} fallbackId={tripData.jobId} label="Job" />
         {tripData.job?.pricingModel === 'HOURLY' ? (
           <span className="inline-flex items-center rounded-full border border-[var(--status-info-bd)] bg-[var(--status-info-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-info)]">
             Hourly Basis (Min 4.0 hrs{tripData.job.hourlyPattern ? ` · Pattern ${tripData.job.hourlyPattern}` : ''})

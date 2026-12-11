@@ -5,8 +5,8 @@ import { IdentitySummary } from '@/components/identity-summary';
 import { DashboardPage } from '@/pages/dashboard-page';
 import { StateMasterDashboard, LocalBdeDashboard } from '@/pages/ops-dashboard-pages';
 import { LoadingBlock } from '@/components/status-blocks';
-import { Notice, RoleBadge, dataCardClassName } from '@/components/ui';
-import { getErrorDetail, getIdentityMe } from '@/lib/api';
+import { Notice, dataCardClassName } from '@/components/ui';
+import { getErrorDetail, getIdentityMe, listSenderJobs } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { DRIVER_DOCS_ICON, navIconForPath } from '@/lib/nav-icons';
 import { AdminRole, AppRole } from '@/shared/types';
@@ -60,6 +60,15 @@ function RoleHomePage() {
     queryFn: () => getIdentityMe(),
   });
 
+  const senderJobs = useQuery({
+    queryKey: ['jobs', 'sender'],
+    queryFn: () => listSenderJobs(),
+    enabled: role === AppRole.SENDER,
+    staleTime: 30_000,
+  });
+
+  const inTransitJobs = (senderJobs.data ?? []).filter((j) => j.status === 'IN_TRANSIT');
+
   const isOps = role === AdminRole.STATE_MASTER || role === AdminRole.LOCAL_BDE;
   const isMarketplace =
     role === AppRole.SENDER ||
@@ -88,7 +97,6 @@ function RoleHomePage() {
         <h1 className="font-display text-2xl font-bold text-clox-ink sm:text-3xl">
           {t('home.title')}
         </h1>
-        <RoleBadge role={role} />
       </div>
       <p className="mt-2 text-sm text-clox-mute">
         {t('home.signedInAs')} <span className="font-medium text-clox-ink">{email}</span>
@@ -107,6 +115,43 @@ function RoleHomePage() {
       ) : null}
 
       {me.data ? <IdentitySummary me={me.data} className="clox-card mt-6 p-5" /> : null}
+
+      {role === AppRole.SENDER && inTransitJobs.length > 0 ? (
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-clox-md border border-clox-orange/40 bg-orange-50/70 px-4 py-3.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500 animate-pulse"
+              aria-hidden
+            />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-clox-ink">
+                {inTransitJobs.length === 1
+                  ? t('home.oneShipmentInTransit', {
+                      defaultValue: '1 shipment currently in transit',
+                    })
+                  : t('home.manyShipmentsInTransit', {
+                      count: inTransitJobs.length,
+                      defaultValue: `${inTransitJobs.length} shipments currently in transit`,
+                    })}
+              </p>
+              <p className="truncate text-xs text-clox-mute">
+                {inTransitJobs[0]?.refCode ? `${inTransitJobs[0].refCode} · ` : ''}
+                {inTransitJobs[0]?.title ?? ''}
+              </p>
+            </div>
+          </div>
+          <Link
+            to={
+              inTransitJobs.length === 1
+                ? `/jobs/${inTransitJobs[0]!.id}/track`
+                : '/jobs'
+            }
+            className="clox-btn clox-btn-cta shrink-0 text-xs"
+          >
+            {t('jobs.trackLiveCta', { defaultValue: 'Track live →' })}
+          </Link>
+        </div>
+      ) : null}
 
       <h2 className="mt-8 font-display text-lg font-semibold text-clox-ink">
         {t('home.shortcuts')}

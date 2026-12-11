@@ -53,6 +53,7 @@ export {
 } from './ready-checklist';
 export { ToastProvider, useToast, type ToastInput, type ToastTone } from './toast';
 export { RoleBadge } from './role-badge';
+export { RefCodeBadge, type RefCodeBadgeProps } from './ref-code-badge';
 export { StatusFilterChips } from './status-filter-chips';
 export { DropdownMenu, type DropdownMenuItem, type DropdownMenuProps } from './dropdown-menu';
 export { StatusPill, type StatusPillTone } from './status-pill';

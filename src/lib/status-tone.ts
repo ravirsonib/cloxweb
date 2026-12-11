@@ -135,3 +135,72 @@ export function tripStatusTone(status: string): StatusTone {
       return 'neutral';
   }
 }
+
+const ENUM_ACRONYMS = new Set([
+  'ABN',
+  'ACN',
+  'AFM',
+  'AU',
+  'BDE',
+  'BFM',
+  'COI',
+  'DG',
+  'EWD',
+  'GPS',
+  'GST',
+  'HVNL',
+  'ID',
+  'KM',
+  'KYB',
+  'KYC',
+  'NHVR',
+  'PDF',
+  'POD',
+  'RCTI',
+  'RWC',
+  'SCA',
+  'SLA',
+]);
+
+const ENUM_EXACT_OVERRIDES: Record<string, string> = {
+  UNAVAILABLE_DRIVER_UNAVAILABLE: 'Driver unavailable',
+  MISMATCH_DETECTED: 'Mismatch detected',
+  LEDGER_MISMATCH: 'Ledger mismatch',
+  PENDING_REVIEW: 'Pending review',
+  INFO_REQUESTED: 'Info requested',
+  IN_TRANSIT: 'In transit',
+  AT_PICKUP: 'At pickup',
+  AT_DROPOFF: 'At drop-off',
+  EN_ROUTE_PICKUP: 'En route to pickup',
+  PENDING_GATES: 'Pending gates',
+  ON_BREAK: 'On break',
+  ON_TRIP: 'On trip',
+};
+
+/**
+ * Shared human-readable formatter for backend SCREAMING_SNAKE_CASE enums.
+ * Preserves AU freight acronyms (ABN, COI, RWC, POD, EWD, NHVR, GST, etc.).
+ */
+export function formatEnumLabel(
+  value: string | null | undefined,
+  fallback = '—',
+): string {
+  const raw = value?.trim();
+  if (!raw) return fallback;
+  const upper = raw.toUpperCase();
+  if (ENUM_EXACT_OVERRIDES[upper]) return ENUM_EXACT_OVERRIDES[upper];
+  const words = raw
+    .replace(/[_-]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return fallback;
+  return words
+    .map((word, idx) => {
+      const upperWord = word.toUpperCase();
+      if (ENUM_ACRONYMS.has(upperWord)) return upperWord;
+      const lower = word.toLowerCase();
+      return idx === 0 ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower;
+    })
+    .join(' ');
+}

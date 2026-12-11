@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { MapPin } from 'lucide-react';
 import { searchAuLocalities, type AuLocality } from '@/lib/api';
 
@@ -14,10 +14,13 @@ type Props = {
  * suburb, state, postcode, and accurate locality coordinates in one click.
  */
 export function AuLocalityPicker({ state, placeholder, onSelect }: Props) {
+  const listboxId = useId();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<AuLocality[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [loadError, setLoadError] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -25,10 +28,12 @@ export function AuLocalityPicker({ state, placeholder, onSelect }: Props) {
     if (trimmed.length < 1) {
       setResults([]);
       setLoading(false);
+      setLoadError(false);
       return;
     }
     let cancelled = false;
     setLoading(true);
+    setLoadError(false);
     const timer = window.setTimeout(() => {
       searchAuLocalities({
         q: trimmed,
@@ -38,10 +43,14 @@ export function AuLocalityPicker({ state, placeholder, onSelect }: Props) {
         .then((items) => {
           if (cancelled) return;
           setResults(items);
+          setActiveIndex(0);
           setOpen(true);
         })
         .catch(() => {
-          if (!cancelled) setResults([]);
+          if (!cancelled) {
+            setResults([]);
+            setLoadError(true);
+          }
         })
         .finally(() => {
           if (!cancelled) setLoading(false);
@@ -52,6 +61,13 @@ export function AuLocalityPicker({ state, placeholder, onSelect }: Props) {
       window.clearTimeout(timer);
     };
   }, [query, state]);
+
+  function selectLocality(item: AuLocality) {
+    onSelect(item);
+    setQuery('');
+    setResults([]);
+    setOpen(false);
+  }
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
@@ -73,7 +89,14 @@ export function AuLocalityPicker({ state, placeholder, onSelect }: Props) {
         <input
           type="search"
           name="au-locality-quickfill"
-          autoComplete="new-password"
+          role="combobox"
+          aria-expanded={open && query.trim().length >= 1}
+          aria-controls={listboxId}
+          aria-autocomplete="list"
+          aria-activedescendant={
+            open && results[activeIndex] ? `${listboxId}-opt-${activeIndex}` : undefined
+          }
+          autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
           value={query}
@@ -84,28 +107,55 @@ export function AuLocalityPicker({ state, placeholder, onSelect }: Props) {
           onFocus={() => {
             if (results.length > 0) setOpen(true);
           }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              setOpen(false);
+            } else if (e.key === 'ArrowDown' && results.length > 0) {
+              e.preventDefault();
+              setOpen(true);
+              setActiveIndex((prev) => (prev + 1) % results.length);
+            } else if (e.key === 'ArrowUp' && results.length > 0) {
+              e.preventDefault();
+              setOpen(true);
+              setActiveIndex((prev) => (prev - 1 + results.length) % results.length);
+            } else if (e.key === 'Enter' && open && results[activeIndex]) {
+              e.preventDefault();
+              selectLocality(results[activeIndex]!);
+            } else if (e.key === 'Tab') {
+              setOpen(false);
+            }
+          }}
           placeholder={placeholder ?? 'Quick-fill suburb or postcode (e.g. Mildura or 3500)…'}
-          className="w-full rounded-clox-sm border border-clox-border bg-clox-surface py-1.5 pl-8 pr-3 text-xs text-clox-ink placeholder:text-clox-faint focus:border-clox-orange focus:outline-none"
+          className="w-full rounded-clox-sm border border-clox-border bg-clox-surface py-1.5 pl-8 pr-3 text-base sm:text-xs text-clox-ink placeholder:text-clox-faint focus:border-clox-orange focus:outline-none"
         />
       </div>
       {open && query.trim().length >= 1 ? (
-        <div className="absolute z-30 mt-1 max-h-52 w-full overflow-y-auto rounded-clox-sm border border-clox-border bg-clox-surface shadow-clox-2">
+        <div
+          id={listboxId}
+          role="listbox"
+          className="absolute z-30 mt-1 max-h-52 w-full overflow-y-auto rounded-clox-sm border border-clox-border bg-clox-surface shadow-clox-2"
+        >
           {loading ? (
             <div className="px-3 py-2 text-xs text-clox-mute">Searching AU localities…</div>
+          ) : loadError ? (
+            <div className="px-3 py-2 text-xs text-red-600">
+              Could not load suburbs right now. Enter suburb and postcode manually below.
+            </div>
           ) : results.length === 0 ? (
             <div className="px-3 py-2 text-xs text-clox-mute">No matching suburb or postcode.</div>
           ) : (
-            results.map((item) => (
+            results.map((item, idx) => (
               <button
                 key={`${item.postcode}-${item.suburb}-${item.state}`}
+                id={`${listboxId}-opt-${idx}`}
                 type="button"
-                onClick={() => {
-                  onSelect(item);
-                  setQuery('');
-                  setResults([]);
-                  setOpen(false);
-                }}
-                className="flex w-full items-center justify-between px-3 py-2 text-left text-xs text-clox-ink hover:bg-clox-orange/10"
+                role="option"
+                aria-selected={idx === activeIndex}
+                onMouseEnter={() => setActiveIndex(idx)}
+                onClick={() => selectLocality(item)}
+                className={`flex w-full items-center justify-between px-3 py-2 text-left text-xs text-clox-ink hover:bg-clox-orange/10 ${
+                  idx === activeIndex ? 'bg-clox-orange/10' : ''
+                }`}
               >
                 <span className="font-medium">{item.suburb}</span>
                 <span className="font-mono text-[11px] text-clox-mute">

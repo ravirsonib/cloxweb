@@ -17,11 +17,13 @@ import { EmptyBlock, LoadingBlock } from '@/components/status-blocks';
 import {
   Button,
   DataCardList,
+  Modal,
   Notice,
   PaginationBar,
   RoleBadge,
   Select,
   StatusPill,
+  TextArea,
   dataCardClassName,
   useClientPagination,
   useConfirm,
@@ -808,50 +810,50 @@ export function OpsDisputeDetailPage() {
       </div>
 
       {/* Escalation Modal */}
-      {showEscalateModal ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-            <h3 className="font-display text-lg font-bold text-clox-ink">
-              {role === AdminRole.LOCAL_BDE
-                ? 'Escalate Dispute to State Master'
-                : 'Escalate Dispute to Super Admin (National)'}
-            </h3>
-            <p className="mt-1 text-xs text-clox-mute">
-              Provide context and justification for escalating this case to higher governance.
-            </p>
-
-            <textarea
-              rows={4}
-              value={escalationNote}
-              onChange={(e) => setEscalationNote(e.target.value)}
-              placeholder="Explain why local/state resolution could not be achieved..."
-              className="mt-3 w-full rounded-lg border border-clox-border p-3 text-xs text-clox-ink focus:border-clox-accent focus:outline-none"
-            />
-
-            <div className="mt-4 flex justify-end gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setShowEscalateModal(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                disabled={escalateMutation.isPending}
-                onClick={() =>
-                  escalateMutation.mutate(
-                    role === AdminRole.LOCAL_BDE ? 'STATE' : 'SUPER',
-                  )
-                }
-              >
-                {escalateMutation.isPending ? 'Escalating...' : 'Confirm Escalation'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <Modal
+        open={showEscalateModal}
+        onClose={() => setShowEscalateModal(false)}
+        busy={escalateMutation.isPending}
+        size="md"
+        title={
+          role === AdminRole.LOCAL_BDE
+            ? 'Escalate Dispute to State Master'
+            : 'Escalate Dispute to Super Admin (National)'
+        }
+        description="Provide context and justification for escalating this case to higher governance."
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={escalateMutation.isPending}
+              onClick={() => setShowEscalateModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={escalateMutation.isPending}
+              onClick={() =>
+                escalateMutation.mutate(
+                  role === AdminRole.LOCAL_BDE ? 'STATE' : 'SUPER',
+                )
+              }
+            >
+              {escalateMutation.isPending ? 'Escalating...' : 'Confirm Escalation'}
+            </Button>
+          </>
+        }
+      >
+        <TextArea
+          label="Escalation justification"
+          rows={4}
+          value={escalationNote}
+          onChange={(e) => setEscalationNote(e.target.value)}
+          placeholder="Explain why local/state resolution could not be achieved..."
+        />
+      </Modal>
     </div>
   );
 }

@@ -14,6 +14,7 @@ import {
   ChoiceCheck,
   DataTable,
   Field,
+  Modal,
   Notice,
   Select,
   StatusPill,
@@ -22,7 +23,6 @@ import {
   useToast,
 } from '@/components/ui';
 import { EmptyBlock, LoadingBlock } from '@/components/status-blocks';
-import { X } from 'lucide-react';
 import { LICENCE_CLASSES } from '@/lib/validation';
 import { AdminRole, type VehicleClassDto } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
@@ -534,42 +534,30 @@ export function AdminVehicleClassesPage() {
         </DataTable>
       )}
 
-      {modalMode ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="relative w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-clox-lg border border-clox-border bg-clox-surface p-6 shadow-xl">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="font-display text-xl font-bold text-clox-ink">
-                  {modalMode === 'CREATE'
-                    ? t('adminVehicleClasses.createTitle', { defaultValue: 'Add New Vehicle Class' })
-                    : t('adminVehicleClasses.editTitle', {
-                        code: selectedClass?.code,
-                        defaultValue: `Edit Vehicle Class: ${selectedClass?.code}`,
-                      })}
-                </h2>
-                <p className="mt-1 text-xs text-clox-mute">
-                  {t('adminVehicleClasses.modalSubtitle', {
-                    defaultValue: 'Configure load thresholds and dimension limits for auto-suggestion.',
-                  })}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setModalMode(null)}
-                className="rounded-clox-sm p-1.5 text-clox-mute hover:bg-clox-surface-alt hover:text-clox-ink transition-colors focus:outline-none focus:ring-2 focus:ring-clox-accent"
-                aria-label={t('close', { defaultValue: 'Close' })}
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      <Modal
+        open={Boolean(modalMode)}
+        onClose={() => setModalMode(null)}
+        busy={createMutation.isPending || updateMutation.isPending}
+        size="xl"
+        title={
+          modalMode === 'CREATE'
+            ? t('adminVehicleClasses.createTitle', { defaultValue: 'Add New Vehicle Class' })
+            : t('adminVehicleClasses.editTitle', {
+                code: selectedClass?.code,
+                defaultValue: `Edit Vehicle Class: ${selectedClass?.code}`,
+              })
+        }
+        description={t('adminVehicleClasses.modalSubtitle', {
+          defaultValue: 'Configure load thresholds and dimension limits for auto-suggestion.',
+        })}
+      >
+        {formError ? (
+          <Notice tone="error" className="mb-4">
+            {formError}
+          </Notice>
+        ) : null}
 
-            {formError ? (
-              <Notice tone="error" className="mt-4">
-                {formError}
-              </Notice>
-            ) : null}
-
-            <form onSubmit={handleFormSubmit} className="mt-4 space-y-4">
+        <form onSubmit={handleFormSubmit} className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field
                   label={t('adminVehicleClasses.codeLabel', { defaultValue: 'Class Code' })}
@@ -861,9 +849,7 @@ export function AdminVehicleClassesPage() {
                 </Button>
               </div>
             </form>
-          </div>
-        </div>
-      ) : null}
+      </Modal>
     </div>
   );
 }

@@ -244,6 +244,10 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
 
   function onTriggerKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
     if (disabled) return;
+    if (event.key === 'Tab' && open) {
+      setOpen(false);
+      return;
+    }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       if (!open) {
@@ -277,6 +281,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
       event.preventDefault();
       const option = options[activeIndex];
       if (option && !option.disabled) commit(option.value);
+    } else if (event.key === 'Tab') {
+      setOpen(false);
     }
   }
 

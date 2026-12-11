@@ -783,7 +783,7 @@ export function AdminRateFloorPage() {
           >
             {overridesSort.sortedRows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-xs text-clox-faint">
+                <td colSpan={6} className="px-4 py-6 text-center text-xs text-clox-faint">
                   {t('adminRateFloor.noOverrides', { defaultValue: 'No rate-floor overrides found.' })}
                 </td>
               </tr>
@@ -1033,7 +1033,13 @@ export function AdminRateFloorPage() {
             sortKeys={['when', 'result', 'jobId', 'floor', 'offered']}
             sort={checksSort}
           >
-            {checksSort.sortedRows.map((row) => (
+            {checksSort.sortedRows.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-6 text-center text-xs text-clox-faint">
+                  {t('adminRateFloor.noChecks', { defaultValue: 'No rate-floor check audit rows found.' })}
+                </td>
+              </tr>
+            ) : checksSort.sortedRows.map((row) => (
               <tr key={row.id} className="border-t border-clox-border-soft hover:bg-clox-surface-alt/30">
                 <td className="px-4 py-2.5 text-xs">
                   {new Date(row.createdAt).toLocaleString()}
@@ -1124,7 +1130,13 @@ export function AdminRateFloorPage() {
             sortKeys={['week', 'diesel', 'note', 'entered']}
             sort={fuelSort}
           >
-            {fuelSort.sortedRows.map((row) => (
+            {fuelSort.sortedRows.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="px-4 py-6 text-center text-xs text-clox-faint">
+                  {t('adminRateFloor.noFuelEntries', { defaultValue: 'No weekly diesel entries recorded yet.' })}
+                </td>
+              </tr>
+            ) : fuelSort.sortedRows.map((row) => (
               <tr key={row.id} className="border-t border-clox-border-soft hover:bg-clox-surface-alt/30">
                 <td className="px-4 py-2.5 font-mono text-xs">{row.weekStart}</td>
                 <td className="px-4 py-2.5 text-right font-mono tabular-nums">{row.dieselCpl}</td>

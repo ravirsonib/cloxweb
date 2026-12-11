@@ -12,9 +12,12 @@ import {
 import {
   Button,
   DataCard,
+  Field,
+  Modal,
   Notice,
   PaginationBar,
   StatusPill,
+  TextArea,
   useClientPagination,
   useConfirm,
   useToast,
@@ -228,64 +231,56 @@ export function SurchargesPage() {
       )}
 
       {/* Dispute Modal */}
-      {disputeRow ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-            <h3 className="font-display text-lg font-bold text-clox-ink">
-              Dispute {kindLabel(disputeRow.kind, t)}
-            </h3>
-            <p className="mt-1 text-xs text-clox-mute">
-              Disputing this charge of {formatDollars(disputeRow.amountIncGstCents)} will open a review ticket with operations.
-            </p>
-
-            <div className="mt-4 space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-clox-faint uppercase tracking-wider">
-                  Reason for Dispute *
-                </label>
-                <input
-                  type="text"
-                  value={disputeReason}
-                  onChange={(e) => setDisputeReason(e.target.value)}
-                  placeholder="e.g. Site was accessible, driver arrived early"
-                  className="mt-1 w-full rounded-lg border border-clox-border p-2.5 text-xs text-clox-ink focus:border-clox-accent focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-clox-faint uppercase tracking-wider">
-                  Detailed Explanation *
-                </label>
-                <textarea
-                  rows={4}
-                  value={disputeDescription}
-                  onChange={(e) => setDisputeDescription(e.target.value)}
-                  placeholder="Provide timestamps, dock evidence or explanation..."
-                  className="mt-1 w-full rounded-lg border border-clox-border p-2.5 text-xs text-clox-ink focus:border-clox-accent focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="mt-5 flex justify-end gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setDisputeRow(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="cta"
-                size="sm"
-                disabled={!disputeReason.trim() || !disputeDescription.trim() || disputeMutation.isPending}
-                onClick={() => disputeMutation.mutate()}
-              >
-                {disputeMutation.isPending ? 'Submitting...' : 'Submit Dispute'}
-              </Button>
-            </div>
-          </div>
+      <Modal
+        open={Boolean(disputeRow)}
+        onClose={() => setDisputeRow(null)}
+        busy={disputeMutation.isPending}
+        size="md"
+        title={disputeRow ? `Dispute ${kindLabel(disputeRow.kind, t)}` : 'Dispute surcharge'}
+        description={
+          disputeRow
+            ? `Disputing this charge of ${formatDollars(disputeRow.amountIncGstCents)} will open a review ticket with operations.`
+            : undefined
+        }
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={disputeMutation.isPending}
+              onClick={() => setDisputeRow(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="cta"
+              size="sm"
+              disabled={!disputeReason.trim() || !disputeDescription.trim() || disputeMutation.isPending}
+              onClick={() => disputeMutation.mutate()}
+            >
+              {disputeMutation.isPending ? 'Submitting...' : 'Submit Dispute'}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Field
+            label="Reason for Dispute"
+            required
+            value={disputeReason}
+            onChange={(e) => setDisputeReason(e.target.value)}
+            placeholder="e.g. Site was accessible, driver arrived early"
+          />
+          <TextArea
+            label="Detailed Explanation"
+            required
+            rows={4}
+            value={disputeDescription}
+            onChange={(e) => setDisputeDescription(e.target.value)}
+            placeholder="Provide timestamps, dock evidence or explanation..."
+          />
         </div>
-      ) : null}
+      </Modal>
     </div>
   );
 }

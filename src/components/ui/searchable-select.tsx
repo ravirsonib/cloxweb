@@ -148,11 +148,25 @@ export function SearchableSelect({
     };
   }, [open, close]);
 
+  const [activeIndex, setActiveIndex] = useState(0);
+
   useEffect(() => {
     if (open) {
+      const firstEnabled = filtered.findIndex((o) => !o.disabled);
+      setActiveIndex(firstEnabled >= 0 ? firstEnabled : 0);
       window.setTimeout(() => inputRef.current?.focus(), 0);
     }
-  }, [open]);
+  }, [open, query]);
+
+  function moveActive(delta: number) {
+    const enabled = filtered
+      .map((o, idx) => (!o.disabled ? idx : -1))
+      .filter((idx) => idx >= 0);
+    if (enabled.length === 0) return;
+    const pos = enabled.indexOf(activeIndex);
+    const nextPos = pos >= 0 ? (pos + delta + enabled.length) % enabled.length : 0;
+    setActiveIndex(enabled[nextPos]!);
+  }
 
   const listbox =
     open && typeof document !== 'undefined'
@@ -169,14 +183,32 @@ export function SearchableSelect({
               <input
                 ref={inputRef}
                 type="search"
-                className="w-full bg-transparent text-sm text-clox-ink outline-none placeholder:text-clox-faint"
+                role="combobox"
+                aria-expanded={open}
+                aria-controls={listboxId}
+                aria-autocomplete="list"
+                aria-activedescendant={
+                  filtered[activeIndex] ? `${listboxId}-opt-${activeIndex}` : undefined
+                }
+                className="w-full bg-transparent text-base sm:text-sm text-clox-ink outline-none placeholder:text-clox-faint"
                 placeholder={searchPlaceholder}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && filtered[0] && !filtered[0].disabled) {
+                  if (e.key === 'ArrowDown') {
                     e.preventDefault();
-                    onChange(filtered[0].value);
+                    moveActive(1);
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    moveActive(-1);
+                  } else if (e.key === 'Enter') {
+                    const target = filtered[activeIndex] ?? filtered.find((o) => !o.disabled);
+                    if (target && !target.disabled) {
+                      e.preventDefault();
+                      onChange(target.value);
+                      close();
+                    }
+                  } else if (e.key === 'Tab') {
                     close();
                   }
                 }}
@@ -200,21 +232,26 @@ export function SearchableSelect({
               {filtered.length === 0 ? (
                 <li className="px-3 py-2 text-sm text-clox-faint">{emptyLabel}</li>
               ) : (
-                filtered.map((opt) => {
+                filtered.map((opt, idx) => {
                   const isSelected = opt.value === value;
+                  const isActive = idx === activeIndex && !opt.disabled;
                   return (
                     <li key={opt.value}>
                       <button
+                        id={`${listboxId}-opt-${idx}`}
                         type="button"
                         role="option"
                         aria-selected={isSelected}
                         disabled={opt.disabled}
+                        onMouseEnter={() => {
+                          if (!opt.disabled) setActiveIndex(idx);
+                        }}
                         className={cn(
                           'flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm',
                           opt.disabled
                             ? 'cursor-not-allowed opacity-40 blur-[0.3px]'
                             : 'hover:bg-clox-surface-alt',
-                          isSelected && !opt.disabled && 'bg-clox-surface-alt',
+                          (isSelected || isActive) && !opt.disabled && 'bg-clox-surface-alt',
                         )}
                         onClick={() => {
                           if (opt.disabled) return;

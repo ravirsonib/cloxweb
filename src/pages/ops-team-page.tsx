@@ -30,6 +30,7 @@ import {
   useTableSort,
   type StatusPillTone,
 } from '@/components/ui';
+import { formatEnumLabel } from '@/lib/status-tone';
 import {
   addBdeCoachingNote,
   getBdeTeamMember,
@@ -275,13 +276,13 @@ export function OpsTeamPage() {
                   </td>
                   <td className="px-4 py-3.5">
                     <StatusPill tone={member.active ? 'ok' : 'warn'}>
-                      {member.status}
+                      {formatEnumLabel(member.status)}
                     </StatusPill>
                   </td>
                   <td className="px-4 py-3.5">
                     <StatusPill tone={slaTone(member.slaStatus)}>
                       {slaIcon(member.slaStatus)}
-                      {member.slaStatus}
+                      {formatEnumLabel(member.slaStatus)}
                     </StatusPill>
                   </td>
                   <td className="px-4 py-3.5">
@@ -399,9 +400,11 @@ export function OpsTeamDetailPage() {
               </span>
               <StatusPill tone={slaTone(member.slaStatus)}>
                 {slaIcon(member.slaStatus)}
-                SLA: {member.slaStatus}
+                SLA: {formatEnumLabel(member.slaStatus)}
               </StatusPill>
-              <StatusPill tone={member.active ? 'ok' : 'warn'}>{member.status}</StatusPill>
+              <StatusPill tone={member.active ? 'ok' : 'warn'}>
+                {formatEnumLabel(member.status)}
+              </StatusPill>
             </div>
             <h1 className="mt-3 font-display text-2xl font-bold text-clox-ink sm:text-3xl">
               {member.name || 'Unnamed BDE'}
@@ -534,7 +537,7 @@ export function OpsTeamDetailPage() {
                         {d.disputeNumber}
                       </span>
                       <StatusPill tone={d.isOverdue ? 'danger' : 'warn'}>
-                        {d.status}
+                        {formatEnumLabel(d.status)}
                       </StatusPill>
                       {d.isOverdue ? (
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded">
@@ -543,7 +546,7 @@ export function OpsTeamDetailPage() {
                       ) : null}
                     </div>
                     <p className="mt-1 text-sm text-clox-ink font-medium">
-                      {d.reason} &bull; <span className="text-xs text-clox-mute">{d.type}</span>
+                      {d.reason} &bull; <span className="text-xs text-clox-mute">{formatEnumLabel(d.type)}</span>
                     </p>
                     <p className="text-xs text-clox-mute">
                       Amount: {d.disputedAmountCents ? formatCurrency(d.disputedAmountCents) : 'N/A'} &bull; Created {new Date(d.createdAt).toLocaleString()}
@@ -596,7 +599,7 @@ export function OpsTeamDetailPage() {
                       {p.companyType}
                     </td>
                     <td className="px-4 py-3">
-                      <StatusPill tone="info">{p.stage}</StatusPill>
+                      <StatusPill tone="info">{formatEnumLabel(p.stage)}</StatusPill>
                     </td>
                     <td className="px-4 py-3 text-xs text-clox-mute">
                       {p.contactName || '-'}

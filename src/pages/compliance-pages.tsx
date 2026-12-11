@@ -34,6 +34,7 @@ import {
   Button,
   DataCardList,
   DataTable,
+  Modal,
   Notice,
   PaginationBar,
   ResponsiveDataView,
@@ -426,6 +427,15 @@ export function ComplianceCasePage({ caseId }: { caseId: string }) {
   const [note, setNote] = useState('');
   const [noteError, setNoteError] = useState<string | null>(null);
   const [openingDocId, setOpeningDocId] = useState<string | null>(null);
+  const [itemReasonModal, setItemReasonModal] = useState<{
+    itemType: 'driver' | 'vehicle';
+    itemId: string;
+    action: 'reject' | 'request-info';
+    itemName: string;
+    documentId?: string;
+  } | null>(null);
+  const [itemReasonText, setItemReasonText] = useState('');
+  const [itemReasonError, setItemReasonError] = useState<string | null>(null);
 
   const query = useQuery({
     queryKey: ['compliance', 'case', caseId],
@@ -537,23 +547,16 @@ export function ComplianceCasePage({ caseId }: { caseId: string }) {
     let itemNote = note.trim();
 
     if ((isReject || isInfo) && !itemNote) {
-      const promptLabel = isReject
-        ? t('confirm.rejectReasonPrompt', {
-            defaultValue: `Reason for rejecting ${itemType} (${itemName}):`,
-          })
-        : t('confirm.infoReasonPrompt', {
-            defaultValue: `Details requested for ${itemType} (${itemName}):`,
-          });
-      const res = window.prompt(promptLabel);
-      if (!res || !res.trim()) {
-        toast.error(
-          isReject
-            ? t('validation.noteRejectRequired')
-            : t('validation.noteInfoRequired'),
-        );
-        return;
-      }
-      itemNote = res.trim();
+      setItemReasonText('');
+      setItemReasonError(null);
+      setItemReasonModal({
+        itemType,
+        itemId,
+        action,
+        itemName,
+        documentId,
+      });
+      return;
     } else {
       const itemTitle =
         action === 'approve'
@@ -957,6 +960,100 @@ export function ComplianceCasePage({ caseId }: { caseId: string }) {
           ) : null}
         </div>
       </section>
+
+      <Modal
+        open={Boolean(itemReasonModal)}
+        onClose={() => {
+          setItemReasonModal(null);
+          setItemReasonError(null);
+        }}
+        busy={decide.isPending}
+        size="md"
+        title={
+          itemReasonModal?.action === 'reject'
+            ? itemReasonModal.itemType === 'driver'
+              ? t('confirm.rejectDriverTitle', { defaultValue: 'Reject Driver?' })
+              : t('confirm.rejectVehicleTitle', { defaultValue: 'Reject Vehicle?' })
+            : itemReasonModal?.itemType === 'driver'
+            ? t('confirm.requestInfoDriverTitle', { defaultValue: 'Request Info for Driver?' })
+            : t('confirm.requestInfoVehicleTitle', { defaultValue: 'Request Info for Vehicle?' })
+        }
+        description={
+          itemReasonModal
+            ? itemReasonModal.action === 'reject'
+              ? t('confirm.rejectReasonPrompt', {
+                  defaultValue: `Reason for rejecting ${itemReasonModal.itemType} (${itemReasonModal.itemName}):`,
+                })
+              : t('confirm.infoReasonPrompt', {
+                  defaultValue: `Details requested for ${itemReasonModal.itemType} (${itemReasonModal.itemName}):`,
+                })
+            : undefined
+        }
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={decide.isPending}
+              onClick={() => {
+                setItemReasonModal(null);
+                setItemReasonError(null);
+              }}
+            >
+              {t('common:confirm.cancel', { defaultValue: 'Cancel' })}
+            </Button>
+            <Button
+              type="button"
+              variant={itemReasonModal?.action === 'reject' ? 'destructive' : 'cta'}
+              size="sm"
+              disabled={decide.isPending}
+              onClick={() => {
+                if (!itemReasonModal) return;
+                const trimmed = itemReasonText.trim();
+                if (!trimmed) {
+                  setItemReasonError(
+                    itemReasonModal.action === 'reject'
+                      ? t('validation.noteRejectRequired')
+                      : t('validation.noteInfoRequired'),
+                  );
+                  return;
+                }
+                const target = itemReasonModal;
+                setItemReasonModal(null);
+                setItemReasonError(null);
+                decide.mutate({
+                  action: target.action,
+                  note: trimmed,
+                  driverId: target.itemType === 'driver' ? target.itemId : undefined,
+                  vehicleId: target.itemType === 'vehicle' ? target.itemId : undefined,
+                  documentId: target.documentId,
+                });
+              }}
+            >
+              {itemReasonModal?.action === 'reject'
+                ? t('compliance.reject')
+                : t('compliance.requestInfo')}
+            </Button>
+          </>
+        }
+      >
+        <TextArea
+          label={
+            itemReasonModal?.action === 'reject'
+              ? t('compliance.rejectReasonLabel', { defaultValue: 'Rejection reason' })
+              : t('compliance.infoReasonLabel', { defaultValue: 'Information requested' })
+          }
+          required
+          rows={4}
+          value={itemReasonText}
+          error={itemReasonError ?? undefined}
+          onChange={(e) => {
+            setItemReasonText(e.target.value);
+            if (itemReasonError) setItemReasonError(null);
+          }}
+        />
+      </Modal>
     </div>
   );
 }

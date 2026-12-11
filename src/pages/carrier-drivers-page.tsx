@@ -64,6 +64,7 @@ import {
   minDatetimeLocalValue,
 } from '@/lib/datetime';
 import { countByBucket, filterAndSortByBucket } from '@/lib/status-list';
+import { formatEnumLabel } from '@/lib/status-tone';
 
 type InviteForm = {
   name: string;
@@ -582,11 +583,15 @@ export function CarrierDriversPage() {
     deleteMutation.isPending;
 
   function statusLabel(status: string) {
-    return t(`drivers.statuses.${status}`, { defaultValue: status });
+    return t(`drivers.statuses.${status}`, { defaultValue: formatEnumLabel(status) });
   }
 
   function activityLabel(activity: string) {
-    return t(`drivers.activity.${activity}`, { defaultValue: activity });
+    return t(`drivers.activity.${activity}`, { defaultValue: formatEnumLabel(activity) });
+  }
+
+  function formatDisabledReason(reason: string) {
+    return /^[A-Z][A-Z0-9_]+$/.test(reason.trim()) ? formatEnumLabel(reason) : reason;
   }
 
   async function onReactivate(row: CarrierDriverListItem) {
@@ -630,7 +635,7 @@ export function CarrierDriversPage() {
       <div className="flex min-w-[9.5rem] max-w-[15rem] flex-col items-start gap-1">
         {activeLeave ? (
           <StatusPill tone="warn" className="max-w-full">
-            <span className="truncate">{activeLeave.type.replace(/_/g, ' ')} (On Leave)</span>
+            <span className="truncate">{formatEnumLabel(activeLeave.type)} (On Leave)</span>
           </StatusPill>
         ) : null}
         {activity ? (
@@ -1150,7 +1155,7 @@ export function CarrierDriversPage() {
                       </div>
                       {row.disabledReason ? (
                         <p className="mt-2 text-xs text-clox-mute">
-                          {t('drivers.reasonLabel')}: {row.disabledReason}
+                          {t('drivers.reasonLabel')}: {formatDisabledReason(row.disabledReason)}
                         </p>
                       ) : null}
                       <div className="mt-3 overflow-x-auto">{renderActions(row)}</div>
@@ -1221,8 +1226,11 @@ export function CarrierDriversPage() {
                       <td className="px-4 py-3 align-top">{renderStatus(row)}</td>
                       <td className="max-w-[12rem] px-4 py-3 align-top text-xs text-clox-mute">
                         {row.disabledReason ? (
-                          <span className="line-clamp-2" title={row.disabledReason}>
-                            {row.disabledReason}
+                          <span
+                            className="line-clamp-2"
+                            title={formatDisabledReason(row.disabledReason)}
+                          >
+                            {formatDisabledReason(row.disabledReason)}
                           </span>
                         ) : (
                           t('dash')

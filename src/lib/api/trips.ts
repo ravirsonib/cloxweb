@@ -264,7 +264,12 @@ export function tripBreak(tripId: string, onBreak: boolean) {
 
 export function tripLocation(tripId: string, lat: number, lng: number) {
   return http
-    .post(`/trips/${tripId}/locations`, { lat, lng }, { timeout: 60_000 })
+    .post(
+      `/trips/${tripId}/locations`,
+      { lat, lng },
+      // Geofence exit on final drop-off triggers trip completion PDFs + SMTP emails.
+      { timeout: 120_000 },
+    )
     .then((r) => r.data);
 }
 

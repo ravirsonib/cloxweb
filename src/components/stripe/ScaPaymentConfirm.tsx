@@ -126,6 +126,11 @@ export function ScaPaymentConfirm({
 
   const showPaymentElement =
     useNewCard || stripeStatus !== 'requires_action';
+  const isMockClientSecret =
+    clientSecret.startsWith('pi_mock_') || clientSecret.endsWith('_secret_mock');
+  const isValidStripeClientSecret = /^pi_[A-Za-z0-9]+_secret_[A-Za-z0-9]+$/.test(
+    clientSecret,
+  );
 
   useEffect(() => {
     const originalOverflow = document.body.style.overflow;
@@ -222,22 +227,90 @@ export function ScaPaymentConfirm({
           ) : null}
         </div>
 
-        {showPaymentElement ? (
-          <Elements
-            stripe={stripePromise}
-            options={{
-              clientSecret,
-              ...(customerSessionClientSecret ? { customerSessionClientSecret } : {}),
-              locale: 'en-AU',
-              appearance: STRIPE_PAYMENT_APPEARANCE,
-            }}
-          >
-            <PaymentElementConfirmForm
-              amountIncGstCents={amountIncGstCents}
-              onSucceeded={onSucceeded}
-              onCancel={onCancel}
-            />
-          </Elements>
+        {isMockClientSecret ? (
+          <div className="mt-5 space-y-4">
+            <Notice tone="info">
+              {t('jobs.mockPaymentNotice', {
+                defaultValue:
+                  'Stripe is running in local mock mode. Confirm below to complete the simulated payment and lock the assignment.',
+              })}
+            </Notice>
+            {error ? <Notice tone="error">{error}</Notice> : null}
+            <div className="flex flex-wrap justify-end gap-2.5">
+              {onCancel ? (
+                <Button variant="secondary" disabled={busy} onClick={onCancel}>
+                  {t('confirm.cancel')}
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="cta"
+                disabled={busy}
+                onClick={() => {
+                  void (async () => {
+                    setError(null);
+                    setBusy(true);
+                    try {
+                      await onSucceeded();
+                    } catch (err) {
+                      setError(
+                        err instanceof Error
+                          ? err.message
+                          : t('jobs.paymentFailed', {
+                              defaultValue: 'Payment could not be completed.',
+                            }),
+                      );
+                    } finally {
+                      setBusy(false);
+                    }
+                  })();
+                }}
+              >
+                {busy
+                  ? t('jobs.paymentProcessing', { defaultValue: 'Processing payment…' })
+                  : amountIncGstCents != null
+                    ? t('jobs.payAmountAndLock', {
+                        amount: formatDollars(amountIncGstCents),
+                        defaultValue: 'Pay {{amount}} & lock job',
+                      })
+                    : t('jobs.payAndLock', { defaultValue: 'Pay & lock job' })}
+              </Button>
+            </div>
+          </div>
+        ) : showPaymentElement ? (
+          isValidStripeClientSecret ? (
+            <Elements
+              stripe={stripePromise}
+              options={{
+                clientSecret,
+                ...(customerSessionClientSecret ? { customerSessionClientSecret } : {}),
+                locale: 'en-AU',
+                appearance: STRIPE_PAYMENT_APPEARANCE,
+              }}
+            >
+              <PaymentElementConfirmForm
+                amountIncGstCents={amountIncGstCents}
+                onSucceeded={onSucceeded}
+                onCancel={onCancel}
+              />
+            </Elements>
+          ) : (
+            <div className="mt-5 space-y-4">
+              <Notice tone="error">
+                {t('jobs.paymentSessionInvalid', {
+                  defaultValue:
+                    'Payment session could not be initialized. Please close and try again, or contact support if this persists.',
+                })}
+              </Notice>
+              {onCancel ? (
+                <div className="flex justify-end">
+                  <Button variant="secondary" onClick={onCancel}>
+                    {t('confirm.cancel')}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          )
         ) : (
           <div className="mt-5 space-y-4">
             {error ? <Notice tone="error">{error}</Notice> : null}

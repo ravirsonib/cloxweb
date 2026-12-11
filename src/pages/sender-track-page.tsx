@@ -157,9 +157,14 @@ export function SenderTrackPage() {
 
   return (
     <div>
-      <Link to="/jobs" className="text-sm font-semibold text-clox-orange hover:underline">
-        ← {t('track.backToJobs')}
-      </Link>
+      <div className="flex flex-wrap items-center gap-4">
+        <Link to={`/jobs/${jobId}`} className="text-sm font-semibold text-clox-orange hover:underline">
+          ← {t('jobs.backToJob', { defaultValue: 'Back to job' })}
+        </Link>
+        <Link to="/jobs" className="text-sm text-clox-mute hover:text-clox-ink hover:underline">
+          {t('track.backToJobs')}
+        </Link>
+      </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <h1 className="font-display text-2xl font-bold text-clox-ink">{t('track.title')}</h1>
         {data?.visible && !isTerminalTrip ? (
@@ -200,7 +205,12 @@ export function SenderTrackPage() {
 
       {data && !data.visible ? (
         <Notice tone="warn" className="mt-6">
-          {data.message ?? t('track.notLiveYet')} ({data.code})
+          {data.code === 'TRACKING_NOT_LIVE'
+            ? t('track.notLiveYetFriendly', {
+                defaultValue:
+                  'Live tracking will appear automatically once the driver passes pre-trip checks and starts the trip.',
+              })
+            : (data.message ?? t('track.notLiveYet'))}
         </Notice>
       ) : null}
 
@@ -216,7 +226,11 @@ export function SenderTrackPage() {
           ) : null}
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-clox-mute">
-            <span>{t('track.statusLabel', { status: data.tripStatus })}</span>
+            <span>
+              {t('track.statusLabel', {
+                status: data.tripStatus ? data.tripStatus.replace(/_/g, ' ') : '',
+              })}
+            </span>
             {effectiveEtaMinutes != null && !effectiveOnBreak && !isTerminalTrip ? (
               <span className="font-semibold text-clox-ink">
                 {t('track.etaSummary', {
@@ -363,7 +377,7 @@ export function SenderTrackPage() {
         </Notice>
       ) : null}
 
-      {data?.visible && !data.onBreak && (data.locations?.length ?? 0) > 0 ? (
+      {data?.visible && !effectiveOnBreak && (data.locations?.length ?? 0) > 0 ? (
         <details className="mt-4 rounded-clox-md border border-clox-border bg-clox-surface px-3 py-2 text-xs text-clox-mute">
           <summary className="cursor-pointer font-medium text-clox-ink">
             {t('track.recentPings', {

@@ -478,14 +478,18 @@ export function previewProposalCharge(jobId: string, proposalId: string) {
 
 export function acceptProposal(jobId: string, proposalId: string) {
   return http
-    .post<AcceptProposalResult>(`/jobs/${jobId}/proposals/${proposalId}/accept`, {})
+    .post<AcceptProposalResult>(
+      `/jobs/${jobId}/proposals/${proposalId}/accept`,
+      {},
+      { timeout: 90_000 },
+    )
     .then((r) => r.data);
 }
 
 /** After SCA / webhook lag — re-read PaymentIntent from Stripe and lock if succeeded. */
 export function syncJobPayment(jobId: string) {
   return http
-    .post<AcceptProposalResult>(`/payments/jobs/${jobId}/sync`, {})
+    .post<AcceptProposalResult>(`/payments/jobs/${jobId}/sync`, {}, { timeout: 90_000 })
     .then((r) => r.data);
 }
 

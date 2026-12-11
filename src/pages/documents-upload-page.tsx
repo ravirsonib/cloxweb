@@ -368,18 +368,7 @@ export function DocumentsUploadPage() {
               {t('documentsUpload.driverOnboardingLink')}
             </Link>
           </Notice>
-        ) : (
-          <Notice tone="info" className="mt-4">
-            companyId:{' '}
-            <span className="font-mono text-clox-ink">{companyId ?? t('dash')}</span>
-            {caseType ? (
-              <>
-                {' '}
-                · caseType: <span className="font-mono text-clox-ink">{caseType}</span>
-              </>
-            ) : null}
-          </Notice>
-        )}
+        ) : null}
 
         {!companyId && !me.isLoading ? (
           <Notice tone="warn" className="mt-4">

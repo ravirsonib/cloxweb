@@ -8,6 +8,7 @@ import {
   createManualEwdRecord,
   generateEwdRoadsidePin,
   getErrorDetail,
+  getEwdStatus,
   getEwdTodaySheet,
   listEwdRecords,
   signEwdDailySheet,
@@ -41,6 +42,12 @@ export function DriverEwdPage() {
   const [editReason, setEditReason] = useState('');
   const [pinDisplay, setPinDisplay] = useState<{ pin: string; expiresAt: string } | null>(null);
 
+  const statusQuery = useQuery({
+    queryKey: ['driver', 'ewd', 'status'],
+    queryFn: getEwdStatus,
+    refetchInterval: 60_000,
+  });
+
   const recordsQuery = useQuery({
     queryKey: ['driver', 'ewd', 'records', 14],
     queryFn: () => listEwdRecords(14),
@@ -52,10 +59,10 @@ export function DriverEwdPage() {
   });
 
   const switchMut = useMutation({
-    mutationFn: (activity: EwdActivityType) =>
+    mutationFn: (vars: { activity: EwdActivityType; workType?: 'DRIVING' | 'OTHER' }) =>
       switchEwdActivity({
-        activity,
-        workType: activity === 'WORK' ? 'DRIVING' : undefined,
+        activity: vars.activity,
+        workType: vars.activity === 'WORK' ? (vars.workType ?? 'DRIVING') : undefined,
       }),
     onSuccess: async () => {
       toast.success(t('driverEwd.switched', { defaultValue: 'Activity updated' }));
@@ -80,13 +87,26 @@ export function DriverEwdPage() {
   });
 
   const manualMut = useMutation({
-    mutationFn: () =>
-      createManualEwdRecord({
+    mutationFn: async () => {
+      const start = new Date(editStart);
+      const end = new Date(editEnd);
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+        throw new Error(
+          t('driverEwd.invalidDates', { defaultValue: 'Enter valid start and end times.' }),
+        );
+      }
+      if (end.getTime() <= start.getTime()) {
+        throw new Error(
+          t('driverEwd.endBeforeStart', { defaultValue: 'End time must be after start time.' }),
+        );
+      }
+      return createManualEwdRecord({
         activity: editActivity,
-        startTime: new Date(editStart).toISOString(),
-        endTime: new Date(editEnd).toISOString(),
+        startTime: start.toISOString(),
+        endTime: end.toISOString(),
         editReason: editReason.trim(),
-      }),
+      });
+    },
     onSuccess: async () => {
       toast.success(t('driverEwd.manualSaved', { defaultValue: 'Correction saved' }));
       setEditReason('');
@@ -109,52 +129,77 @@ export function DriverEwdPage() {
     return dateIsoFromSheetDate(String(sheetQuery.data.date));
   }, [sheetQuery.data?.date]);
 
-  async function onSwitch(activity: EwdActivityType) {
+  const currentActivity = statusQuery.data?.currentActivity ?? null;
+
+  async function onSwitch(activity: EwdActivityType, workType?: 'DRIVING' | 'OTHER') {
+    const label =
+      activity === 'REST'
+        ? t('driverEwd.startRest', { defaultValue: 'Start REST' })
+        : workType === 'OTHER'
+          ? t('driverEwd.startOtherWork', { defaultValue: 'Start Non-Driving Work' })
+          : t('driverEwd.startDriving', { defaultValue: 'Start Driving (WORK)' });
     const ok = await confirm({
-      title:
-        activity === 'REST'
-          ? t('driverEwd.confirmRestTitle', { defaultValue: 'Start REST?' })
-          : t('driverEwd.confirmWorkTitle', { defaultValue: 'Start WORK?' }),
+      title: `${label}?`,
       description: t('driverEwd.confirmSwitchBody', {
         defaultValue: 'Closes the current interval and opens a new one in your work diary.',
       }),
-      confirmLabel: activity === 'REST' ? 'REST' : 'WORK',
+      confirmLabel: activity === 'REST' ? 'REST' : workType === 'OTHER' ? 'WORK (Other)' : 'WORK (Driving)',
     });
-    if (ok) switchMut.mutate(activity);
+    if (ok) switchMut.mutate({ activity, workType });
   }
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="font-display text-2xl font-semibold text-clox-ink">
-          {t('driverEwd.title', { defaultValue: 'Work diary (pilot)' })}
-        </h1>
-        <p className="mt-1 text-sm text-clox-mute">
-          {t('driverEwd.subtitle', {
-            defaultValue:
-              'Standard Hours fatigue stub · logs WORK/REST for NHVR roadside and daily sign-off.',
-          })}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h1 className="font-display text-2xl font-semibold text-clox-ink">
+            {t('driverEwd.titleLive', { defaultValue: 'Electronic Work Diary' })}
+          </h1>
+          <p className="mt-1 text-sm text-clox-mute">
+            {t('driverEwd.subtitleLive', {
+              defaultValue:
+                'NHVR Heavy Vehicle National Law work & rest log with daily sign-off and roadside inspection PIN.',
+            })}
+          </p>
+        </div>
+        {currentActivity ? (
+          <StatusPill tone={currentActivity === 'WORK' ? 'warn' : 'ok'}>
+            {currentActivity === 'WORK'
+              ? t('driverEwd.currentWork', { defaultValue: 'Active: WORK' })
+              : t('driverEwd.currentRest', { defaultValue: 'Active: REST' })}
+          </StatusPill>
+        ) : null}
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid gap-2 sm:grid-cols-3">
         <Button
           type="button"
           size="block"
-          variant="cta"
+          variant={currentActivity === 'WORK' ? 'primary' : 'cta'}
           disabled={switchMut.isPending}
-          onClick={() => void onSwitch('WORK')}
+          onClick={() => void onSwitch('WORK', 'DRIVING')}
         >
-          {t('driverEwd.startWork', { defaultValue: 'Start WORK' })}
+          {t('driverEwd.startDriving', { defaultValue: 'Driving (WORK)' })}
         </Button>
         <Button
           type="button"
           size="block"
           variant="secondary"
           disabled={switchMut.isPending}
+          onClick={() => void onSwitch('WORK', 'OTHER')}
+        >
+          {t('driverEwd.startOtherWork', { defaultValue: 'Dock / Load (WORK)' })}
+        </Button>
+        <Button
+          type="button"
+          size="block"
+          variant="secondary"
+          disabled={switchMut.isPending || currentActivity === 'REST'}
           onClick={() => void onSwitch('REST')}
         >
-          {t('driverEwd.startRest', { defaultValue: 'Start REST' })}
+          {currentActivity === 'REST'
+            ? t('driverEwd.onRestNow', { defaultValue: 'Currently on REST' })
+            : t('driverEwd.startRest', { defaultValue: 'Start REST' })}
         </Button>
       </div>
 

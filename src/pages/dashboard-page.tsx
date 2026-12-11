@@ -533,7 +533,7 @@ export function DashboardPage() {
                                 : 'bg-amber-500/10 text-amber-600',
                             )}
                           >
-                            {exc.kind.replace('_', ' ')}
+                            {exc.kind.replace(/_/g, ' ')}
                           </span>
                           <span className="font-semibold text-clox-ink">{exc.companyName}</span>
                         </div>

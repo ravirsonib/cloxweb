@@ -781,7 +781,13 @@ export function AdminRateFloorPage() {
             sortKeys={['jobId', 'floor', 'expiresAt', 'approver', 'reason', null]}
             sort={overridesSort}
           >
-            {overridesSort.sortedRows.map((row) => (
+            {overridesSort.sortedRows.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="px-4 py-6 text-center text-xs text-clox-faint">
+                  {t('adminRateFloor.noOverrides', { defaultValue: 'No rate-floor overrides found.' })}
+                </td>
+              </tr>
+            ) : overridesSort.sortedRows.map((row) => (
               <tr key={row.id} className="border-t border-clox-border-soft hover:bg-clox-surface-alt/30">
                 <td className="px-4 py-2.5 font-mono text-xs">{row.jobId}</td>
                 <td className="px-4 py-2.5 text-right font-mono tabular-nums">
@@ -800,7 +806,24 @@ export function AdminRateFloorPage() {
                     size="sm"
                     variant="ghost"
                     disabled={expireOverrideMutation.isPending}
-                    onClick={() => expireOverrideMutation.mutate(row.id)}
+                    onClick={() => {
+                      void (async () => {
+                        const ok = await confirm({
+                          title: t('adminRateFloor.confirmExpireTitle', {
+                            defaultValue: 'Expire rate-floor override now?',
+                          }),
+                          description: t('adminRateFloor.confirmExpireBody', {
+                            defaultValue:
+                              'This immediately ends the active override and restores standard rate-floor enforcement.',
+                          }),
+                          confirmLabel: t('adminRateFloor.expireNow', {
+                            defaultValue: 'Expire now',
+                          }),
+                          tone: 'destructive',
+                        });
+                        if (ok) expireOverrideMutation.mutate(row.id);
+                      })();
+                    }}
                   >
                     {t('adminRateFloor.expireNow', { defaultValue: 'Expire now' })}
                   </Button>
@@ -893,7 +916,13 @@ export function AdminRateFloorPage() {
             sortKeys={['date', 'state', 'name', null]}
             sort={holidaysSort}
           >
-            {holidaysSort.sortedRows.map((row) => (
+            {holidaysSort.sortedRows.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="px-4 py-6 text-center text-xs text-clox-faint">
+                  {t('adminRateFloor.noHolidays', { defaultValue: 'No public holidays configured.' })}
+                </td>
+              </tr>
+            ) : holidaysSort.sortedRows.map((row) => (
               <tr key={row.id} className="border-t border-clox-border-soft hover:bg-clox-surface-alt/30">
                 <td className="px-4 py-2.5 font-mono text-xs">
                   {holidayDateIso(row.holidayDate)}
@@ -906,7 +935,17 @@ export function AdminRateFloorPage() {
                     size="sm"
                     variant="ghost"
                     disabled={holidayDeleteMutation.isPending}
-                    onClick={() => holidayDeleteMutation.mutate(row.id)}
+                    onClick={() => {
+                      void (async () => {
+                        const ok = await confirm({
+                          title: 'Delete public holiday?',
+                          description: `Remove "${row.name}" (${row.state}) from public holiday rate-floor surcharges?`,
+                          confirmLabel: 'Delete',
+                          tone: 'destructive',
+                        });
+                        if (ok) holidayDeleteMutation.mutate(row.id);
+                      })();
+                    }}
                   >
                     Delete
                   </Button>

@@ -37,6 +37,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const titleId = useId();
   const descId = useId();
   const confirmBtnRef = useRef<HTMLButtonElement>(null);
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
 
   const confirm = useCallback((options: ConfirmOptions) => {
     return new Promise<boolean>((resolve) => {
@@ -58,7 +59,11 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     if (!state) return;
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    confirmBtnRef.current?.focus();
+    if (state.tone === 'destructive') {
+      cancelBtnRef.current?.focus();
+    } else {
+      confirmBtnRef.current?.focus();
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -85,25 +90,26 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             }}
           >
             <div
-              className="relative w-full max-w-md rounded-2xl bg-white dark:bg-[#1a2f4c] p-6 shadow-2xl border border-slate-200 dark:border-slate-700/80 text-left overflow-hidden animate-in zoom-in-95 duration-150"
+              className="relative w-full max-w-md rounded-2xl bg-clox-surface p-6 shadow-2xl border border-clox-border text-left overflow-hidden animate-in zoom-in-95 duration-150"
               role="alertdialog"
               aria-modal="true"
               aria-labelledby={titleId}
               aria-describedby={state.description ? descId : undefined}
             >
-              <h2 id={titleId} className="font-display text-lg font-bold text-slate-900 dark:text-white">
+              <h2 id={titleId} className="font-display text-lg font-bold text-clox-ink">
                 {state.title}
               </h2>
               {state.description ? (
-                <p id={descId} className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                <p id={descId} className="mt-2 text-sm text-clox-mute leading-relaxed">
                   {state.description}
                 </p>
               ) : null}
               <div className="mt-6 flex flex-wrap justify-end gap-2.5">
                 <Button
+                  ref={cancelBtnRef}
                   type="button"
                   variant="secondary"
-                  className="bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-100 border border-slate-300 dark:border-slate-600 font-semibold px-4 py-2 rounded-lg"
+                  className="bg-clox-surface-alt hover:bg-clox-border/40 text-clox-ink border border-clox-border font-semibold px-4 py-2 rounded-lg"
                   onClick={() => close(false)}
                 >
                   {state.cancelLabel ?? t('confirm.cancel')}

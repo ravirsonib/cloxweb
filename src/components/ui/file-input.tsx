@@ -1,6 +1,9 @@
 import {
   forwardRef,
+  useEffect,
   useId,
+  useImperativeHandle,
+  useRef,
   useState,
   type ChangeEvent,
   type InputHTMLAttributes,
@@ -45,8 +48,18 @@ export const FileInput = forwardRef<HTMLInputElement, FileInputProps>(function F
   const { t } = useTranslation('common');
   const autoId = useId();
   const inputId = id ?? autoId;
+  const innerRef = useRef<HTMLInputElement | null>(null);
+  useImperativeHandle(ref, () => innerRef.current as HTMLInputElement);
   const [localName, setLocalName] = useState<string | null>(null);
   const displayName = fileName !== undefined ? fileName : localName;
+
+  useEffect(() => {
+    // Allow re-selecting the same file after the parent clears fileName.
+    if (fileName === null && innerRef.current) {
+      innerRef.current.value = '';
+      setLocalName(null);
+    }
+  }, [fileName]);
 
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
     const next = event.target.files?.[0]?.name ?? null;
@@ -72,7 +85,7 @@ export const FileInput = forwardRef<HTMLInputElement, FileInputProps>(function F
       >
         {/* Full-area hit target — more reliable than sr-only + label on mobile */}
         <input
-          ref={ref}
+          ref={innerRef}
           id={inputId}
           type="file"
           accept={accept}

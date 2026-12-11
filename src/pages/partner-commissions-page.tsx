@@ -78,14 +78,10 @@ export function PartnerCommissionsPage() {
     status: (r) => (r.status === 'SETTLED' || r.paidAt ? 'Settled' : 'Accrued'),
   });
 
-  // Chart data: Commission payouts
+  // Chart data: Commission payouts (never fabricate placeholder bars when empty)
   const commissionChartItems: ChartDataItem[] = useMemo(() => {
     if (!data?.recentSettlements || data.recentSettlements.length === 0) {
-      return [
-        { id: 'c1', label: 'Shipment 1', value: 120 },
-        { id: 'c2', label: 'Shipment 2', value: 195 },
-        { id: 'c3', label: 'Shipment 3', value: 160 },
-      ];
+      return [];
     }
     return data.recentSettlements.slice(0, 8).map((s, idx) => ({
       id: s.id || `settlement-${idx}`,
@@ -137,7 +133,7 @@ export function PartnerCommissionsPage() {
 
         {/* Action Controls */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-clox-sm border border-clox-border bg-clox-surface p-1 shadow-clox-1">
+          <div className="flex max-w-full flex-wrap rounded-clox-sm border border-clox-border bg-clox-surface p-1 shadow-clox-1">
             {(
               [
                 ['today', t('finance.periods.today', { defaultValue: 'Today' })],
@@ -178,8 +174,8 @@ export function PartnerCommissionsPage() {
               defaultValue: 'Download ledger CSV for the selected period (AUD cents)',
             })}
           >
-            <Download className={cn('h-3.5 w-3.5', exportingCsv && 'animate-pulse')} />
-            <span className="hidden sm:inline">
+            <Download className={cn('h-3.5 w-3.5', exportingCsv && 'animate-pulse')} aria-hidden />
+            <span className="sr-only sm:not-sr-only sm:inline">
               {exportingCsv
                 ? t('finance.exporting', { defaultValue: 'Exporting…' })
                 : t('finance.exportCsv', { defaultValue: 'Export CSV' })}
@@ -367,13 +363,15 @@ export function PartnerCommissionsPage() {
               <span>{t('finance.partner.growthPipeline', { defaultValue: 'Growth Pipeline' })}</span>
               <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
-            <Link
-              to="/ops/growth/invite"
-              className="clox-btn clox-btn-primary inline-flex items-center gap-1.5 text-xs font-semibold"
-            >
-              <Send className="h-3.5 w-3.5" />
-              <span>{t('finance.partner.inviteCompany', { defaultValue: 'Invite Company' })}</span>
-            </Link>
+            {!isState ? (
+              <Link
+                to="/ops/growth/invite"
+                className="clox-btn clox-btn-primary inline-flex items-center gap-1.5 text-xs font-semibold"
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>{t('finance.partner.inviteCompany', { defaultValue: 'Invite Company' })}</span>
+              </Link>
+            ) : null}
           </div>
         </div>
 

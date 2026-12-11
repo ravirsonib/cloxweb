@@ -12,6 +12,10 @@ import {
   Clock,
   ExternalLink,
   FileText,
+  Loader2,
+  MapPin,
+  RefreshCw,
+  Save,
   ShieldCheck,
   Truck,
 } from 'lucide-react';
@@ -65,6 +69,7 @@ import {
   Button,
   ChoiceCheck,
   ChoiceCheckbox,
+  CollapsibleSection,
   DataCardList,
   DataTable,
   Field,
@@ -77,11 +82,13 @@ import {
   StatusFilterChips,
   StatusPill,
   StepChips,
+  ValidationErrorSummary,
   ViewModeToggle,
   useClientPagination,
   useConfirm,
   useDataViewMode,
   useToast,
+  type ValidationErrorItem,
 } from '@/components/ui';
 import { EmptyBlock, LoadingBlock } from '@/components/status-blocks';
 import { cn } from '@/lib/cn';
@@ -256,14 +263,31 @@ export function JobsListPage() {
       senderOnboarding.data?.goNoGo.canBook,
   );
 
+  const [searchQuery, setSearchQuery] = useState('');
   const items = jobs.data ?? [];
   const filterCounts = useMemo(
     () => countByBucket(items, senderJobBucket, SENDER_JOB_FILTERS),
     [items],
   );
   const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const searched = q
+      ? items.filter((j) => {
+          const haystack = [
+            j.title,
+            j.id,
+            j.minVehicleClass,
+            j.pricingModel,
+            ...(j.stops ?? []).flatMap((s) => [s.suburb, s.state, s.postcode]),
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          return haystack.includes(q);
+        })
+      : items;
     const sorted = filterAndSortByBucket(
-      items,
+      searched,
       senderJobBucket,
       statusFilter,
       SENDER_JOB_SORT,
@@ -278,7 +302,7 @@ export function JobsListPage() {
       if (aBids > 0 !== bBids > 0) return aBids > 0 ? -1 : 1;
       return bBids - aBids;
     });
-  }, [items, statusFilter]);
+  }, [items, searchQuery, statusFilter]);
 
   const {
     page,
@@ -415,15 +439,31 @@ export function JobsListPage() {
       </div>
 
       {items.length > 0 ? (
-        <StatusFilterChips
-          className="mt-4"
-          options={SENDER_JOB_FILTERS}
-          value={statusFilter}
-          counts={filterCounts}
-          onChange={setStatusFilter}
-          getLabel={(key) => t(`jobs.filter.${key}`)}
-          aria-label={t('jobs.filterLabel')}
-        />
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <StatusFilterChips
+            options={SENDER_JOB_FILTERS}
+            value={statusFilter}
+            counts={filterCounts}
+            onChange={setStatusFilter}
+            getLabel={(key) => t(`jobs.filter.${key}`)}
+            aria-label={t('jobs.filterLabel')}
+          />
+          <div className="w-full sm:w-64">
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
+              aria-label={t('jobs.searchLabel', { defaultValue: 'Search jobs' })}
+              placeholder={t('jobs.searchPlaceholder', {
+                defaultValue: 'Search suburb, title, or ID…',
+              })}
+              className="clox-field-control py-1.5 text-xs"
+            />
+          </div>
+        </div>
       ) : null}
 
       {items.length === 0 ? (
@@ -1384,6 +1424,102 @@ const DRAFT_STEP_FIELDS: Record<DraftWizardStep, (keyof JobCreateForm)[]> = {
     'siteDisclaimerAccepted',
   ],
 };
+
+const JOB_FIELD_LABELS: Partial<Record<keyof JobCreateForm, string>> = {
+  pickupAt: 'Pickup time',
+  pickupAddressLine: 'Pickup street address',
+  pickupSuburb: 'Pickup suburb',
+  pickupState: 'Pickup state',
+  pickupPostcode: 'Pickup postcode',
+  extraPickups: 'Additional pickup stop',
+  dropoffAddressLine: 'Dropoff street address',
+  dropoffSuburb: 'Dropoff suburb',
+  dropoffState: 'Dropoff state',
+  dropoffPostcode: 'Dropoff postcode',
+  extraDropoffs: 'Additional dropoff stop',
+  distanceKm: 'Route distance (km)',
+  siteManeuverability: 'Site maneuverability',
+  siteFacility: 'Site facility',
+  siteInductionUrl: 'Pickup site induction URL',
+  dropoffInductionUrl: 'Dropoff site induction URL',
+  siteInductionNotes: 'Site induction notes',
+  pickupWeightKg: 'Pickup weight (kg)',
+  dropoffWeightKg: 'Dropoff weight (kg)',
+  deadWeightKg: 'Dead weight (kg)',
+  lengthCm: 'Cargo length (cm)',
+  widthCm: 'Cargo width (cm)',
+  heightCm: 'Cargo height (cm)',
+  loadDg: 'Dangerous goods',
+  loadTypes: 'Load type',
+  loadTypeSubtypes: 'Load subtype',
+  dgDocumentId: 'Dangerous goods document',
+  pricingModel: 'Pricing model',
+  minVehicleClass: 'Minimum vehicle class',
+  receiverName: 'Receiver name',
+  receiverEmail: 'Receiver email',
+  receiverPhone: 'Receiver phone',
+  receiverAltEmail: 'Alternate receiver email',
+  receiverAltPhone: 'Alternate receiver phone',
+  siteDisclaimerAccepted: 'Site access confirmation',
+};
+
+function collectStepValidationErrors(
+  errors: Record<string, unknown>,
+  stepFields: readonly (keyof JobCreateForm)[],
+): ValidationErrorItem[] {
+  const items: ValidationErrorItem[] = [];
+  const allowed = new Set<string>(stepFields as readonly string[]);
+
+  const pushEntry = (field: string, label: string, message: unknown) => {
+    if (typeof message !== 'string' || !message.trim()) return;
+    items.push({ field, label, message: message.trim() });
+  };
+
+  for (const key of stepFields) {
+    const entry = errors[key as string];
+    if (!entry || typeof entry !== 'object') continue;
+    const baseLabel = JOB_FIELD_LABELS[key] ?? String(key);
+
+    if (Array.isArray(entry)) {
+      entry.forEach((row, idx) => {
+        if (!row || typeof row !== 'object') return;
+        for (const [subKey, subErr] of Object.entries(row as Record<string, unknown>)) {
+          if (subErr && typeof subErr === 'object' && 'message' in subErr) {
+            pushEntry(
+              `${String(key)}.${idx}.${subKey}`,
+              `${baseLabel} #${idx + 2} (${subKey})`,
+              (subErr as { message?: unknown }).message,
+            );
+          }
+        }
+      });
+      continue;
+    }
+
+    if ('message' in entry) {
+      pushEntry(String(key), baseLabel, (entry as { message?: unknown }).message);
+    }
+  }
+
+  // Catch any nested extraDropoffs receiver errors on the confirm step too.
+  if (allowed.has('receiverName') && Array.isArray(errors.extraDropoffs)) {
+    (errors.extraDropoffs as unknown[]).forEach((row, idx) => {
+      if (!row || typeof row !== 'object') return;
+      for (const subKey of ['receiverName', 'receiverEmail'] as const) {
+        const subErr = (row as Record<string, unknown>)[subKey];
+        if (subErr && typeof subErr === 'object' && 'message' in subErr) {
+          pushEntry(
+            `extraDropoffs.${idx}.${subKey}`,
+            `Dropoff #${idx + 2} ${subKey === 'receiverName' ? 'receiver name' : 'receiver email'}`,
+            (subErr as { message?: unknown }).message,
+          );
+        }
+      }
+    });
+  }
+
+  return items;
+}
 
 const AU_CARGO_PRESETS = [
   { id: 'au_pallet', label: 'AU Pallet (1165×1165)', lengthCm: 116.5, widthCm: 116.5, heightCm: 120, defaultUnitKg: 500 },
@@ -2812,15 +2948,81 @@ export function JobDraftForm({
     [vehicleClassesMeta.data?.ranks],
   );
 
+  const [vehicleRevalidatedNotice, setVehicleRevalidatedNotice] = useState<string | null>(null);
+
   useEffect(() => {
-    if (!recommend.data?.recommendedVehicleClass) return;
+    const recCode = cargoOverLimit ? undefined : recommend.data?.recommendedVehicleClass;
     const current = form.getValues('minVehicleClass');
-    const recRank = vehicleRankMap[recommend.data.recommendedVehicleClass] ?? 1;
-    const currentRank = current ? (vehicleRankMap[current] ?? 0) : 0;
-    if (!current || currentRank < recRank) {
-      form.setValue('minVehicleClass', recommend.data.recommendedVehicleClass);
+    const weight = localClassWeightKg ?? localChargeable ?? cargoForRecommend.deadWeightKg;
+    const recRank = recCode ? (vehicleRankMap[recCode] ?? 1) : 1;
+
+    const isSpecSuitable = (code: string) => {
+      const spec = vehicleSpecs.find((v) => v.code === code);
+      if (!spec) return false;
+      const weightOk = weight > 0 ? spec.maxChargeableWeightKg >= weight : true;
+      const lengthOk = cargoForRecommend.lengthCm > 0 ? spec.maxLengthCm >= cargoForRecommend.lengthCm : true;
+      const widthOk = cargoForRecommend.widthCm > 0 ? spec.maxWidthCm >= cargoForRecommend.widthCm : true;
+      const heightOk = cargoForRecommend.heightCm > 0 ? spec.maxHeightCm >= cargoForRecommend.heightCm : true;
+      const rankOk = recCode ? spec.rank >= recRank : true;
+      return weightOk && lengthOk && widthOk && heightOk && rankOk;
+    };
+
+    if (cargoOverLimit) {
+      if (current) {
+        form.setValue('minVehicleClass', '', { shouldValidate: true });
+        setVehicleRevalidatedNotice(
+          t('jobs.vehicleClearedOverLimit', {
+            defaultValue: 'Previous vehicle selection was cleared because cargo exceeds maximum limits.',
+          }),
+        );
+      }
+      return;
     }
-  }, [recommend.data?.recommendedVehicleClass, form, vehicleRankMap]);
+
+    if (!recCode) return;
+
+    if (!current) {
+      form.setValue('minVehicleClass', recCode);
+      setVehicleRevalidatedNotice(null);
+      return;
+    }
+
+    if (!isSpecSuitable(current)) {
+      form.setValue('minVehicleClass', recCode, { shouldValidate: true });
+      setVehicleRevalidatedNotice(
+        t('jobs.vehicleUpdatedForCargo', {
+          defaultValue: 'Vehicle selection updated to {{class}} to match your latest cargo.',
+          class: recCode.replace(/_/g, ' '),
+        }),
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- cargoForRecommend derives from watched cargo dimensions/weights
+  }, [
+    cargoOverLimit,
+    recommend.data?.recommendedVehicleClass,
+    localClassWeightKg,
+    localChargeable,
+    deadWeightKg,
+    lengthCm,
+    widthCm,
+    heightCm,
+    vehicleSpecs,
+    vehicleRankMap,
+    form,
+    t,
+  ]);
+
+  // Clear trailer-only options when switching away from Semi / B-Double classes.
+  useEffect(() => {
+    const activeClass = minVehicleClass || recommend.data?.recommendedVehicleClass || '';
+    if (!activeClass || isTrailerEquipmentClass(activeClass)) return;
+    if (form.getValues('requiredTrailerBodyType')) {
+      form.setValue('requiredTrailerBodyType', '');
+    }
+    if (form.getValues('requiresMezzanineFloor')) {
+      form.setValue('requiresMezzanineFloor', false);
+    }
+  }, [minVehicleClass, recommend.data?.recommendedVehicleClass, form]);
 
   const [vehicleFilter, setVehicleFilter] = useState<'suitable' | 'all'>('suitable');
   const suitableVehicleCount = useMemo(() => {
@@ -2857,12 +3059,14 @@ export function JobDraftForm({
   }, [routeEstimate?.durationMinutes, distanceKm]);
 
   const vehicleTitle = useMemo(() => {
-    if (recommend.data?.recommendedVehicleClass) {
-      return recommend.data.recommendedVehicleClass.replace(/_/g, ' ');
+    const selectedCode = minVehicleClass || recommend.data?.recommendedVehicleClass;
+    if (selectedCode) {
+      const spec = vehicleSpecs.find((v) => v.code === selectedCode);
+      return spec?.name || selectedCode.replace(/_/g, ' ');
     }
     if (pricingModel === 'HOURLY') return 'Commercial Hourly Freight';
     return 'Commercial Freight Vehicle';
-  }, [recommend.data?.recommendedVehicleClass, pricingModel]);
+  }, [minVehicleClass, recommend.data?.recommendedVehicleClass, vehicleSpecs, pricingModel]);
 
   const save = useMutation({
     mutationFn: async (values: JobCreateForm) => {
@@ -3072,22 +3276,14 @@ export function JobDraftForm({
 
   const stepIndex = DRAFT_WIZARD_STEPS.indexOf(step);
 
-  /** Empty number inputs become NaN via valueAsNumber; restore form defaults so wizard steps stay submittable. */
+  /** Keep hidden dropoff/dead weights synced to valid pickupWeightKg without overwriting cleared user cargo inputs. */
   const repairNaNCargoNumbers = () => {
-    const defaults = form.formState.defaultValues;
-    const repairs: Array<[keyof JobCreateForm, number]> = [
-      ['pickupWeightKg', Number(defaults?.pickupWeightKg) || DEFAULT_STOP_WEIGHT_KG],
-      ['dropoffWeightKg', Number(defaults?.dropoffWeightKg) || DEFAULT_STOP_WEIGHT_KG],
-      ['deadWeightKg', Number(defaults?.deadWeightKg) || DEFAULT_STOP_WEIGHT_KG],
-      ['lengthCm', Number(defaults?.lengthCm) || 120],
-      ['widthCm', Number(defaults?.widthCm) || 80],
-      ['heightCm', Number(defaults?.heightCm) || 80],
-    ];
-    for (const [key, fallback] of repairs) {
-      const current = form.getValues(key);
-      const n = typeof current === 'number' ? current : Number(current);
-      if (!Number.isFinite(n) || n <= 0) {
-        form.setValue(key, fallback, { shouldValidate: false, shouldDirty: false });
+    const pickup = Number(form.getValues('pickupWeightKg'));
+    if (!Number.isFinite(pickup) || pickup <= 0) return;
+    for (const key of ['dropoffWeightKg', 'deadWeightKg'] as const) {
+      const current = Number(form.getValues(key));
+      if (!Number.isFinite(current) || current <= 0) {
+        form.setValue(key, pickup, { shouldValidate: false, shouldDirty: false });
       }
     }
   };
@@ -3261,6 +3457,118 @@ export function JobDraftForm({
     return ok;
   };
 
+  const confirm = useConfirm();
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const errorSummaryRef = useRef<HTMLDivElement | null>(null);
+  const [showStepErrorSummary, setShowStepErrorSummary] = useState(false);
+  const [isAdvancing, setIsAdvancing] = useState(false);
+  const [isMapExpanded, setIsMapExpanded] = useState(false);
+  const [lastDraftSavedAt, setLastDraftSavedAt] = useState<string | null>(null);
+
+  const focusFieldByName = (fieldName: string) => {
+    const root = formRef.current;
+    if (!root) return;
+    const escaped =
+      typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(fieldName)
+        : fieldName.replace(/(["\\[\].])/g, '\\$1');
+    const target =
+      (root.querySelector(`[name="${escaped}"]`) as HTMLElement | null) ??
+      (root.querySelector(`#${escaped}`) as HTMLElement | null) ??
+      (root.querySelector('[aria-invalid="true"]') as HTMLElement | null);
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      window.setTimeout(() => {
+        target.focus?.({ preventScroll: true });
+      }, 120);
+    } else if (errorSummaryRef.current) {
+      errorSummaryRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      errorSummaryRef.current.focus({ preventScroll: true });
+    }
+  };
+
+  const focusFirstStepError = (stepId: DraftWizardStep) => {
+    setShowStepErrorSummary(true);
+    window.setTimeout(() => {
+      const items = collectStepValidationErrors(
+        form.formState.errors as Record<string, unknown>,
+        DRAFT_STEP_FIELDS[stepId],
+      );
+      if (items[0]) {
+        focusFieldByName(items[0].field);
+      } else if (errorSummaryRef.current) {
+        errorSummaryRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        errorSummaryRef.current.focus({ preventScroll: true });
+      }
+    }, 60);
+  };
+
+  const activeStepErrors = useMemo(
+    () =>
+      showStepErrorSummary
+        ? collectStepValidationErrors(
+            form.formState.errors as Record<string, unknown>,
+            DRAFT_STEP_FIELDS[step],
+          )
+        : [],
+    [showStepErrorSummary, form.formState.errors, step],
+  );
+
+  useEffect(() => {
+    if (showStepErrorSummary && activeStepErrors.length === 0) {
+      setShowStepErrorSummary(false);
+    }
+  }, [showStepErrorSummary, activeStepErrors.length]);
+
+  const handleSaveLocalDraft = () => {
+    const snapshot = form.getValues() as unknown as Record<string, unknown>;
+    if (guest) {
+      saveGuestJobDraft({ values: snapshot, step });
+    } else if (senderDraftScope) {
+      saveSenderJobDraft(senderDraftScope, { values: snapshot, step });
+    } else if (isEdit) {
+      repairNaNCargoNumbers();
+      void form.handleSubmit(
+        (values) => save.mutate(values as JobCreateForm),
+        (errors) => {
+          const errorKeys = Object.keys(errors) as (keyof JobCreateForm)[];
+          const stepWithError = DRAFT_WIZARD_STEPS.find((stepId) =>
+            DRAFT_STEP_FIELDS[stepId].some((field) => errorKeys.includes(field)),
+          );
+          const targetStep = stepWithError ?? step;
+          setStep(targetStep);
+          focusFirstStepError(targetStep);
+        },
+      )();
+      return;
+    }
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    setLastDraftSavedAt(`${hh}:${mm}`);
+    toast.success(
+      t('jobs.draftSavedLocalToast', {
+        defaultValue: 'Draft saved — your progress is kept safe in this browser.',
+      }),
+    );
+  };
+
+  const handleCancel = async () => {
+    if (form.formState.isDirty) {
+      const ok = await confirm({
+        title: t('jobs.cancelConfirmTitle', { defaultValue: 'Leave job form?' }),
+        description: t('jobs.cancelConfirmBody', {
+          defaultValue:
+            'You have unsaved edits. Save a draft first or confirm to leave this page.',
+        }),
+        confirmLabel: t('jobs.cancelConfirmLeave', { defaultValue: 'Leave without saving' }),
+        tone: 'destructive',
+      });
+      if (!ok) return;
+    }
+    navigate(cancelTo);
+  };
+
   const goToStep = async (next: DraftWizardStep) => {
     const targetIdx = DRAFT_WIZARD_STEPS.indexOf(next);
     if (targetIdx < 0 || targetIdx === stepIndex) return;
@@ -3272,10 +3580,12 @@ export function JobDraftForm({
         const crossOk = validateStepCrossFields(stepId);
         if (!ok || !crossOk) {
           setStep(stepId);
+          focusFirstStepError(stepId);
           return;
         }
       }
     }
+    setShowStepErrorSummary(false);
     setStep(next);
   };
 
@@ -3285,21 +3595,35 @@ export function JobDraftForm({
   };
 
   const goNext = async () => {
-    if (step === 'confirm') return;
-    // Per-km: wait for in-flight route suggest so Distance is filled before validation.
-    if (step === 'route' && pricingModel === 'PER_KM') {
-      const current = form.getValues('distanceKm');
-      const needsSuggest = current == null || !Number.isFinite(current) || current <= 0;
-      if (needsSuggest && routeSuggestPromise.current) {
-        const route = await routeSuggestPromise.current;
-        if (route?.distanceKm != null && route.distanceKm > 0) {
-          form.setValue('distanceKm', route.distanceKm, { shouldValidate: true });
+    if (step === 'confirm' || isAdvancing) return;
+    setIsAdvancing(true);
+    try {
+      // Per-km: wait for in-flight route suggest so Distance is filled before validation.
+      if (step === 'route' && pricingModel === 'PER_KM') {
+        const current = form.getValues('distanceKm');
+        const needsSuggest = current == null || !Number.isFinite(current) || current <= 0;
+        if (needsSuggest && routeSuggestPromise.current) {
+          const route = await routeSuggestPromise.current;
+          if (route?.distanceKm != null && route.distanceKm > 0) {
+            form.setValue('distanceKm', route.distanceKm, { shouldValidate: true });
+          }
         }
       }
+      if (step === 'load') repairNaNCargoNumbers();
+      await goToStep(DRAFT_WIZARD_STEPS[stepIndex + 1]!);
+    } finally {
+      setIsAdvancing(false);
     }
-    if (step === 'load') repairNaNCargoNumbers();
-    await goToStep(DRAFT_WIZARD_STEPS[stepIndex + 1]!);
   };
+
+  const wizardStepsMeta = [
+    { id: 'load', label: t('jobs.wizard.stepLoad', { defaultValue: 'What are you moving?' }) },
+    { id: 'route', label: t('jobs.wizard.stepRoute', { defaultValue: 'Route & timing' }) },
+    { id: 'truck', label: t('jobs.wizard.stepTruck', { defaultValue: 'Truck & price' }) },
+    { id: 'confirm', label: t('jobs.wizard.stepDelivery', { defaultValue: 'Delivery & review' }) },
+  ] as const;
+  const currentStepLabel =
+    wizardStepsMeta.find((s) => s.id === step)?.label ?? '';
 
   const stepHint =
     step === 'route'
@@ -3351,15 +3675,45 @@ export function JobDraftForm({
         ) : null}
       </div>
 
+      {/* Explicit step progress indicator (Step X of N + progress bar) */}
+      <div className="mt-4">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-clox-ink">
+            {t('jobs.wizard.stepProgress', {
+              current: stepIndex + 1,
+              total: DRAFT_WIZARD_STEPS.length,
+              label: currentStepLabel,
+              defaultValue: `Step ${stepIndex + 1} of ${DRAFT_WIZARD_STEPS.length} · ${currentStepLabel}`,
+            })}
+          </span>
+          {lastDraftSavedAt ? (
+            <span className="text-[11px] text-clox-mute" role="status" aria-live="polite">
+              {t('jobs.draftSavedAt', {
+                time: lastDraftSavedAt,
+                defaultValue: `Draft saved ${lastDraftSavedAt}`,
+              })}
+            </span>
+          ) : null}
+        </div>
+        <div
+          className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-clox-surface-alt"
+          role="progressbar"
+          aria-label={t('jobs.wizard.progressAria', { defaultValue: 'Job creation progress' })}
+          aria-valuenow={stepIndex + 1}
+          aria-valuemin={1}
+          aria-valuemax={DRAFT_WIZARD_STEPS.length}
+        >
+          <div
+            className="h-full rounded-full bg-clox-orange transition-all duration-300"
+            style={{ width: `${((stepIndex + 1) / DRAFT_WIZARD_STEPS.length) * 100}%` }}
+          />
+        </div>
+      </div>
+
       <StepChips
-        className="mt-4"
+        className="mt-3"
         current={step}
-        steps={[
-          { id: 'load', label: t('jobs.wizard.stepLoad', { defaultValue: 'What are you moving?' }) },
-          { id: 'route', label: t('jobs.wizard.stepRoute', { defaultValue: 'Route & timing' }) },
-          { id: 'truck', label: t('jobs.wizard.stepTruck', { defaultValue: 'Truck & price' }) },
-          { id: 'confirm', label: t('jobs.wizard.stepDelivery', { defaultValue: 'Delivery & review' }) },
-        ]}
+        steps={wizardStepsMeta}
         onStepSelect={(id) => void goToStep(id as DraftWizardStep)}
         canSelectStep={() => true}
       />
@@ -3382,7 +3736,7 @@ export function JobDraftForm({
             <button
               type="button"
               onClick={handleClearSavedDraft}
-              className="font-semibold text-clox-orange hover:underline"
+              className="font-semibold text-clox-orange hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clox-orange rounded-xs"
             >
               {t('jobs.clearSavedDraft', { defaultValue: 'Start fresh' })}
             </button>
@@ -3391,7 +3745,8 @@ export function JobDraftForm({
       ) : null}
 
       <form
-        className="mt-6"
+        ref={formRef}
+        className="mt-6 pb-24 sm:pb-20"
         onSubmit={(e) => {
           e.preventDefault();
           if (step !== 'confirm') {
@@ -3400,21 +3755,32 @@ export function JobDraftForm({
           }
           repairNaNCargoNumbers();
           void form.handleSubmit(
-            (values) =>
-              guest
-                ? submitGuest(values as JobCreateForm)
-                : save.mutate(values as JobCreateForm),
+            (values) => {
+              setShowStepErrorSummary(false);
+              if (guest) {
+                submitGuest(values as JobCreateForm);
+              } else {
+                save.mutate(values as JobCreateForm);
+              }
+            },
             (errors) => {
               const errorKeys = Object.keys(errors) as (keyof JobCreateForm)[];
               const stepWithError = DRAFT_WIZARD_STEPS.find((stepId) =>
                 DRAFT_STEP_FIELDS[stepId].some((field) => errorKeys.includes(field)),
               );
-              if (stepWithError) setStep(stepWithError);
+              const targetStep = stepWithError ?? step;
+              setStep(targetStep);
+              focusFirstStepError(targetStep);
             },
           )();
         }}
         noValidate
       >
+        <ValidationErrorSummary
+          ref={errorSummaryRef}
+          errors={activeStepErrors}
+          onFocusField={focusFieldByName}
+        />
         {step === 'route' ? (
           <>
             <div className="mb-2 flex flex-wrap items-center gap-1.5">
@@ -3927,41 +4293,114 @@ export function JobDraftForm({
               </div>
             </div>
 
-            {routeEstimate?.encodedPolyline || routePreviewStops.length >= 2 ? (
-              <div className="mb-4">
-                <div className="mb-1.5 flex items-center justify-between text-xs text-clox-mute">
-                  <span className="font-medium text-clox-ink">
-                    {t('jobs.routePreviewMapTitle', { defaultValue: 'Road route preview' })}
-                  </span>
-                  <span className="text-[11px] text-clox-mute">
-                    {t('jobs.routePreviewDragHint', {
-                      defaultValue: 'Drag pins to fine-tune exact gate/dock location',
-                    })}
-                  </span>
+            {routeSuggestStatus === 'loading' &&
+            !routeEstimate?.encodedPolyline &&
+            routePreviewStops.length < 2 ? (
+              <div
+                className="mb-4 flex items-center gap-2 rounded-clox-md border border-clox-border bg-clox-surface px-3.5 py-2.5 text-xs text-clox-mute"
+                role="status"
+                aria-live="polite"
+              >
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-clox-orange" aria-hidden />
+                <span>
+                  {t('jobs.routePreviewLoading', {
+                    defaultValue: 'Calculating road route and transit time…',
+                  })}
+                </span>
+              </div>
+            ) : routeEstimate?.encodedPolyline || routePreviewStops.length >= 2 ? (
+              <div className="mb-4 rounded-clox-md border border-clox-border bg-clox-surface p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-clox-surface-alt text-clox-orange">
+                      <MapPin className="h-4 w-4" aria-hidden />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-clox-ink">
+                        {[pickupSuburb, pickupState].filter(Boolean).join(' ') || 'Pickup'} →{' '}
+                        {[dropoffSuburb, dropoffState].filter(Boolean).join(' ') || 'Dropoff'}
+                        {routePreviewStops.length > 2
+                          ? ` (${routePreviewStops.length} stops)`
+                          : ''}
+                      </p>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-clox-mute">
+                        {routeEstimate?.distanceKm != null ? (
+                          <span className="font-medium text-clox-ink">
+                            {Math.round(routeEstimate.distanceKm).toLocaleString()} km
+                          </span>
+                        ) : null}
+                        {routeEstimate?.durationMinutes != null && routeEstimate.durationMinutes > 0 ? (
+                          <span>
+                            · ~
+                            {routeEstimate.durationMinutes >= 60
+                              ? `${Math.floor(routeEstimate.durationMinutes / 60)}h ${Math.round(routeEstimate.durationMinutes % 60)}m`
+                              : `${Math.round(routeEstimate.durationMinutes)} min`}
+                          </span>
+                        ) : null}
+                        {routeEstimate?.hasToll ? (
+                          <span className="rounded-full bg-amber-100 px-1.5 py-0.2 text-[10px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                            {t('jobs.routeHasToll', { defaultValue: 'Toll road' })}
+                          </span>
+                        ) : null}
+                        {routeSuggestStatus === 'loading' ? (
+                          <span className="inline-flex items-center gap-1 text-clox-orange">
+                            <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
+                            {t('jobs.routeUpdating', { defaultValue: 'Updating…' })}
+                          </span>
+                        ) : null}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-expanded={isMapExpanded}
+                    aria-controls="job-route-preview-map"
+                    onClick={() => setIsMapExpanded((prev) => !prev)}
+                    className="shrink-0 rounded-md border border-clox-border bg-clox-surface-alt px-2.5 py-1.5 text-xs font-semibold text-clox-ink transition-colors hover:border-clox-orange/60 hover:text-clox-orange focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clox-orange focus-visible:ring-offset-1"
+                  >
+                    {isMapExpanded
+                      ? t('jobs.hideRouteMap', { defaultValue: 'Hide map' })
+                      : t('jobs.expandRouteMap', { defaultValue: 'Show map' })}
+                  </button>
                 </div>
-                <RouteMap
-                  encodedPolyline={routeEstimate?.encodedPolyline ?? null}
-                  stops={routePreviewStops}
-                  showLegend
-                  draggableStops
-                  onStopDragEnd={(stop, coords) => {
-                    const key = stop.id;
-                    if (!key) return;
-                    const existingAddrKey =
-                      stopCoordsRef.current[key]?.addressKey ??
-                      makeStopAddressKey(
-                        key === 'pickup' ? pickupState : dropoffState,
-                        key === 'pickup' ? pickupPostcode : dropoffPostcode,
-                        key === 'pickup' ? pickupSuburb : dropoffSuburb,
-                      );
-                    setPinnedStopCoord(key, coords, existingAddrKey);
-                  }}
-                  distanceKm={routeEstimate?.distanceKm ?? null}
-                  durationMinutes={routeEstimate?.durationMinutes ?? null}
-                  hasToll={routeEstimate?.hasToll ?? null}
-                  className="h-64 sm:h-72"
-                  ariaLabel={t('jobs.routePreviewMapTitle', { defaultValue: 'Road route preview' })}
-                />
+
+                {isMapExpanded ? (
+                  <div id="job-route-preview-map" className="mt-3">
+                    <div className="mb-1.5 flex items-center justify-between text-xs text-clox-mute">
+                      <span className="font-medium text-clox-ink">
+                        {t('jobs.routePreviewMapTitle', { defaultValue: 'Road route preview' })}
+                      </span>
+                      <span className="text-[11px] text-clox-mute">
+                        {t('jobs.routePreviewDragHint', {
+                          defaultValue: 'Drag pins to fine-tune exact gate/dock location',
+                        })}
+                      </span>
+                    </div>
+                    <RouteMap
+                      encodedPolyline={routeEstimate?.encodedPolyline ?? null}
+                      stops={routePreviewStops}
+                      showLegend
+                      draggableStops
+                      onStopDragEnd={(stop, coords) => {
+                        const key = stop.id;
+                        if (!key) return;
+                        const existingAddrKey =
+                          stopCoordsRef.current[key]?.addressKey ??
+                          makeStopAddressKey(
+                            key === 'pickup' ? pickupState : dropoffState,
+                            key === 'pickup' ? pickupPostcode : dropoffPostcode,
+                            key === 'pickup' ? pickupSuburb : dropoffSuburb,
+                          );
+                        setPinnedStopCoord(key, coords, existingAddrKey);
+                      }}
+                      distanceKm={routeEstimate?.distanceKm ?? null}
+                      durationMinutes={routeEstimate?.durationMinutes ?? null}
+                      hasToll={routeEstimate?.hasToll ?? null}
+                      className="h-64 sm:h-72"
+                      ariaLabel={t('jobs.routePreviewMapTitle', { defaultValue: 'Road route preview' })}
+                    />
+                  </div>
+                ) : null}
               </div>
             ) : routeSuggestStatus === 'error' ? (
               <Notice tone="warn" className="mb-4">
@@ -4644,8 +5083,12 @@ export function JobDraftForm({
               {...form.register('pickupWeightKg', {
                 valueAsNumber: true,
                 onChange: (e) => {
-                  const nextVal = Number(e.target.value);
+                  const raw = e.target.value.trim();
+                  const nextVal = raw === '' ? Number.NaN : Number(raw);
                   if (Number.isFinite(nextVal) && nextVal > 0) {
+                    form.setValue('dropoffWeightKg', nextVal, { shouldValidate: false });
+                    form.setValue('deadWeightKg', nextVal, { shouldValidate: false });
+                  } else {
                     form.setValue('dropoffWeightKg', nextVal, { shouldValidate: false });
                     form.setValue('deadWeightKg', nextVal, { shouldValidate: false });
                   }
@@ -4937,7 +5380,7 @@ export function JobDraftForm({
                 ) : null}
               </div>
 
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-3 flex flex-wrap items-center gap-2">
                 {(
                   [
                     ['suitable', `Suitable (${suitableVehicleCount})`],
@@ -4947,9 +5390,10 @@ export function JobDraftForm({
                   <button
                     key={key}
                     type="button"
+                    aria-pressed={vehicleFilter === key}
                     onClick={() => setVehicleFilter(key)}
                     className={cn(
-                      'rounded-full border px-3 py-1 text-xs font-semibold transition',
+                      'rounded-full border px-3 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clox-orange focus-visible:ring-offset-1',
                       vehicleFilter === key
                         ? 'border-clox-orange bg-clox-orange text-white'
                         : 'border-clox-border bg-clox-surface text-clox-mute hover:text-clox-ink',
@@ -4958,7 +5402,84 @@ export function JobDraftForm({
                     {label}
                   </button>
                 ))}
+                {recommend.isFetching ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 text-xs text-clox-mute"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-clox-orange" aria-hidden />
+                    {t('jobs.updatingRecommendations', {
+                      defaultValue: 'Updating recommendations…',
+                    })}
+                  </span>
+                ) : null}
               </div>
+
+              {vehicleRevalidatedNotice ? (
+                <Notice tone="info" className="mt-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>{vehicleRevalidatedNotice}</span>
+                    <button
+                      type="button"
+                      onClick={() => setVehicleRevalidatedNotice(null)}
+                      className="font-semibold text-clox-orange hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clox-orange rounded-xs"
+                    >
+                      {t('dismiss', { defaultValue: 'Dismiss' })}
+                    </button>
+                  </div>
+                </Notice>
+              ) : null}
+
+              {!cargoOverLimit && recommend.isError ? (
+                <Notice tone="warn" className="mt-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      {t('jobs.recommendRefreshFailed', {
+                        defaultValue:
+                          'Could not refresh vehicle recommendations. Please retry or select a suitable class below.',
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void recommend.refetch()}
+                      className="inline-flex items-center gap-1 font-semibold text-clox-orange hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clox-orange rounded-xs"
+                    >
+                      <RefreshCw className="h-3 w-3" aria-hidden />
+                      {t('retry', { defaultValue: 'Retry' })}
+                    </button>
+                  </div>
+                </Notice>
+              ) : null}
+
+              {vehicleFilter === 'suitable' && !recommend.isFetching && suitableVehicleCount === 0 ? (
+                <Notice tone="warn" className="mt-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      {t('jobs.noSuitableVehicles', {
+                        defaultValue:
+                          'No standard vehicle class matches your current weight or dimensions. Review cargo limits or view all classes to see constraints.',
+                      })}
+                    </span>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setVehicleFilter('all')}
+                        className="font-semibold text-clox-orange hover:underline"
+                      >
+                        {t('jobs.showAllVehicles', { defaultValue: 'Show all classes' })}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void goToStep('load')}
+                        className="font-semibold text-clox-ink hover:underline"
+                      >
+                        {t('jobs.editLoadStep', { defaultValue: 'Edit load' })}
+                      </button>
+                    </div>
+                  </div>
+                </Notice>
+              ) : null}
 
               {routeEstimate?.estimateRange &&
               routeEstimate.estimateRange.maxIncGstCents >
@@ -5000,9 +5521,22 @@ export function JobDraftForm({
                 </p>
               ) : null}
 
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div
+                role="radiogroup"
+                aria-label={t('jobs.vehicleSelectionTitle', {
+                  defaultValue: 'Vehicle Recommendation & Selection',
+                })}
+                aria-busy={recommend.isFetching}
+                className={cn(
+                  'mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 transition-opacity',
+                  recommend.isFetching && 'opacity-70',
+                )}
+              >
                 {vehicleSpecs.map((v) => {
-                  const recommendedCode = recommend.data?.recommendedVehicleClass;
+                  const recommendedCode =
+                    cargoOverLimit || recommend.isFetching
+                      ? undefined
+                      : recommend.data?.recommendedVehicleClass;
                   const recRank = recommendedCode ? (vehicleRankMap[recommendedCode] ?? 1) : 1;
                   const isRecommended = recommendedCode === v.code;
 
@@ -5033,16 +5567,31 @@ export function JobDraftForm({
                     reason = `Smaller capacity class than recommended (${v.name} vs required ${recommendedCode || 'minimum'})`;
                   }
 
+                  const selectVehicle = () => {
+                    if (!isApplicable) return;
+                    form.setValue('minVehicleClass', v.code, {
+                      shouldValidate: true,
+                      shouldDirty: true,
+                    });
+                    setVehicleRevalidatedNotice(null);
+                  };
+
                   return (
                     <div
                       key={v.code}
-                      onClick={() => {
-                        if (isApplicable) {
-                          form.setValue('minVehicleClass', v.code);
+                      role="radio"
+                      aria-checked={isSelected}
+                      aria-disabled={!isApplicable}
+                      tabIndex={isApplicable ? 0 : -1}
+                      onClick={selectVehicle}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          selectVehicle();
                         }
                       }}
                       className={cn(
-                        'relative flex flex-col justify-between rounded-clox-md border p-3.5 transition-all duration-150',
+                        'relative flex flex-col justify-between rounded-clox-md border p-3.5 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clox-orange focus-visible:ring-offset-2',
                         !isApplicable &&
                           'border-slate-300/80 bg-slate-100/90 dark:border-slate-800 dark:bg-slate-900/60 cursor-not-allowed shadow-none',
                         isApplicable &&
@@ -5184,7 +5733,7 @@ export function JobDraftForm({
                             const cap = getPalletCapacityGuidance(v.code);
                             if (!cap) return null;
                             return (
-                              <p className="mt-2 rounded bg-slate-50 px-2 py-1 text-[10.5px] leading-snug text-clox-mute dark:bg-slate-800/70">
+                              <p className="mt-2 rounded bg-clox-surface-alt px-2 py-1 text-[10.5px] leading-snug text-clox-mute">
                                 <span className="font-semibold text-clox-ink">Approximate capacity:</span>{' '}
                                 {cap.standardRange} · {cap.mezzRange}
                               </p>
@@ -5233,80 +5782,84 @@ export function JobDraftForm({
                 if (!isTrailerEquipmentClass(activeClass)) return null;
                 const cap = getPalletCapacityGuidance(activeClass);
                 return (
-                  <div className="mt-5 rounded-clox-md border border-clox-border bg-clox-surface p-4 shadow-clox-1 space-y-3">
-                    <div className="border-b border-clox-border/60 pb-2.5">
-                      <h4 className="font-display text-sm font-semibold text-clox-ink">
-                        {t('jobs.trailerEquipmentTitle', {
-                          defaultValue: 'Trailer Type & Mezzanine Floor (Semi / B-Double)',
+                  <CollapsibleSection
+                    className="mt-5 shadow-clox-1"
+                    title={t('jobs.trailerEquipmentTitle', {
+                      defaultValue: 'Trailer Type & Mezzanine Floor (Semi / B-Double)',
+                    })}
+                    description={t('jobs.trailerEquipmentSubtitle', {
+                      defaultValue:
+                        'Specify physical trailer requirements so only matching carriers can bid.',
+                    })}
+                    badge={
+                      requiredTrailerBodyType || requiresMezzanineFloor
+                        ? t('jobs.configuredBadge', { defaultValue: 'Configured' })
+                        : t('optional', { defaultValue: 'Optional' })
+                    }
+                    defaultOpen={Boolean(requiredTrailerBodyType || requiresMezzanineFloor)}
+                  >
+                    <div className="space-y-3">
+                      <Select
+                        label={t('jobs.requiredTrailerBodyLabel', {
+                          defaultValue: 'Trailer Body Type',
                         })}
-                      </h4>
-                      <p className="mt-0.5 text-xs text-clox-mute">
-                        {t('jobs.trailerEquipmentSubtitle', {
-                          defaultValue:
-                            'Specify physical trailer requirements so only matching carriers can bid.',
-                        })}
-                      </p>
-                    </div>
-                    <Select
-                      label={t('jobs.requiredTrailerBodyLabel', {
-                        defaultValue: 'Trailer Body Type',
-                      })}
-                      value={requiredTrailerBodyType}
-                      onChange={(e) =>
-                        form.setValue(
-                          'requiredTrailerBodyType',
-                          e.target.value as '' | TrailerBodyType,
-                          { shouldDirty: true },
-                        )
-                      }
-                    >
-                      <option value="">
-                        {t('jobs.requiredTrailerBodyAny', {
-                          defaultValue: 'Any / Standard trailer',
-                        })}
-                      </option>
-                      {SENDER_TRAILER_BODY_OPTIONS.map((opt) => (
-                        <option key={opt.code} value={opt.code}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </Select>
-                    {requiredTrailerBodyType ? (
-                      <p className="text-[11px] text-clox-mute">
-                        {
-                          SENDER_TRAILER_BODY_OPTIONS.find(
-                            (o) => o.code === requiredTrailerBodyType,
-                          )?.description
+                        value={requiredTrailerBodyType}
+                        onChange={(e) =>
+                          form.setValue(
+                            'requiredTrailerBodyType',
+                            e.target.value as '' | TrailerBodyType,
+                            { shouldDirty: true },
+                          )
                         }
-                      </p>
-                    ) : null}
-                    <ChoiceCheck
-                      checked={requiresMezzanineFloor}
-                      onChange={(e) =>
-                        form.setValue('requiresMezzanineFloor', e.target.checked, {
-                          shouldDirty: true,
-                        })
-                      }
-                    >
-                      <span className="font-medium text-clox-ink">
-                        {t('jobs.requiresMezzanineLabel', {
-                          defaultValue: 'Mezzanine Floor (Mezz Decks) add-on',
-                        })}
-                      </span>
-                      <span className="block text-[11px] text-clox-mute">
-                        {t('jobs.requiresMezzanineHint', {
-                          defaultValue:
-                            'Internal second steel deck for non-crushable double-stacking under Australia’s 4.3 m height limit. Adds the platform mezzanine loading to the minimum rate floor.',
-                        })}
-                      </span>
-                    </ChoiceCheck>
-                    {cap ? (
-                      <div className="rounded-clox-sm border border-clox-border bg-clox-surface-alt px-3 py-2 text-xs">
-                        <p className="font-semibold text-clox-ink">{cap.summaryLine}</p>
-                        <p className="mt-0.5 text-[11px] text-clox-mute">{cap.disclaimer}</p>
-                      </div>
-                    ) : null}
-                  </div>
+                      >
+                        <option value="">
+                          {t('jobs.requiredTrailerBodyAny', {
+                            defaultValue: 'Any / Standard trailer',
+                          })}
+                        </option>
+                        {SENDER_TRAILER_BODY_OPTIONS.map((opt) => (
+                          <option key={opt.code} value={opt.code}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </Select>
+                      {requiredTrailerBodyType ? (
+                        <p className="text-[11px] text-clox-mute">
+                          {
+                            SENDER_TRAILER_BODY_OPTIONS.find(
+                              (o) => o.code === requiredTrailerBodyType,
+                            )?.description
+                          }
+                        </p>
+                      ) : null}
+                      <ChoiceCheck
+                        checked={requiresMezzanineFloor}
+                        onChange={(e) =>
+                          form.setValue('requiresMezzanineFloor', e.target.checked, {
+                            shouldDirty: true,
+                          })
+                        }
+                      >
+                        <span className="font-medium text-clox-ink">
+                          {t('jobs.requiresMezzanineLabel', {
+                            defaultValue: 'Mezzanine Floor (Mezz Decks) add-on',
+                          })}
+                        </span>
+                        <span className="block text-[11px] text-clox-mute">
+                          {t('jobs.requiresMezzanineHint', {
+                            defaultValue:
+                              'Internal second steel deck for non-crushable double-stacking under Australia’s 4.3 m height limit. Adds the platform mezzanine loading to the minimum rate floor.',
+                          })}
+                        </span>
+                      </ChoiceCheck>
+                      {cap ? (
+                        <div className="rounded-clox-sm border border-clox-border bg-clox-surface-alt px-3 py-2 text-xs">
+                          <p className="font-semibold text-clox-ink">{cap.summaryLine}</p>
+                          <p className="mt-0.5 text-[11px] text-clox-mute">{cap.disclaimer}</p>
+                        </div>
+                      ) : null}
+                    </div>
+                  </CollapsibleSection>
                 );
               })()}
             </div>
@@ -5346,30 +5899,48 @@ export function JobDraftForm({
                 error={form.formState.errors.receiverPhone?.message}
                 {...form.register('receiverPhone')}
               />
-              <div className="grid grid-cols-1 gap-0 sm:grid-cols-2 sm:gap-2">
-                <Field
-                  type="email"
-                  label={t('jobs.receiverAltEmail', {
-                    defaultValue: 'Alternate Email (optional)',
-                  })}
-                  placeholder={t('jobs.placeholderReceiverAltEmail', {
-                    defaultValue: 'secondary@example.com',
-                  })}
-                  error={form.formState.errors.receiverAltEmail?.message}
-                  {...form.register('receiverAltEmail')}
-                />
-                <Field
-                  type="tel"
-                  label={t('jobs.receiverAltPhone', {
-                    defaultValue: 'Alternate Phone (optional)',
-                  })}
-                  placeholder={t('jobs.placeholderReceiverAltPhone', {
-                    defaultValue: '+61 3 9000 0000',
-                  })}
-                  error={form.formState.errors.receiverAltPhone?.message}
-                  {...form.register('receiverAltPhone')}
-                />
-              </div>
+              <CollapsibleSection
+                className="mt-3"
+                title={t('jobs.receiverAltContactTitle', {
+                  defaultValue: 'Alternate receiver contact',
+                })}
+                description={t('jobs.receiverAltContactHint', {
+                  defaultValue: 'Backup email or phone for delivery notifications and POD.',
+                })}
+                badge={t('optional', { defaultValue: 'Optional' })}
+                defaultOpen={Boolean(
+                  form.getValues('receiverAltEmail') || form.getValues('receiverAltPhone'),
+                )}
+                hasError={Boolean(
+                  form.formState.errors.receiverAltEmail ||
+                    form.formState.errors.receiverAltPhone,
+                )}
+              >
+                <div className="grid grid-cols-1 gap-0 sm:grid-cols-2 sm:gap-2">
+                  <Field
+                    type="email"
+                    label={t('jobs.receiverAltEmail', {
+                      defaultValue: 'Alternate Email (optional)',
+                    })}
+                    placeholder={t('jobs.placeholderReceiverAltEmail', {
+                      defaultValue: 'secondary@example.com',
+                    })}
+                    error={form.formState.errors.receiverAltEmail?.message}
+                    {...form.register('receiverAltEmail')}
+                  />
+                  <Field
+                    type="tel"
+                    label={t('jobs.receiverAltPhone', {
+                      defaultValue: 'Alternate Phone (optional)',
+                    })}
+                    placeholder={t('jobs.placeholderReceiverAltPhone', {
+                      defaultValue: '+61 3 9000 0000',
+                    })}
+                    error={form.formState.errors.receiverAltPhone?.message}
+                    {...form.register('receiverAltPhone')}
+                  />
+                </div>
+              </CollapsibleSection>
 
               {pricingModel === 'HOURLY' && extraDropoffsArray.fields.length > 0 ? (
                 <div className="mt-4 space-y-3">
@@ -5435,8 +6006,9 @@ export function JobDraftForm({
                     </h3>
                     <button
                       type="button"
+                      aria-expanded={showAddressDetails}
                       onClick={() => setShowAddressDetails((prev) => !prev)}
-                      className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-clox-orange hover:underline"
+                      className="mt-0.5 inline-flex items-center gap-1 rounded-xs text-xs font-semibold text-clox-orange hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clox-orange"
                     >
                       <span>
                         {showAddressDetails
@@ -5793,34 +6365,88 @@ export function JobDraftForm({
           </Notice>
         ) : null}
 
-        <div className="mt-6 flex flex-wrap items-center gap-2">
-          {stepIndex > 0 ? (
-            <Button type="button" variant="secondary" onClick={goBack}>
-              {t('jobs.wizard.back')}
-            </Button>
-          ) : null}
-          {guest ? null : (
-            <Link to={cancelTo} className="clox-btn clox-btn-ghost">
-              {t('jobs.wizard.cancel')}
-            </Link>
-          )}
-          {step !== 'confirm' ? (
-            <Button type="button" variant="cta" onClick={() => void goNext()}>
-              {t('jobs.wizard.next')}
-            </Button>
-          ) : (
-            <Button type="submit" variant="cta" disabled={save.isPending || dgUploading}>
-              {save.isPending
-                ? t('saving')
-                : guest
-                  ? t('jobs.guestPublish', { defaultValue: 'Register & publish' })
-                  : isClaimingGuestDraft
-                    ? t('jobs.guestClaimPublish', { defaultValue: 'Save & request publish' })
-                    : isEdit
-                      ? t('jobs.saveDraft')
-                      : t('jobs.createDraft')}
-            </Button>
-          )}
+        <div
+          className="sticky bottom-0 z-20 -mx-2 mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-clox-border bg-clox-bg/95 px-2 py-3 backdrop-blur supports-[backdrop-filter]:bg-clox-bg/85"
+          role="region"
+          aria-label={t('jobs.wizard.actionsAria', { defaultValue: 'Form actions' })}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            {stepIndex > 0 ? (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isAdvancing || save.isPending}
+                onClick={goBack}
+              >
+                {t('jobs.wizard.back')}
+              </Button>
+            ) : null}
+            {guest ? null : (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={save.isPending}
+                onClick={() => void handleCancel()}
+              >
+                {t('jobs.wizard.cancel')}
+              </Button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {step !== 'confirm' ? (
+              <>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={save.isPending || isAdvancing}
+                  onClick={handleSaveLocalDraft}
+                  className="gap-1.5"
+                >
+                  <Save className="h-3.5 w-3.5" aria-hidden />
+                  <span>{t('jobs.saveDraft', { defaultValue: 'Save draft' })}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="cta"
+                  disabled={isAdvancing || save.isPending}
+                  onClick={() => void goNext()}
+                  className="gap-1.5"
+                >
+                  {isAdvancing ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                      <span>{t('jobs.wizard.checking', { defaultValue: 'Checking…' })}</span>
+                    </>
+                  ) : (
+                    t('jobs.wizard.next')
+                  )}
+                </Button>
+              </>
+            ) : (
+              <Button
+                type="submit"
+                variant="cta"
+                disabled={save.isPending || dgUploading}
+                className="gap-1.5"
+              >
+                {save.isPending ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                    <span>{t('saving')}</span>
+                  </>
+                ) : guest ? (
+                  t('jobs.guestPublish', { defaultValue: 'Register & publish' })
+                ) : isClaimingGuestDraft ? (
+                  t('jobs.guestClaimPublish', { defaultValue: 'Save & request publish' })
+                ) : isEdit ? (
+                  t('jobs.saveDraft')
+                ) : (
+                  t('jobs.createDraft')
+                )}
+              </Button>
+            )}
+          </div>
         </div>
       </form>
     </div>
@@ -5833,6 +6459,7 @@ export function JobDetailPage() {
   const role = useAuthStore((s) => s.role);
   const qc = useQueryClient();
   const confirm = useConfirm();
+  const [previewingProposalId, setPreviewingProposalId] = useState<string | null>(null);
   const job = useQuery({
     queryKey: ['jobs', id],
     queryFn: () => getSenderJob(id),
@@ -6910,52 +7537,60 @@ export function JobDetailPage() {
                       <Button
                         variant="cta"
                         className="mt-3"
-                        disabled={accept.isPending}
+                        disabled={accept.isPending || previewingProposalId !== null}
                         onClick={() => {
+                          if (previewingProposalId !== null || accept.isPending) return;
+                          setPreviewingProposalId(p.id);
                           void (async () => {
-                            let feeLine = '';
                             try {
-                              const preview = await previewProposalCharge(id, p.id);
-                              if (preview.feePercent > 0) {
-                                feeLine =
-                                  preview.mode === 'EXCLUSIVE'
-                                    ? `\n\n${t('jobs.feeExclusiveBreakdown', {
-                                        defaultValue:
-                                          'Platform fee {{feePercent}}% (exclusive): base {{base}} + fee {{fee}} = charge {{total}}',
-                                        feePercent: preview.feePercent,
-                                        base: formatDollars(preview.baseIncGstCents),
-                                        fee: formatDollars(preview.feeIncGstCents),
-                                        total: formatDollars(preview.chargeIncGstCents),
-                                      })}`
-                                    : `\n\n${t('jobs.feeInclusiveBreakdown', {
-                                        defaultValue:
-                                          'Total {{total}} includes {{feePercent}}% platform fee (≈ {{fee}})',
-                                        feePercent: preview.feePercent,
-                                        fee: formatDollars(preview.feeIncGstCents),
-                                        total: formatDollars(preview.chargeIncGstCents),
-                                      })}`;
-                              } else {
-                                feeLine = `\n\n${t('jobs.feeNoneBreakdown', {
-                                  defaultValue: 'Charge total: {{total}} (no platform fee)',
-                                  total: formatDollars(preview.chargeIncGstCents),
+                              let feeLine = '';
+                              try {
+                                const preview = await previewProposalCharge(id, p.id);
+                                if (preview.feePercent > 0) {
+                                  feeLine =
+                                    preview.mode === 'EXCLUSIVE'
+                                      ? `\n\n${t('jobs.feeExclusiveBreakdown', {
+                                          defaultValue:
+                                            'Platform fee {{feePercent}}% (exclusive): base {{base}} + fee {{fee}} = charge {{total}}',
+                                          feePercent: preview.feePercent,
+                                          base: formatDollars(preview.baseIncGstCents),
+                                          fee: formatDollars(preview.feeIncGstCents),
+                                          total: formatDollars(preview.chargeIncGstCents),
+                                        })}`
+                                      : `\n\n${t('jobs.feeInclusiveBreakdown', {
+                                          defaultValue:
+                                            'Total {{total}} includes {{feePercent}}% platform fee (≈ {{fee}})',
+                                          feePercent: preview.feePercent,
+                                          fee: formatDollars(preview.feeIncGstCents),
+                                          total: formatDollars(preview.chargeIncGstCents),
+                                        })}`;
+                                } else {
+                                  feeLine = `\n\n${t('jobs.feeNoneBreakdown', {
+                                    defaultValue: 'Charge total: {{total}} (no platform fee)',
+                                    total: formatDollars(preview.chargeIncGstCents),
+                                  })}`;
+                                }
+                              } catch {
+                                feeLine = `\n\n${t('jobs.feePreviewUnavailable', {
+                                  defaultValue: `Proposal amount ${formatDollars(p.amountIncGstCents)} (fee preview unavailable)`,
+                                  amount: formatDollars(p.amountIncGstCents),
                                 })}`;
                               }
-                            } catch {
-                              feeLine = `\n\n${t('jobs.feePreviewUnavailable', {
-                                defaultValue: `Proposal amount ${formatDollars(p.amountIncGstCents)} (fee preview unavailable)`,
-                                amount: formatDollars(p.amountIncGstCents),
-                              })}`;
+                              const ok = await confirm({
+                                title: t('confirm.acceptProposalTitle'),
+                                description: `${t('confirm.acceptProposalBody')}${feeLine}`,
+                                confirmLabel: t('jobs.acceptAndCharge'),
+                              });
+                              if (ok) accept.mutate(p.id);
+                            } finally {
+                              setPreviewingProposalId(null);
                             }
-                            const ok = await confirm({
-                              title: t('confirm.acceptProposalTitle'),
-                              description: `${t('confirm.acceptProposalBody')}${feeLine}`,
-                              confirmLabel: t('jobs.acceptAndCharge'),
-                            });
-                            if (ok) accept.mutate(p.id);
                           })();
                         }}
                       >
-                        {t('jobs.acceptAndCharge')}
+                        {previewingProposalId === p.id
+                          ? t('loading', { defaultValue: 'Loading…' })
+                          : t('jobs.acceptAndCharge')}
                       </Button>
                     ) : p.status === 'ACCEPTED' &&
                       j.assignment &&
@@ -7003,7 +7638,11 @@ export function JobDetailPage() {
               }}
             />
           ) : null}
-          {acceptMsg ? <Notice tone="warn">{acceptMsg}</Notice> : null}
+          {acceptMsg ? (
+            <Notice tone={j.assignment?.paidAndConfirmed ? 'success' : 'warn'}>
+              {acceptMsg}
+            </Notice>
+          ) : null}
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-4">

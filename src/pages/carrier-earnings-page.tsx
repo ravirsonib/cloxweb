@@ -112,14 +112,10 @@ export function CarrierEarningsPage() {
     amount: (r) => r.amountCents,
   });
 
-  // Chart data: Net earnings per trip
+  // Chart data: Net earnings per trip (never fabricate placeholder bars when empty)
   const tripChartItems: ChartDataItem[] = useMemo(() => {
     if (!data?.tripLedger || data.tripLedger.length === 0) {
-      return [
-        { id: 't1', label: 'Trip A', value: 850 },
-        { id: 't2', label: 'Trip B', value: 1200 },
-        { id: 't3', label: 'Trip C', value: 950 },
-      ];
+      return [];
     }
     return data.tripLedger.slice(0, 10).map((t, idx) => ({
       id: t.tripId || `trip-${idx}`,
@@ -164,7 +160,7 @@ export function CarrierEarningsPage() {
 
         {/* Action Controls */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-clox-sm border border-clox-border bg-clox-surface p-1 shadow-clox-1">
+          <div className="flex max-w-full flex-wrap rounded-clox-sm border border-clox-border bg-clox-surface p-1 shadow-clox-1">
             {(
               [
                 ['today', t('finance.periods.today', { defaultValue: 'Today' })],
@@ -205,8 +201,8 @@ export function CarrierEarningsPage() {
               defaultValue: 'Download ledger CSV for the selected period (AUD cents)',
             })}
           >
-            <Download className={cn('h-3.5 w-3.5', exportingCsv && 'animate-pulse')} />
-            <span className="hidden sm:inline">
+            <Download className={cn('h-3.5 w-3.5', exportingCsv && 'animate-pulse')} aria-hidden />
+            <span className="sr-only sm:not-sr-only sm:inline">
               {exportingCsv
                 ? t('finance.exporting', { defaultValue: 'Exporting…' })
                 : t('finance.exportCsv', { defaultValue: 'Export CSV' })}

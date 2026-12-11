@@ -75,14 +75,10 @@ export function SenderSpendPage() {
     status: (r) => r.paymentStatus,
   });
 
-  // Chart data: Spend breakdown by shipment
+  // Chart data: Spend breakdown by shipment (never fabricate placeholder bars when empty)
   const spendChartItems: ChartDataItem[] = useMemo(() => {
     if (!data?.jobSpendHistory || data.jobSpendHistory.length === 0) {
-      return [
-        { id: 'j1', label: 'Load #1', value: 1200 },
-        { id: 'j2', label: 'Load #2', value: 1850 },
-        { id: 'j3', label: 'Load #3', value: 920 },
-      ];
+      return [];
     }
     return data.jobSpendHistory.slice(0, 10).map((j, idx) => ({
       id: j.jobId || `job-${idx}`,
@@ -101,10 +97,12 @@ export function SenderSpendPage() {
               <Package className="h-3.5 w-3.5" />
               <span>{data?.companyName || displayName || t('finance.sender.freightSender', { defaultValue: 'Freight Sender' })}</span>
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span>{t('finance.sender.gstRegistered', { defaultValue: 'GST Registered' })}</span>
-            </span>
+            {data?.gstRegistered ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>{t('finance.sender.gstRegistered', { defaultValue: 'GST Registered' })}</span>
+              </span>
+            ) : null}
           </div>
           <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-clox-ink sm:text-3xl">
             {t('finance.sender.title', { defaultValue: 'Freight Spend & Tax Invoices' })}
@@ -119,7 +117,7 @@ export function SenderSpendPage() {
 
         {/* Action Controls */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-clox-sm border border-clox-border bg-clox-surface p-1 shadow-clox-1">
+          <div className="flex max-w-full flex-wrap rounded-clox-sm border border-clox-border bg-clox-surface p-1 shadow-clox-1">
             {(
               [
                 ['today', t('finance.periods.today', { defaultValue: 'Today' })],
@@ -160,8 +158,8 @@ export function SenderSpendPage() {
               defaultValue: 'Download ledger CSV for the selected period (AUD cents)',
             })}
           >
-            <Download className={cn('h-3.5 w-3.5', exportingCsv && 'animate-pulse')} />
-            <span className="hidden sm:inline">
+            <Download className={cn('h-3.5 w-3.5', exportingCsv && 'animate-pulse')} aria-hidden />
+            <span className="sr-only sm:not-sr-only sm:inline">
               {exportingCsv
                 ? t('finance.exporting', { defaultValue: 'Exporting…' })
                 : t('finance.exportCsv', { defaultValue: 'Export CSV' })}
@@ -177,8 +175,8 @@ export function SenderSpendPage() {
             className="gap-1.5"
             title={t('finance.refresh', { defaultValue: 'Refresh' })}
           >
-            <RefreshCw className={cn('h-3.5 w-3.5', isFetching && 'animate-spin')} />
-            <span className="hidden sm:inline">{t('finance.refresh', { defaultValue: 'Refresh' })}</span>
+            <RefreshCw className={cn('h-3.5 w-3.5', isFetching && 'animate-spin')} aria-hidden />
+            <span className="sr-only sm:not-sr-only sm:inline">{t('finance.refresh', { defaultValue: 'Refresh' })}</span>
           </Button>
         </div>
       </div>
@@ -482,14 +480,29 @@ export function SenderSpendPage() {
                     {row.paymentStatus === 'SUCCEEDED' ||
                     row.paymentStatus === 'PAID' ||
                     row.paymentStatus === 'CONFIRMED' ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                        <CheckCircle2 className="h-3 w-3" />
-                        {t('finance.sender.paid', { defaultValue: 'Paid' })}
+                      row.status === 'COMPLETED' ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                          <CheckCircle2 className="h-3 w-3" />
+                          {t('finance.sender.paid', { defaultValue: 'Paid' })}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
+                          <Clock className="h-3 w-3" />
+                          {t('finance.sender.inEscrowStatus', { defaultValue: 'In Escrow' })}
+                        </span>
+                      )
+                    ) : row.paymentStatus === 'FAILED' ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
+                        {t('finance.sender.paymentFailed', { defaultValue: 'Payment Failed' })}
+                      </span>
+                    ) : row.paymentStatus === 'CANCELLED' ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                        {t('finance.sender.paymentCancelled', { defaultValue: 'Cancelled' })}
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
                         <Clock className="h-3 w-3" />
-                        {t('finance.sender.inEscrowStatus', { defaultValue: 'In Escrow' })}
+                        {t('finance.sender.paymentPending', { defaultValue: 'Pending Payment' })}
                       </span>
                     )}
                   </td>

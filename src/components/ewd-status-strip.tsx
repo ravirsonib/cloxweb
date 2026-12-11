@@ -61,14 +61,14 @@ export function EwdStatusStrip({ className }: { className?: string }) {
     >
       <div className="flex items-center justify-between gap-2">
         <p className="font-display text-xs font-semibold uppercase tracking-wide text-clox-mute">
-          {t('driverEwd.stripTitle', { defaultValue: 'Work diary (pilot)' })}
+          {t('driverEwd.stripTitleLive', { defaultValue: 'Work diary' })}
         </p>
         <span className="text-xs font-medium text-clox-orange">
           {t('driverEwd.openDiary', { defaultValue: 'Open' })}
         </span>
       </div>
       {statusQuery.isError ? (
-        <p className="mt-1 text-xs text-red-700">{getErrorDetail(statusQuery.error)}</p>
+        <p className="mt-1 text-xs text-[var(--status-danger)]">{getErrorDetail(statusQuery.error)}</p>
       ) : statusQuery.isLoading || !status ? (
         <p className="mt-1 text-xs text-clox-mute">
           {t('driverEwd.loadingStatus', { defaultValue: 'Loading fatigue status…' })}
@@ -92,7 +92,7 @@ export function EwdStatusStrip({ className }: { className?: string }) {
             ) : null}
           </p>
           {status.potentialBreaches[0] ? (
-            <p className="text-xs text-red-700">{status.potentialBreaches[0].description}</p>
+            <p className="text-xs text-[var(--status-danger)]">{status.potentialBreaches[0].description}</p>
           ) : (
             <p className="text-xs text-clox-mute">
               {t('driverEwd.totals24h', {

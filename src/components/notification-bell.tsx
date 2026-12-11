@@ -242,7 +242,7 @@ export function NotificationBell({ className }: { className?: string }) {
                     {t('notifications.panelTitle')}
                   </h3>
                   {count > 0 ? (
-                    <span className="rounded-full bg-orange-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-clox-orange">
+                    <span className="rounded-full bg-[var(--clox-accent-tint)] px-2 py-0.5 font-mono text-[11px] font-semibold text-clox-orange">
                       {count}
                     </span>
                   ) : null}
@@ -282,7 +282,7 @@ export function NotificationBell({ className }: { className?: string }) {
                           type="button"
                           className={cn(
                             'block w-full px-4 py-3 text-left transition hover:bg-clox-surface-alt/70 cursor-pointer',
-                            item.unread && 'bg-orange-50/50 hover:bg-orange-50/80',
+                            item.unread && 'bg-[var(--clox-accent-tint)]/40 hover:bg-[var(--clox-accent-tint)]/60',
                           )}
                           onClick={() => void openItem(item)}
                         >

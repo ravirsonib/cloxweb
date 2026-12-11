@@ -129,6 +129,16 @@ function CompanyProfileSection({
             gstRegistered !== Boolean(c.gstRegistered)))),
   );
 
+  useEffect(() => {
+    if (!isSelfServeDirty && !isOpsChangeDirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isSelfServeDirty, isOpsChangeDirty]);
+
   const saveSelf = useMutation({
     mutationFn: () => {
       if (kind === 'carrier') {
@@ -394,7 +404,7 @@ function CompanyProfileSection({
                         ? 'rounded-clox-md border border-clox-orange bg-clox-orange/10 px-3 py-1.5 text-xs font-semibold text-clox-orange shadow-sm transition'
                         : disabled
                           ? 'cursor-not-allowed rounded-clox-md border border-clox-border/50 bg-clox-surface-alt px-3 py-1.5 text-xs font-medium text-clox-faint opacity-50'
-                          : 'rounded-clox-md border border-clox-border bg-clox-canvas px-3 py-1.5 text-xs font-medium text-clox-mute hover:border-clox-ink hover:text-clox-ink transition'
+                          : 'rounded-clox-md border border-clox-border bg-clox-surface-alt px-3 py-1.5 text-xs font-medium text-clox-mute hover:border-clox-ink hover:text-clox-ink transition'
                     }
                     onClick={() => {
                       if (disabled) return;
@@ -613,14 +623,14 @@ function ProfileActivityHistory({
           <p className="mt-1 text-xs text-clox-mute">{t('account.activitySubtitle')}</p>
         </div>
         {history && history.length > 0 ? (
-          <span className="rounded-full bg-clox-surface px-2.5 py-0.5 text-xs font-medium text-clox-mute border border-clox-line">
+          <span className="rounded-full bg-clox-surface px-2.5 py-0.5 text-xs font-medium text-clox-mute border border-clox-border">
             {history.length} {history.length === 1 ? 'event' : 'events'}
           </span>
         ) : null}
       </div>
 
       {!history || history.length === 0 ? (
-        <div className="mt-4 rounded-lg border border-dashed border-clox-line p-6 text-center">
+        <div className="mt-4 rounded-lg border border-dashed border-clox-border p-6 text-center">
           <p className="text-sm font-medium text-clox-ink">{t('account.activityEmpty')}</p>
           <p className="mt-1 text-xs text-clox-faint">{t('account.activityEmptyHint')}</p>
         </div>
@@ -656,9 +666,9 @@ function ProfileActivityHistory({
             return (
               <li
                 key={item.id}
-                className="rounded-lg border border-clox-line bg-clox-surface/40 p-4 transition-colors hover:bg-clox-surface/70"
+                className="rounded-lg border border-clox-border bg-clox-surface/40 p-4 transition-colors hover:bg-clox-surface/70"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-clox-line/60 pb-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-clox-border/60 pb-2.5">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-semibold text-clox-ink">
                       {isChangeRequest
@@ -679,7 +689,7 @@ function ProfileActivityHistory({
                     {changeKeys.map((k) => (
                       <div
                         key={k}
-                        className="rounded border border-clox-line/50 bg-white/60 p-2 text-xs"
+                        className="rounded border border-clox-border/50 bg-white/60 p-2 text-xs"
                       >
                         <span className="font-medium text-clox-mute">
                           {formatFieldLabel(k)}:

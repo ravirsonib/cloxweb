@@ -5,6 +5,8 @@ import { useForm } from 'react-hook-form';
 import { Link, NavLink, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
+import { AdminRole } from '@/shared/types';
+import { useAuthStore } from '@/stores/auth-store';
 import { EmptyBlock, LoadingBlock } from '@/components/status-blocks';
 import {
   Button,
@@ -72,6 +74,8 @@ function inviteStatusKey(acceptedAt: string | null, expiresAt: string): 'accepte
 
 function GrowthBookNav({ active }: { active: 'pipeline' | 'senders' | 'carriers' }) {
   const { t } = useTranslation('common');
+  const role = useAuthStore((s) => s.role);
+  const canViewBook = role === AdminRole.LOCAL_BDE || role === AdminRole.SUPER_ADMIN;
   const itemClass = ({ isActive }: { isActive: boolean }) =>
     cn(
       'rounded-[5px] px-3 py-1.5 font-mono text-[11px] font-medium uppercase tracking-wide transition',
@@ -89,20 +93,24 @@ function GrowthBookNav({ active }: { active: 'pipeline' | 'senders' | 'carriers'
       <NavLink to="/ops/growth" end className={itemClass} aria-current={active === 'pipeline' ? 'page' : undefined}>
         {t('growth.title')}
       </NavLink>
-      <NavLink
-        to="/ops/my-senders"
-        className={itemClass}
-        aria-current={active === 'senders' ? 'page' : undefined}
-      >
-        {t('growth.mySenders')}
-      </NavLink>
-      <NavLink
-        to="/ops/my-carriers"
-        className={itemClass}
-        aria-current={active === 'carriers' ? 'page' : undefined}
-      >
-        {t('growth.myCarriers')}
-      </NavLink>
+      {canViewBook ? (
+        <>
+          <NavLink
+            to="/ops/my-senders"
+            className={itemClass}
+            aria-current={active === 'senders' ? 'page' : undefined}
+          >
+            {t('growth.mySenders')}
+          </NavLink>
+          <NavLink
+            to="/ops/my-carriers"
+            className={itemClass}
+            aria-current={active === 'carriers' ? 'page' : undefined}
+          >
+            {t('growth.myCarriers')}
+          </NavLink>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -253,6 +261,9 @@ export function GrowthPipelinePage() {
     }));
   }, [items]);
 
+  const role = useAuthStore((s) => s.role);
+  const canMutateGrowth = role === AdminRole.LOCAL_BDE || role === AdminRole.SUPER_ADMIN;
+
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -264,16 +275,18 @@ export function GrowthPipelinePage() {
             {t('growth.subtitle')} · {t('totalCount', { count: total })}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link to="/ops/growth/invite">
-            <Button type="button" variant="secondary">
-              {t('growth.inviteCta')}
+        {canMutateGrowth ? (
+          <div className="flex flex-wrap gap-2">
+            <Link to="/ops/growth/invite">
+              <Button type="button" variant="secondary">
+                {t('growth.inviteCta')}
+              </Button>
+            </Link>
+            <Button type="button" onClick={() => setShowCreate((v) => !v)}>
+              {showCreate ? t('growth.cancelAdd') : t('growth.addProspect')}
             </Button>
-          </Link>
-          <Button type="button" onClick={() => setShowCreate((v) => !v)}>
-            {showCreate ? t('growth.cancelAdd') : t('growth.addProspect')}
-          </Button>
-        </div>
+          </div>
+        ) : null}
       </div>
 
       <div className="mt-4">
@@ -410,27 +423,29 @@ export function GrowthPipelinePage() {
                       <span>{typeLabel(row.companyType)}</span>
                       {row.contactName ? <span>{row.contactName}</span> : null}
                     </div>
-                    <div className="mt-3 grid gap-2 sm:grid-cols-2 sm:items-end">
-                      <Select
-                        className="mb-0"
-                        label={t('growth.stage')}
-                        value={row.stage}
-                        onChange={(e) =>
-                          stageMutation.mutate({ id: row.id, stage: e.target.value })
-                        }
-                      >
-                        {STAGES.map((s) => (
-                          <option key={s} value={s}>
-                            {stageLabel(s)}
-                          </option>
-                        ))}
-                      </Select>
-                      <Link to={invitePath(row)}>
-                        <Button type="button" variant="secondary" size="sm" className="w-full">
-                          {t('growth.invite')}
-                        </Button>
-                      </Link>
-                    </div>
+                    {canMutateGrowth ? (
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2 sm:items-end">
+                        <Select
+                          className="mb-0"
+                          label={t('growth.stage')}
+                          value={row.stage}
+                          onChange={(e) =>
+                            stageMutation.mutate({ id: row.id, stage: e.target.value })
+                          }
+                        >
+                          {STAGES.map((s) => (
+                            <option key={s} value={s}>
+                              {stageLabel(s)}
+                            </option>
+                          ))}
+                        </Select>
+                        <Link to={invitePath(row)}>
+                          <Button type="button" variant="secondary" size="sm" className="w-full">
+                            {t('growth.invite')}
+                          </Button>
+                        </Link>
+                      </div>
+                    ) : null}
                   </div>
                 )}
               />
@@ -460,28 +475,36 @@ export function GrowthPipelinePage() {
                     </td>
                     <td className="px-4 py-3 text-clox-mute">{typeLabel(row.companyType)}</td>
                     <td className="px-4 py-3">
-                      <Select
-                        className="mb-0 min-w-[9.5rem]"
-                        aria-label={t('growth.stage')}
-                        value={row.stage}
-                        onChange={(e) =>
-                          stageMutation.mutate({ id: row.id, stage: e.target.value })
-                        }
-                      >
-                        {STAGES.map((s) => (
-                          <option key={s} value={s}>
-                            {stageLabel(s)}
-                          </option>
-                        ))}
-                      </Select>
+                      {canMutateGrowth ? (
+                        <Select
+                          className="mb-0 min-w-[9.5rem]"
+                          aria-label={t('growth.stage')}
+                          value={row.stage}
+                          onChange={(e) =>
+                            stageMutation.mutate({ id: row.id, stage: e.target.value })
+                          }
+                        >
+                          {STAGES.map((s) => (
+                            <option key={s} value={s}>
+                              {stageLabel(s)}
+                            </option>
+                          ))}
+                        </Select>
+                      ) : (
+                        <StatusPill tone="info">{stageLabel(row.stage)}</StatusPill>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-clox-mute">{row.email ?? t('dash')}</td>
                     <td className="px-4 py-3 text-right">
-                      <Link to={invitePath(row)}>
-                        <Button type="button" variant="secondary" size="sm">
-                          {t('growth.invite')}
-                        </Button>
-                      </Link>
+                      {canMutateGrowth ? (
+                        <Link to={invitePath(row)}>
+                          <Button type="button" variant="secondary" size="sm">
+                            {t('growth.invite')}
+                          </Button>
+                        </Link>
+                      ) : (
+                        <span className="text-xs text-clox-faint">—</span>
+                      )}
                     </td>
                   </tr>
                 ))}

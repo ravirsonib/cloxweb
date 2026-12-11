@@ -210,10 +210,10 @@ export function StateMasterDashboard() {
                 </h2>
               </div>
               <Link
-                to="/jobs"
+                to="/ops/exceptions"
                 className="inline-flex items-center text-sm font-semibold text-clox-orange hover:underline"
               >
-                All Jobs <ArrowRight className="ml-1 h-4 w-4" />
+                State Exceptions <ArrowRight className="ml-1 h-4 w-4" />
               </Link>
             </div>
 
@@ -235,11 +235,6 @@ export function StateMasterDashboard() {
                         Route: {j.pickupSuburb || 'Pickup'} &rarr; {j.dropoffSuburb || 'Dropoff'}
                       </p>
                     </div>
-                    <Link to={`/jobs/${j.id}`}>
-                      <Button variant="secondary" className="text-xs">
-                        Details
-                      </Button>
-                    </Link>
                   </div>
                 ))}
               </div>
@@ -281,10 +276,11 @@ export function StateMasterDashboard() {
                     </div>
                     <p className="mt-1 text-sm font-medium text-clox-ink truncate">{c.companyName}</p>
                     <div className="mt-3 flex justify-end">
-                      <Link to="/compliance">
-                        <Button variant="secondary" className="text-xs">
-                          Inspect Verification
-                        </Button>
+                      <Link
+                        to={`/compliance/${c.id}`}
+                        className="clox-btn clox-btn-secondary inline-flex text-xs"
+                      >
+                        Inspect Verification
                       </Link>
                     </div>
                   </div>
@@ -332,14 +328,14 @@ export function StateMasterDashboard() {
               </Link>
 
               <Link
-                to="/surcharges"
+                to="/ops/disputes"
                 className="flex items-center justify-between rounded-lg p-3 hover:bg-clox-surface-alt border border-clox-border transition-colors"
               >
                 <div className="flex items-center gap-2.5">
                   <DollarSign className="h-4 w-4 text-blue-600" />
                   <div>
-                    <p className="text-sm font-semibold text-clox-ink">Surcharge Auditing</p>
-                    <p className="text-xs text-clox-mute">Fuel, demurrage & oversize approvals</p>
+                    <p className="text-sm font-semibold text-clox-ink">Disputes & Surcharge Review</p>
+                    <p className="text-xs text-clox-mute">State adjudication, surcharge & delivery disputes</p>
                   </div>
                 </div>
                 <ArrowRight className="h-4 w-4 text-clox-mute" />
@@ -387,7 +383,7 @@ export function LocalBdeDashboard() {
   const regionCode = stats?.scope.regionCode || 'AU';
   const kpis = stats?.kpis;
 
-  const referralLink = `${window.location.origin}/register?ref=${encodeURIComponent(territoryCode)}`;
+  const referralLink = `${window.location.origin}/register/sender?ref=${encodeURIComponent(territoryCode)}`;
 
   const handleCopyLink = async () => {
     try {
@@ -656,7 +652,7 @@ export function LocalBdeDashboard() {
               </Link>
 
               <Link
-                to="/account"
+                to="/ops/commissions"
                 className="flex items-center justify-between rounded-lg p-3 hover:bg-clox-surface-alt border border-clox-border transition-colors"
               >
                 <div className="flex items-center gap-2.5">

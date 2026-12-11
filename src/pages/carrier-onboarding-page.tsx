@@ -5,6 +5,7 @@ import { useForm, type Resolver } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
+import { cn } from '@/lib/cn';
 import {
   addCarrierVehicle,
   confirmCarrierConnect,
@@ -29,6 +30,11 @@ import {
   driverScopeLabel,
   type DriverOperatingScope,
 } from '@/lib/driver-scope';
+import {
+  isTrailerEquipmentClass,
+  SENDER_TRAILER_BODY_OPTIONS,
+  type TrailerBodyType,
+} from '@/lib/trailer-equipment';
 import {
   Button,
   ChoiceCheck,
@@ -949,6 +955,8 @@ type VehicleForm = {
   registration: string;
   vehicleClass: string;
   combinationConfig: 'NONE' | 'SEMI' | 'BDOUBLE' | 'RT_DOUBLE' | 'RT_TRIPLE';
+  trailerBodyType: '' | TrailerBodyType;
+  hasMezzanineFloor: boolean;
   tareKg: number;
   gvmKg: number;
   gcmKg?: number;
@@ -971,12 +979,17 @@ function VehiclesStep({
   >({});
   const [unitRegs, setUnitRegs] = useState<Partial<Record<VehicleUnitRoleCode, string>>>({});
   const [rwcFormError, setRwcFormError] = useState<string | null>(null);
+  const addSubmitLockRef = useRef(false);
   const schema = z
     .object({
       label: z.string().trim().min(1, t('validation.vehicleLabelRequired')),
-      registration: z.string().trim().min(1, t('validation.registrationRequired')),
+      registration: z.string().trim().min(2, t('validation.registrationRequired')).max(20),
       vehicleClass: z.string().min(1, t('validation.vehicleClassRequired')),
       combinationConfig: z.enum(['NONE', 'SEMI', 'BDOUBLE', 'RT_DOUBLE', 'RT_TRIPLE']),
+      trailerBodyType: z
+        .enum(['', 'TAUTLINER', 'PANTECH', 'DROP_DECK', 'FLATBED', 'REEFER', 'CONTAINER'])
+        .default(''),
+      hasMezzanineFloor: z.boolean().default(false),
       tareKg: z
         .number({ message: t('validation.tareKgRequired') })
         .int()
@@ -1018,6 +1031,8 @@ function VehiclesStep({
       registration: '',
       vehicleClass: 'RIGID_1_2T',
       combinationConfig: 'NONE',
+      trailerBodyType: '',
+      hasMezzanineFloor: false,
       tareKg: suggestedTareKgForClass('RIGID_1_2T'),
       gvmKg: suggestedGvmKgForClass('RIGID_1_2T'),
       gcmKg: undefined,
@@ -1098,6 +1113,12 @@ function VehiclesStep({
         registration: values.registration,
         vehicleClass: values.vehicleClass,
         combinationConfig: config,
+        ...(isTrailerEquipmentClass(values.vehicleClass) && values.trailerBodyType
+          ? { trailerBodyType: values.trailerBodyType }
+          : {}),
+        ...(isTrailerEquipmentClass(values.vehicleClass)
+          ? { hasMezzanineFloor: Boolean(values.hasMezzanineFloor) }
+          : {}),
         units: roles.map((role) => ({
           role,
           registration:
@@ -1313,12 +1334,18 @@ function VehiclesStep({
       <form
         className="space-y-0"
         onSubmit={form.handleSubmit((values) => {
+          if (addSubmitLockRef.current || mutation.isPending) return;
           if (!rwcFile) {
             setRwcFormError(t('fleet.rwcRequiredError'));
             return;
           }
           setRwcFormError(null);
-          mutation.mutate(values);
+          addSubmitLockRef.current = true;
+          mutation.mutate(values, {
+            onSettled: () => {
+              addSubmitLockRef.current = false;
+            },
+          });
         })}
         noValidate
       >
@@ -1370,6 +1397,42 @@ function VehiclesStep({
                 <option value="RT_DOUBLE">{t('fleet.roadTrainDouble')}</option>
                 <option value="RT_TRIPLE">{t('fleet.roadTrainTriple')}</option>
               </Select>
+            ) : null}
+            {isTrailerEquipmentClass(watchedClass) ? (
+              <div className="space-y-2.5 rounded-clox-sm border border-clox-border bg-clox-surface-alt/40 p-3">
+                <Select
+                  label={t('fleet.trailerBodyTypeLabel', {
+                    defaultValue: 'Trailer Body Type (Semi / B-Double)',
+                  })}
+                  value={form.watch('trailerBodyType')}
+                  onChange={(e) =>
+                    form.setValue('trailerBodyType', e.target.value as '' | TrailerBodyType, {
+                      shouldDirty: true,
+                    })
+                  }
+                >
+                  <option value="">
+                    {t('fleet.trailerBodyStandard', { defaultValue: 'Standard / Any' })}
+                  </option>
+                  {SENDER_TRAILER_BODY_OPTIONS.map((opt) => (
+                    <option key={opt.code} value={opt.code}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </Select>
+                <ChoiceCheck
+                  checked={Boolean(form.watch('hasMezzanineFloor'))}
+                  onChange={(e) =>
+                    form.setValue('hasMezzanineFloor', e.target.checked, { shouldDirty: true })
+                  }
+                >
+                  <span className="text-xs font-medium text-clox-ink">
+                    {t('fleet.hasMezzanineFloorLabel', {
+                      defaultValue: 'Equipped with Mezzanine Floor (Mezz Decks)',
+                    })}
+                  </span>
+                </ChoiceCheck>
+              </div>
             ) : null}
             <Field
               type="number"
@@ -1514,7 +1577,7 @@ function DriversStep({
     mailSkipped: boolean;
   } | null>(null);
   const schema = z.object({
-    name: z.string().trim().min(1, t('validation.driverNameRequired')),
+    name: z.string().trim().min(2, t('validation.driverNameRequired')).max(120),
     email: z
       .string()
       .trim()
@@ -2173,7 +2236,14 @@ function SubmitStep({
             <p className="font-medium text-clox-ink">{t('carrierOnboarding.stripePayoutsTitle')}</p>
             <p className="text-xs text-clox-mute">{t('carrierOnboarding.stripePayoutsHint')}</p>
           </div>
-          <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--status-ok)]">
+          <span
+            className={cn(
+              'shrink-0 whitespace-nowrap text-xs font-semibold',
+              data.company.stripeConnectPayoutsEnabled
+                ? 'text-[var(--status-ok)]'
+                : 'text-[var(--status-warn)]',
+            )}
+          >
             {data.company.stripeConnectPayoutsEnabled
               ? t('carrierOnboarding.statusConnected')
               : t('carrierOnboarding.statusPending')}
@@ -2190,8 +2260,15 @@ function SubmitStep({
                 t('carrierOnboarding.fleetNone')}
             </p>
           </div>
-          <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--status-ok)]">
-            {t('carrierOnboarding.fleetRwcsAttached')}
+          <span
+            className={cn(
+              'shrink-0 whitespace-nowrap text-xs font-semibold',
+              data.vehicles.length > 0 ? 'text-[var(--status-ok)]' : 'text-[var(--status-warn)]',
+            )}
+          >
+            {data.vehicles.length > 0
+              ? t('carrierOnboarding.fleetRwcsAttached')
+              : t('carrierOnboarding.statusPending')}
           </span>
         </div>
 
@@ -2205,8 +2282,15 @@ function SubmitStep({
                 t('carrierOnboarding.driversNone')}
             </p>
           </div>
-          <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--status-ok)]">
-            {t('carrierOnboarding.driversRegistered')}
+          <span
+            className={cn(
+              'shrink-0 whitespace-nowrap text-xs font-semibold',
+              data.drivers.length > 0 ? 'text-[var(--status-ok)]' : 'text-[var(--status-warn)]',
+            )}
+          >
+            {data.drivers.length > 0
+              ? t('carrierOnboarding.driversRegistered')
+              : t('carrierOnboarding.statusPending')}
           </span>
         </div>
 

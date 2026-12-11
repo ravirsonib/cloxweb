@@ -408,7 +408,7 @@ export function OpsTeamDetailPage() {
             </h1>
             <p className="mt-1 text-sm text-clox-mute">
               Territory Operator: <span className="font-semibold text-clox-ink">{member.territoryName || member.territoryCode}</span>
-              {member.companyName ? ` &bull; ${member.companyName}` : ''}
+              {member.companyName ? ` • ${member.companyName}` : ''}
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-clox-mute">
               <span className="inline-flex items-center gap-1">

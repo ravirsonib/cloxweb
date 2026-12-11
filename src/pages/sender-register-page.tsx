@@ -37,7 +37,7 @@ export function SenderRegisterPage() {
   });
 
   const schema = z.object({
-    name: z.string().trim().min(1, t('validation.nameRequired')),
+    name: z.string().trim().min(2, t('validation.nameRequired')).max(120),
     email: z
       .string()
       .trim()

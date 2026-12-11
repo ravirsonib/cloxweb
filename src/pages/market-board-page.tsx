@@ -167,7 +167,7 @@ export function MarketBoardPage() {
   const [driverInducted, setDriverInducted] = useState(false);
   const [inductionReference, setInductionReference] = useState('');
 
-  const [statusFilter, setStatusFilter] = useState<MarketFilter>('available');
+  const [statusFilter, setStatusFilter] = useState<MarketFilter>('all');
   const [viewMode, setViewMode] = useDataViewMode('market', 'list');
   const toast = useToast();
 
@@ -1168,12 +1168,21 @@ export function MarketBoardPage() {
               const mezzOk = !selectedJob.requiresMezzanineFloor || Boolean(v.hasMezzanineFloor);
               const busy = v.bidAvailable === false;
               const disabled = !classOk || !dgOk || !trailerOk || !mezzOk || busy;
+              const complianceState = v.compliance?.aggregate?.state;
+              const compliancePending =
+                complianceState != null &&
+                complianceState !== 'OK' &&
+                complianceState !== 'EXPIRING';
               const busyHint = busy
-                ? v.activityStatus === 'BID_COMMITTED'
-                  ? t('market.busyOpenBid')
-                  : v.activityStatus === 'PENDING_ASSIGNMENT'
-                    ? t('market.busyPendingAssign')
-                    : t('market.busyOnTrip')
+                ? compliancePending
+                  ? t('market.busyCompliancePending', { defaultValue: 'RWC / COI pending' })
+                  : v.activityStatus === 'BID_COMMITTED'
+                    ? t('market.busyOpenBid')
+                    : v.activityStatus === 'PENDING_ASSIGNMENT'
+                      ? t('market.busyPendingAssign')
+                      : v.activityStatus === 'ON_TRIP'
+                        ? t('market.busyOnTrip')
+                        : t('market.notAvailable', { defaultValue: 'Not available' })
                 : '';
               return (
                 <option key={v.id} value={v.id} disabled={disabled}>

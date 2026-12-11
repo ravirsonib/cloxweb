@@ -111,6 +111,7 @@ export function CompanyDetailPage() {
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['admin', 'company', id] });
     queryClient.invalidateQueries({ queryKey: ['admin', 'companies'] });
+    queryClient.invalidateQueries({ queryKey: ['admin', 'customers'] });
   };
 
   const disableMutation = useMutation({

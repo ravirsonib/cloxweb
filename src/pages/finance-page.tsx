@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -30,6 +30,7 @@ import {
   InteractiveChart,
   Notice,
   StatusPill,
+  useConfirm,
   useTableSort,
   useToast,
   type ChartDataItem,
@@ -60,6 +61,7 @@ export function FinancePage() {
   const { t } = useTranslation('common');
   const role = useAuthStore((s) => s.role);
   const toast = useToast();
+  const confirm = useConfirm();
   const queryClient = useQueryClient();
 
   const [mainTab, setMainTab] = useState<MainTab>('overview');
@@ -77,6 +79,18 @@ export function FinancePage() {
   const [isDryRun, setIsDryRun] = useState(true);
   const [runNotes, setRunNotes] = useState('');
   const [lastRunResult, setLastRunResult] = useState<RunDisbursementResult | null>(null);
+
+  useEffect(() => {
+    if (!runModalOpen && !selectedCycleId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (selectedCycleId) setSelectedCycleId(null);
+        else if (runModalOpen) setRunModalOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [runModalOpen, selectedCycleId]);
 
   const query: FinanceQuery = useMemo(() => {
     if (period === 'custom') {
@@ -213,8 +227,8 @@ export function FinancePage() {
     [reconcileQuery.data?.discrepancies],
   );
   const cycleLineRows = useMemo(
-    () => cycleDetailQuery.data?.settlementLines ?? [],
-    [cycleDetailQuery.data?.settlementLines],
+    () => cycleDetailQuery.data?.settlementLines ?? cycleDetailQuery.data?.lines ?? [],
+    [cycleDetailQuery.data?.settlementLines, cycleDetailQuery.data?.lines],
   );
 
   const sendersSort = useTableSort(topSenderRows, {
@@ -261,16 +275,25 @@ export function FinancePage() {
         : null,
     message: (d) => d.message,
   });
+  const resolveCycleLineRecipient = (l: (typeof cycleLineRows)[number]) => {
+    if (l.recipientType === 'CARRIER' || l.recipientType === 'CARRIER_COMPANY') {
+      return l.carrierName ?? l.job?.assignment?.carrierCompany?.legalName ?? 'Carrier Company';
+    }
+    if (
+      l.recipientType === 'STATE_MASTER' ||
+      l.recipientType === 'LOCAL_BDE' ||
+      l.recipientType === 'ADMIN_PARTNER'
+    ) {
+      return l.adminName ?? l.adminUser?.name ?? l.adminUser?.email ?? 'Admin Partner';
+    }
+    return 'Clox HQ Platform Holding';
+  };
+
   const cycleLinesSort = useTableSort(cycleLineRows, {
-    jobTitle: (l) => l.job.title,
+    jobTitle: (l) => l.job?.title ?? l.jobTitle ?? 'Shipment',
     recipientType: (l) => l.recipientType,
-    recipientName: (l) =>
-      l.recipientType === 'CARRIER_COMPANY'
-        ? l.job.assignment?.carrierCompany?.legalName ?? 'Carrier Company'
-        : l.recipientType === 'ADMIN_PARTNER'
-          ? l.adminUser?.name ?? l.adminUser?.email ?? 'Admin Partner'
-          : 'Clox HQ Platform Holding',
-    gross: (l) => l.grossFareCents,
+    recipientName: (l) => resolveCycleLineRecipient(l),
+    gross: (l) => l.grossFareCents ?? null,
     sharePercent: (l) => l.sharePercent,
     amount: (l) => l.amountCents,
     status: (l) => l.status,
@@ -1532,8 +1555,9 @@ export function FinancePage() {
                       Automated 3-pillar checks: Stripe charges vs Job fares, clearing period limits, and surcharge spike volatility (&gt;20%).
                     </p>
                   </div>
-                  <span className="rounded-full bg-clox-surface-alt px-3 py-1 text-xs font-bold text-clox-ink">
-                    {reconcileQuery.data.discrepancies.length} issues
+                  <span className="shrink-0 whitespace-nowrap rounded-full bg-clox-surface-alt px-3 py-1 text-xs font-bold text-clox-ink">
+                    {reconcileQuery.data.discrepancies.length}{' '}
+                    {reconcileQuery.data.discrepancies.length === 1 ? 'issue' : 'issues'}
                   </span>
                 </div>
 
@@ -1608,8 +1632,19 @@ export function FinancePage() {
           MODAL: RUN DISBURSEMENT ENGINE
           ═══════════════════════════════════════════════════════════════════════ */}
       {runModalOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-xl rounded-clox-lg border border-clox-border bg-clox-surface p-6 shadow-clox-3">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setRunModalOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Fortnightly Settlement Disbursement Engine"
+            className="w-full max-w-xl rounded-clox-lg border border-clox-border bg-clox-surface p-6 shadow-clox-3"
+          >
             <div className="flex items-center justify-between border-b border-clox-border-soft pb-3">
               <div className="flex items-center gap-2">
                 <div className="rounded-full bg-orange-100 p-2 text-clox-orange">
@@ -1742,7 +1777,18 @@ export function FinancePage() {
                   type="button"
                   variant="primary"
                   size="sm"
-                  onClick={() => runMutation.mutate({ dryRun: false, notes: runNotes })}
+                  onClick={() => {
+                    void (async () => {
+                      const ok = await confirm({
+                        title: 'Execute live settlement disbursement?',
+                        description:
+                          'This will execute real Stripe transfers to carriers and partners for all payable lines in this cycle. Run a Dry Run first if you have not verified the figures.',
+                        confirmLabel: 'Execute Live Disbursement',
+                        tone: 'destructive',
+                      });
+                      if (ok) runMutation.mutate({ dryRun: false, notes: runNotes });
+                    })();
+                  }}
                   disabled={runMutation.isPending}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white"
                 >
@@ -1758,8 +1804,19 @@ export function FinancePage() {
           MODAL: CYCLE LINE ITEMS DETAIL
           ═══════════════════════════════════════════════════════════════════════ */}
       {selectedCycleId ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-clox-lg border border-clox-border bg-clox-surface p-6 shadow-clox-3">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setSelectedCycleId(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Cycle Details and Settlement Lines"
+            className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-clox-lg border border-clox-border bg-clox-surface p-6 shadow-clox-3"
+          >
             <div className="flex items-center justify-between border-b border-clox-border-soft pb-3">
               <div>
                 <h3 className="font-display text-lg font-bold text-clox-ink">
@@ -1767,7 +1824,7 @@ export function FinancePage() {
                 </h3>
                 {cycleDetailQuery.data ? (
                   <p className="text-xs text-clox-mute">
-                    {cycleDetailQuery.data.cycleNumber} ({cycleDetailQuery.data.settlementLines.length} lines)
+                    {cycleDetailQuery.data.cycleNumber} ({cycleLineRows.length} lines)
                   </p>
                 ) : null}
               </div>
@@ -1843,17 +1900,13 @@ export function FinancePage() {
                   >
                     {cycleLinesSort.sortedRows.length > 0 ? (
                       cycleLinesSort.sortedRows.map((line) => {
-                        const recipientName =
-                          line.recipientType === 'CARRIER_COMPANY'
-                            ? line.job.assignment?.carrierCompany?.legalName ?? 'Carrier Company'
-                            : line.recipientType === 'ADMIN_PARTNER'
-                            ? line.adminUser?.name ?? line.adminUser?.email ?? 'Admin Partner'
-                            : 'Clox HQ Platform Holding';
+                        const recipientName = resolveCycleLineRecipient(line);
+                        const jobTitle = line.job?.title ?? line.jobTitle ?? 'Shipment';
 
                         return (
                           <tr key={line.id} className="border-t border-clox-border-soft text-xs hover:bg-clox-surface-alt/40 transition">
                             <td className="px-4 py-2.5 font-medium text-clox-ink max-w-xs truncate">
-                              {line.job.title}
+                              {jobTitle}
                             </td>
                             <td className="px-4 py-2.5 font-mono text-clox-mute">
                               {line.recipientType}
@@ -1862,7 +1915,7 @@ export function FinancePage() {
                               {recipientName}
                             </td>
                             <td className="px-4 py-2.5 text-right font-mono tabular-nums text-clox-mute">
-                              {formatDollars(line.grossFareCents)}
+                              {line.grossFareCents != null ? formatDollars(line.grossFareCents) : '—'}
                             </td>
                             <td className="px-4 py-2.5 text-right font-mono tabular-nums">
                               {line.sharePercent}%

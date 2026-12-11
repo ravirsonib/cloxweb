@@ -9,7 +9,7 @@ import {
   listRevenueSplitVersions,
   publishRevenueSplit,
 } from '@/lib/api';
-import { Button, Field, Notice, useToast } from '@/components/ui';
+import { Button, Field, Notice, useConfirm, useToast } from '@/components/ui';
 import { LoadingBlock } from '@/components/status-blocks';
 import { RevenueSplitStages } from '@/components/revenue-split-stages';
 import { RevenueSplitTree, grossAdminToCloxPool } from '@/components/revenue-split-tree';
@@ -21,6 +21,7 @@ export function RevenueSplitSettingsPage() {
   const role = useAuthStore((s) => s.role);
   const qc = useQueryClient();
   const toast = useToast();
+  const confirm = useConfirm();
 
   const settings = useQuery({
     queryKey: ['admin', 'revenue-split'],
@@ -191,7 +192,20 @@ export function RevenueSplitSettingsPage() {
         onSubmit={(e) => {
           e.preventDefault();
           if (!isPoolValid) return;
-          publishMut.mutate();
+          void (async () => {
+            const ok = await confirm({
+              title: t('revenueSplit.confirmPublishTitle', {
+                defaultValue: 'Publish national revenue split?',
+              }),
+              description: t('revenueSplit.confirmPublishBody', {
+                defaultValue:
+                  'This updates the live national revenue split for all future settlements.',
+              }),
+              confirmLabel: t('revenueSplit.publishCta', { defaultValue: 'Publish live policy' }),
+              tone: 'destructive',
+            });
+            if (ok) publishMut.mutate();
+          })();
         }}
         noValidate
       >

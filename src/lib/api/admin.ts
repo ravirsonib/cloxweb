@@ -1638,6 +1638,7 @@ export function getCarrierFinance(
 
 export type SenderFinanceOverview = {
   companyName: string;
+  gstRegistered?: boolean;
   summary: {
     totalSpendIncGstCents: number;
     totalSpendExGstCents: number;
@@ -1815,36 +1816,42 @@ export interface SettlementCycleSummary {
   createdAt: string;
 }
 
-export interface SettlementCycleDetail extends SettlementCycleSummary {
-  settlementLines: Array<{
+export interface SettlementCycleLineItem {
+  id: string;
+  jobId: string;
+  jobTitle?: string | null;
+  carrierName?: string | null;
+  adminName?: string | null;
+  recipientType: string;
+  recipientId?: string | null;
+  grossFareCents?: number | null;
+  amountCents: number;
+  sharePercent: number;
+  status: string;
+  createdAt: string;
+  paidAt: string | null;
+  job?: {
     id: string;
-    jobId: string;
-    recipientType: string;
-    recipientId: string | null;
-    grossFareCents: number;
-    amountCents: number;
-    sharePercent: number;
-    status: string;
-    createdAt: string;
-    paidAt: string | null;
-    job: {
-      id: string;
-      title: string;
-      assignment: {
-        carrierCompany: {
-          id: string;
-          legalName: string;
-          stripeConnectAccountId: string | null;
-        } | null;
+    title: string;
+    assignment?: {
+      carrierCompany?: {
+        id: string;
+        legalName: string;
+        stripeConnectAccountId: string | null;
       } | null;
-    };
-    adminUser: {
-      id: string;
-      name: string;
-      email: string;
-      role: string;
     } | null;
-  }>;
+  } | null;
+  adminUser?: {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+  } | null;
+}
+
+export interface SettlementCycleDetail extends SettlementCycleSummary {
+  lines?: SettlementCycleLineItem[];
+  settlementLines?: SettlementCycleLineItem[];
 }
 
 export interface RunDisbursementResult {

@@ -289,7 +289,7 @@ export function DriverSchedulePage() {
         </div>
         <Button type="button" variant="primary" onClick={() => setShowForm((open) => !open)}>
           {showForm
-            ? t('cancel')
+            ? t('common.cancel', { defaultValue: 'Cancel' })
             : t('driverSchedule.requestTimeOff', { defaultValue: '+ Request Time-Off' })}
         </Button>
       </div>
@@ -383,7 +383,6 @@ export function DriverSchedulePage() {
                         })
                   }
                   accept="application/pdf,image/jpeg,image/png,image/webp"
-                  capture="environment"
                   fileName={supportingFile?.name ?? null}
                   onChange={(e) => {
                     requestMutation.reset();
@@ -413,7 +412,7 @@ export function DriverSchedulePage() {
                 disabled={requestMutation.isPending}
                 onClick={() => setShowForm(false)}
               >
-                {t('cancel')}
+                {t('common.cancel', { defaultValue: 'Cancel' })}
               </Button>
               <Button type="submit" variant="cta" disabled={requestMutation.isPending}>
                 {requestMutation.isPending
@@ -441,7 +440,6 @@ export function DriverSchedulePage() {
         ref={lateAttachInputRef}
         type="file"
         accept="application/pdf,image/jpeg,image/png,image/webp"
-        capture="environment"
         className="sr-only"
         onChange={(e) => {
           const file = e.target.files?.[0] ?? null;

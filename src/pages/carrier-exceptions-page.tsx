@@ -14,6 +14,7 @@ import {
   StatusPill,
   dataCardClassName,
   useClientPagination,
+  useConfirm,
   useToast,
   type RadioCardOption,
 } from '@/components/ui';
@@ -26,6 +27,7 @@ import {
   listCarrierVehicles,
   listExceptionCandidates,
   listTripExceptions,
+  openDocumentContent,
   reassignTripException,
   releaseTripException,
   type TripExceptionRow,
@@ -160,6 +162,7 @@ export function CarrierExceptionDetailPage() {
   const qc = useQueryClient();
   const [vehicleId, setVehicleId] = useState('');
   const [driverId, setDriverId] = useState('');
+  const confirm = useConfirm();
   const [note, setNote] = useState('');
   const [continueNote, setContinueNote] = useState('');
   const [etaNote, setEtaNote] = useState('');
@@ -496,8 +499,21 @@ export function CarrierExceptionDetailPage() {
           </li>
         ) : null}
         {row.photoDocumentId ? (
-          <li className="font-mono text-xs">
-            {t('exceptions.photoAttached')}: {row.photoDocumentId.slice(0, 8)}…
+          <li className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-mono">
+              {t('exceptions.photoAttached')}: {row.photoDocumentId.slice(0, 8)}…
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                void openDocumentContent(row.photoDocumentId!).catch((err) => {
+                  toast.error(getErrorDetail(err));
+                });
+              }}
+              className="font-semibold text-clox-orange hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clox-orange rounded-xs"
+            >
+              {t('exceptions.viewPhoto', { defaultValue: 'View photo' })}
+            </button>
           </li>
         ) : null}
         {row.gpsLat != null && row.gpsLng != null ? (
@@ -756,7 +772,15 @@ export function CarrierExceptionDetailPage() {
                     onSubmit={(event) => {
                       event.preventDefault();
                       if (actionBusy) return;
-                      escalateMut.mutate();
+                      void (async () => {
+                        const ok = await confirm({
+                          title: t('exceptions.escalateTitle'),
+                          description: t('exceptions.escalateHint'),
+                          confirmLabel: t('exceptions.escalateConfirm'),
+                          tone: 'destructive',
+                        });
+                        if (ok) escalateMut.mutate();
+                      })();
                     }}
                     noValidate
                   >
@@ -790,7 +814,15 @@ export function CarrierExceptionDetailPage() {
                     onSubmit={(event) => {
                       event.preventDefault();
                       if (releaseNote.trim().length < 3 || actionBusy) return;
-                      releaseMut.mutate();
+                      void (async () => {
+                        const ok = await confirm({
+                          title: t('exceptions.releaseTitle'),
+                          description: t('exceptions.releaseHint'),
+                          confirmLabel: t('exceptions.releaseConfirm'),
+                          tone: 'destructive',
+                        });
+                        if (ok) releaseMut.mutate();
+                      })();
                     }}
                     noValidate
                   >

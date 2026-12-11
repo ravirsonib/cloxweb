@@ -28,7 +28,12 @@ export {
   type DistributionBarItem,
 } from './distribution-bars';
 export { ChoiceCheck, ChoiceCheckbox } from './choice-check';
+export { CollapsibleSection } from './collapsible-section';
 export { Field, FieldShell, TextArea } from './field';
+export {
+  ValidationErrorSummary,
+  type ValidationErrorItem,
+} from './validation-error-summary';
 export { FileInput } from './file-input';
 export { Select, type SelectProps } from './select';
 export {

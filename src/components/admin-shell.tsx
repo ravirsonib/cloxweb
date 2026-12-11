@@ -115,9 +115,10 @@ function SidebarSubMenu({
     <div className="flex flex-col">
       <button
         type="button"
+        aria-expanded={isOpen}
         onClick={() => setIsOpen((prev) => !prev)}
         className={cn(
-          'flex items-center justify-between border-l-[3px] border-transparent px-5 py-2.5 text-[13.5px] transition text-left select-none cursor-pointer',
+          'flex items-center justify-between border-l-[3px] border-transparent px-5 py-2.5 text-[13.5px] transition text-left select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-clox-orange',
           isAnyActive
             ? 'font-medium text-white [background:color-mix(in_srgb,var(--clox-accent)_12%,transparent)]'
             : 'text-[#b9c4da] hover:bg-white/5 hover:text-white',
@@ -631,9 +632,22 @@ function OpsShell({ children }: { children?: ReactNode }) {
   const email = useAuthStore((state) => state.email);
   const displayName = useAuthStore((state) => state.displayName);
   const role = useAuthStore((state) => state.role);
-  const kind = useAuthStore((state) => state.kind);
   const [mobileOpen, setMobileOpen] = useState(false);
   const theme = roleThemeFromRole(role);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileOpen]);
 
   const title = displayName || email || t('userFallback');
   const initials = title
@@ -693,7 +707,7 @@ function OpsShell({ children }: { children?: ReactNode }) {
             <div className="min-w-0">
               <p className="truncate text-[12.5px] font-medium text-white">{title}</p>
               <p className="truncate font-mono text-[10.5px] text-[#8fa0bc]">
-                {kind}/{role}
+                {role ? t(`roles.${role}`, { defaultValue: role.replace(/_/g, ' ') }) : ''}
               </p>
             </div>
           </div>
@@ -701,12 +715,13 @@ function OpsShell({ children }: { children?: ReactNode }) {
       </aside>
 
       <div className="min-w-0 overflow-x-clip lg:pl-[238px]">
-        <header className="sticky top-0 z-40 flex h-[58px] items-center justify-between gap-2 border-b border-clox-border bg-clox-surface/95 backdrop-blur-[8px] shadow-sm px-3 sm:gap-3 sm:px-6 transition-shadow">
+        <header className="sticky top-0 z-30 flex h-[58px] items-center justify-between gap-2 border-b border-clox-border bg-clox-surface/95 backdrop-blur-[8px] shadow-sm px-3 sm:gap-3 sm:px-6 transition-shadow">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-clox-surface-alt text-clox-mute lg:hidden"
               aria-label={t('nav.openMenu')}
+              aria-expanded={mobileOpen}
               onClick={() => setMobileOpen(true)}
             >
               <Menu className="h-[18px] w-[18px]" aria-hidden strokeWidth={2} />
@@ -734,7 +749,7 @@ function OpsShell({ children }: { children?: ReactNode }) {
               onClick={() => void signOut()}
             >
               <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              <span className="hidden sm:inline">{t('signOut')}</span>
+              <span className="sr-only sm:not-sr-only sm:inline">{t('signOut')}</span>
             </Button>
           </div>
         </header>

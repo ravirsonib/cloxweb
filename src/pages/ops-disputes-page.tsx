@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -24,6 +24,8 @@ import {
   StatusPill,
   dataCardClassName,
   useClientPagination,
+  useConfirm,
+  useToast,
 } from '@/components/ui';
 import {
   closeLocalDispute,
@@ -299,18 +301,19 @@ export function OpsDisputeDetailPage() {
   const [escalationNote, setEscalationNote] = useState('');
   const [showEscalateModal, setShowEscalateModal] = useState(false);
 
-  // Sync state when data loads
-  const [synced, setSynced] = useState(false);
-  if (dispute && !synced) {
+  const toast = useToast();
+  const confirm = useConfirm();
+  // Sync state when dispute loads or route :id changes
+  useEffect(() => {
+    if (!dispute) return;
     setContactedSender(dispute.contactedSender);
     setContactedCarrier(dispute.contactedCarrier);
     setEvidenceComplete(dispute.evidenceComplete);
     setTriageNotes(dispute.triageNotes || '');
-    if (dispute.ruling) setRuling(dispute.ruling);
-    if (dispute.financialAdjustment) setFinancialAdjustment(dispute.financialAdjustment);
-    if (dispute.rulingNotes) setRulingNotes(dispute.rulingNotes);
-    setSynced(true);
-  }
+    setRuling(dispute.ruling || DisputeRuling.FAVOR_SENDER);
+    setFinancialAdjustment(dispute.financialAdjustment || 'NONE');
+    setRulingNotes(dispute.rulingNotes || '');
+  }, [dispute]);
 
   const triageMutation = useMutation({
     mutationFn: () =>
@@ -321,8 +324,12 @@ export function OpsDisputeDetailPage() {
         triageNotes,
       }),
     onSuccess: () => {
+      toast.success('Triage progress saved.');
       queryClient.invalidateQueries({ queryKey: ['dispute', id] });
       queryClient.invalidateQueries({ queryKey: ['disputes'] });
+    },
+    onError: (err) => {
+      toast.error(getErrorDetail(err), 'Failed to save triage');
     },
   });
 
@@ -333,9 +340,13 @@ export function OpsDisputeDetailPage() {
         notes: escalationNote || undefined,
       }),
     onSuccess: () => {
+      toast.success('Dispute escalated.');
       setShowEscalateModal(false);
       queryClient.invalidateQueries({ queryKey: ['dispute', id] });
       queryClient.invalidateQueries({ queryKey: ['disputes'] });
+    },
+    onError: (err) => {
+      toast.error(getErrorDetail(err), 'Escalation failed');
     },
   });
 
@@ -345,8 +356,12 @@ export function OpsDisputeDetailPage() {
         notes: triageNotes || undefined,
       }),
     onSuccess: () => {
+      toast.success('Dispute closed locally.');
       queryClient.invalidateQueries({ queryKey: ['dispute', id] });
       queryClient.invalidateQueries({ queryKey: ['disputes'] });
+    },
+    onError: (err) => {
+      toast.error(getErrorDetail(err), 'Failed to close dispute');
     },
   });
 
@@ -358,8 +373,12 @@ export function OpsDisputeDetailPage() {
         financialAdjustment: financialAdjustment as any,
       }),
     onSuccess: () => {
+      toast.success('Binding ruling recorded.');
       queryClient.invalidateQueries({ queryKey: ['dispute', id] });
       queryClient.invalidateQueries({ queryKey: ['disputes'] });
+    },
+    onError: (err) => {
+      toast.error(getErrorDetail(err), 'Failed to submit ruling');
     },
   });
 
@@ -481,7 +500,7 @@ export function OpsDisputeDetailPage() {
                 <div className="rounded-lg bg-clox-surface p-3">
                   <span className="text-[11px] text-clox-mute">Amount (Inc GST)</span>
                   <p className="mt-0.5 font-mono text-sm font-bold text-clox-ink">
-                    {formatDollars(dispute.surcharge.amountIncGstCents / 100)}
+                    {formatDollars(dispute.surcharge.amountIncGstCents)}
                   </p>
                 </div>
                 <div className="rounded-lg bg-clox-surface p-3">
@@ -570,7 +589,7 @@ export function OpsDisputeDetailPage() {
         {/* Right Column: Role Action Cards */}
         <div className="space-y-6">
           {/* Action Card: Local BDE Triage (OPS-LOC-DSP-02) */}
-          {(role === AdminRole.LOCAL_BDE || role === AdminRole.SUPER_ADMIN) && !isClosed ? (
+          {role === AdminRole.LOCAL_BDE && !isClosed ? (
             <div className="rounded-xl border border-clox-border bg-white p-5 shadow-sm">
               <h2 className="flex items-center gap-2 font-display text-base font-semibold text-clox-ink">
                 <Clock className="h-4 w-4 text-clox-accent" />
@@ -640,7 +659,17 @@ export function OpsDisputeDetailPage() {
                   variant="secondary"
                   size="sm"
                   disabled={closeLocalMutation.isPending}
-                  onClick={() => closeLocalMutation.mutate()}
+                  onClick={() => {
+                    void (async () => {
+                      const ok = await confirm({
+                        title: 'Close dispute locally?',
+                        description:
+                          'This marks the dispute resolved by informal agreement without escalating to State Master.',
+                        confirmLabel: 'Close Locally',
+                      });
+                      if (ok) closeLocalMutation.mutate();
+                    })();
+                  }}
                   className="w-full justify-center text-xs"
                 >
                   Close Locally (Informal Agreement)
@@ -731,7 +760,18 @@ export function OpsDisputeDetailPage() {
                     variant="cta"
                     size="sm"
                     disabled={!rulingNotes.trim() || resolveMutation.isPending}
-                    onClick={() => resolveMutation.mutate()}
+                    onClick={() => {
+                      void (async () => {
+                        const ok = await confirm({
+                          title: 'Confirm binding ruling?',
+                          description:
+                            'This issues a formal binding ruling and executes any selected financial adjustment immediately.',
+                          confirmLabel: 'Confirm Binding Ruling',
+                          tone: 'destructive',
+                        });
+                        if (ok) resolveMutation.mutate();
+                      })();
+                    }}
                     className="w-full justify-center"
                   >
                     {resolveMutation.isPending ? 'Resolving...' : 'Confirm Binding Ruling'}

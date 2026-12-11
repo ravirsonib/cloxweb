@@ -57,30 +57,30 @@ export function useTableSort<T, K extends string>(
   accessors: Record<K, (row: T) => SortValue>,
   initial?: { key?: K | null; dir?: SortDirection },
 ): TableSortController<K> & { sortedRows: T[]; resetSort: () => void } {
-  const [sortKey, setSortKey] = useState<K | null>(initial?.key ?? null);
-  const [sortDir, setSortDir] = useState<SortDirection>(initial?.dir ?? 'asc');
+  const [sortState, setSortState] = useState<{ key: K | null; dir: SortDirection }>({
+    key: initial?.key ?? null,
+    dir: initial?.dir ?? 'asc',
+  });
+  const sortKey = sortState.key;
+  const sortDir = sortState.dir;
 
-  const toggleSort = useCallback(
-    (key: K) => {
-      setSortKey((prevKey) => {
-        if (prevKey !== key) {
-          setSortDir('asc');
-          return key;
-        }
-        if (sortDir === 'asc') {
-          setSortDir('desc');
-          return key;
-        }
-        setSortDir('asc');
-        return null;
-      });
-    },
-    [sortDir],
-  );
+  const toggleSort = useCallback((key: K) => {
+    setSortState((prev) => {
+      if (prev.key !== key) {
+        return { key, dir: 'asc' };
+      }
+      if (prev.dir === 'asc') {
+        return { key, dir: 'desc' };
+      }
+      return { key: null, dir: 'asc' };
+    });
+  }, []);
 
   const resetSort = useCallback(() => {
-    setSortKey(initial?.key ?? null);
-    setSortDir(initial?.dir ?? 'asc');
+    setSortState({
+      key: initial?.key ?? null,
+      dir: initial?.dir ?? 'asc',
+    });
   }, [initial?.dir, initial?.key]);
 
   const sortedRows = useMemo(() => {
@@ -231,7 +231,7 @@ export function DataTable<K extends string = string>({
   return (
     <div
       className={cn(
-        'overflow-x-auto rounded-clox-md border border-clox-border bg-clox-surface shadow-clox-1',
+        'min-w-0 max-w-full overflow-x-auto rounded-clox-md border border-clox-border bg-clox-surface shadow-clox-1',
         className,
       )}
     >

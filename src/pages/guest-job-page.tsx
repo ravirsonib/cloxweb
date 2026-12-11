@@ -44,7 +44,10 @@ export function GuestJobPage() {
     setStarted(true);
   };
 
-  const signInHref = `/login?${new URLSearchParams({ next: `/jobs/new?${GUEST_CLAIM_QUERY}=1` }).toString()}`;
+  const signInHref = `/login?${new URLSearchParams({
+    next: `/jobs/new?${GUEST_CLAIM_QUERY}=1`,
+    ...(inviteToken ? { invite: inviteToken } : {}),
+  }).toString()}`;
 
   if (!started) {
     return (

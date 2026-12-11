@@ -81,6 +81,11 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  optimizeDeps: {
+    // MapLibre GL v6 resolves maplibre-gl-worker.mjs relative to import.meta.url;
+    // excluding it from Vite pre-bundling avoids 404s in .vite/deps/ during dev.
+    exclude: ['maplibre-gl'],
+  },
   server: {
     port: 5174,
   },

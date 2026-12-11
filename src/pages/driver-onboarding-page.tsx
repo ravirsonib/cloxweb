@@ -359,7 +359,7 @@ function LicenceStep({
       .string()
       .trim()
       .regex(/^\d{4}$/, t('validation.postcodeInvalid')),
-    licenceNo: z.string().trim().min(1, t('validation.licenceNoRequired')),
+    licenceNo: z.string().trim().min(3, t('validation.licenceNoRequired')).max(40),
     licenceClass: z.enum(LICENCE_CLASSES, {
       message: t('validation.licenceClassRequired'),
     }),
@@ -478,7 +478,7 @@ function LicenceStep({
       if (!uploaded?.id) {
         throw new Error(t('driverOnboarding.errorLicenceFileRequired'));
       }
-      let facePhotoDocumentId: string | null = null;
+      let facePhotoDocumentId: string | null = data.driver.facePhotoDocumentId ?? null;
       if (facePhotoFile) {
         const face = await uploadAndConfirmDocument({
           companyId,
@@ -753,7 +753,6 @@ function LicenceStep({
               required
               hint={t('driverOnboarding.licenceUploadHint')}
               accept="application/pdf,image/jpeg,image/png,image/webp"
-              capture="environment"
               fileName={licenceFile?.name ?? null}
               error={fileError}
               onChange={(e) => {

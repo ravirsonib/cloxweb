@@ -112,6 +112,92 @@ function RoleHomePage() {
         {t('home.shortcuts')}
       </h2>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {role === AppRole.SENDER ? (
+          <>
+            <HomeLink
+              to="/jobs/new"
+              title={t('home.postJobTitle', { defaultValue: 'Post a job' })}
+              hint={t('home.postJobReadyHint', {
+                defaultValue: 'Create a freight consignment and invite carrier bids.',
+              })}
+            />
+            <HomeLink to="/jobs" title={t('home.jobsTitle')} hint={t('home.jobsHint')} />
+            <HomeLink
+              to="/spend"
+              title={t('nav.senderSpend', { defaultValue: 'Spend & Invoices' })}
+              hint={t('home.senderSpendHint', {
+                defaultValue: 'Review freight outlay, GST tax credits, and payment status.',
+              })}
+            />
+            <HomeLink
+              to="/surcharges"
+              title={t('home.surchargesTitle')}
+              hint={t('home.surchargesHint')}
+            />
+            <HomeLink
+              to="/sender/onboarding"
+              title={t('home.senderOnboardingTitle')}
+              hint={t('home.senderOnboardingHint')}
+            />
+          </>
+        ) : null}
+        {role === AppRole.TRANSPORT_COMPANY ? (
+          <>
+            <HomeLink
+              to="/market"
+              title={t('home.jobBoardTitle')}
+              hint={t('home.jobBoardHint')}
+            />
+            <HomeLink
+              to="/assignments"
+              title={t('home.assignmentsTitle')}
+              hint={t('home.assignmentsHint')}
+            />
+            <HomeLink
+              to="/carrier/fleet"
+              title={t('nav.fleet', { defaultValue: 'Fleet' })}
+              hint={t('home.carrierFleetHint', {
+                defaultValue: 'Manage prime movers, trailers, RWC/COI compliance, and live map.',
+              })}
+            />
+            <HomeLink
+              to="/carrier/earnings"
+              title={t('nav.carrierEarnings', { defaultValue: 'Earnings & Payouts' })}
+              hint={t('home.carrierEarningsHint', {
+                defaultValue: 'Track completed trip payouts and bank transfers.',
+              })}
+            />
+            <HomeLink
+              to="/carrier/onboarding"
+              title={t('home.carrierOnboardingTitle')}
+              hint={t('home.carrierOnboardingHint')}
+            />
+          </>
+        ) : null}
+        {role === AppRole.DRIVER ? (
+          <>
+            <HomeLink to="/trips" title={t('home.tripsTitle')} hint={t('home.tripsHint')} />
+            <HomeLink
+              to="/driver/ewd"
+              title={t('home.driverEwdTitle', { defaultValue: 'Work diary' })}
+              hint={t('home.driverEwdHint', {
+                defaultValue: 'WORK/REST log · fatigue countdown · roadside inspection PIN',
+              })}
+            />
+            <HomeLink
+              to="/driver/schedule"
+              title={t('nav.driverSchedule', { defaultValue: 'My roster' })}
+              hint={t('home.driverScheduleHint', {
+                defaultValue: 'View rostered shifts and submit time-off requests.',
+              })}
+            />
+            <HomeLink
+              to="/driver/onboarding"
+              title={t('home.driverOnboardingTitle')}
+              hint={t('home.driverOnboardingHint')}
+            />
+          </>
+        ) : null}
         {isMarketplace ? (
           <HomeLink
             to="/documents/upload"
@@ -126,72 +212,6 @@ function RoleHomePage() {
                 ? t('documentsUpload.driverSubtitle')
                 : t('home.documentsUploadHint')
             }
-          />
-        ) : null}
-        {role === AppRole.SENDER ? (
-          <HomeLink
-            to="/jobs/new"
-            title={t('home.postJobTitle', { defaultValue: 'Post a job' })}
-            hint={t('home.postJobHint', {
-              defaultValue: 'Draft a load now — verification is required before it goes live.',
-            })}
-          />
-        ) : null}
-        {role === AppRole.SENDER ? (
-          <HomeLink to="/jobs" title={t('home.jobsTitle')} hint={t('home.jobsHint')} />
-        ) : null}
-        {role === AppRole.SENDER ? (
-          <HomeLink
-            to="/sender/onboarding"
-            title={t('home.senderOnboardingTitle')}
-            hint={t('home.senderOnboardingHint')}
-          />
-        ) : null}
-        {role === AppRole.SENDER ? (
-          <HomeLink
-            to="/surcharges"
-            title={t('home.surchargesTitle')}
-            hint={t('home.surchargesHint')}
-          />
-        ) : null}
-        {role === AppRole.TRANSPORT_COMPANY ? (
-          <HomeLink
-            to="/carrier/onboarding"
-            title={t('home.carrierOnboardingTitle')}
-            hint={t('home.carrierOnboardingHint')}
-          />
-        ) : null}
-        {role === AppRole.TRANSPORT_COMPANY ? (
-          <HomeLink
-            to="/market"
-            title={t('home.jobBoardTitle')}
-            hint={t('home.jobBoardHint')}
-          />
-        ) : null}
-        {role === AppRole.TRANSPORT_COMPANY ? (
-          <HomeLink
-            to="/assignments"
-            title={t('home.assignmentsTitle')}
-            hint={t('home.assignmentsHint')}
-          />
-        ) : null}
-        {role === AppRole.DRIVER ? (
-          <HomeLink
-            to="/driver/onboarding"
-            title={t('home.driverOnboardingTitle')}
-            hint={t('home.driverOnboardingHint')}
-          />
-        ) : null}
-        {role === AppRole.DRIVER ? (
-          <HomeLink to="/trips" title={t('home.tripsTitle')} hint={t('home.tripsHint')} />
-        ) : null}
-        {role === AppRole.DRIVER ? (
-          <HomeLink
-            to="/driver/ewd"
-            title={t('home.driverEwdTitle', { defaultValue: 'Work diary' })}
-            hint={t('home.driverEwdHint', {
-              defaultValue: 'WORK/REST log · fatigue countdown · roadside PIN (pilot)',
-            })}
           />
         ) : null}
         <HomeLink to="/account" title={t('home.accountTitle')} hint={t('home.accountHint')} />

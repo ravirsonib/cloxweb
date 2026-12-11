@@ -445,7 +445,7 @@ export function CarrierFleetPage() {
   const schema = z
     .object({
       label: z.string().trim().min(1, t('validation.vehicleLabelRequired')),
-      registration: z.string().trim().min(1, t('validation.registrationRequired')),
+      registration: z.string().trim().min(2, t('validation.registrationRequired')).max(20),
       vehicleClass: z.string().min(1, t('validation.vehicleClassRequired')),
       combinationConfig: z.enum(['NONE', 'SEMI', 'BDOUBLE', 'RT_DOUBLE', 'RT_TRIPLE']),
       trailerBodyType: z
@@ -1664,7 +1664,7 @@ export function CarrierFleetPage() {
             <option value="">
               {t('fleet.toolbarAllStatuses', { defaultValue: 'All statuses' })}
             </option>
-            {(['DRAFT', 'PENDING_REVIEW', 'ACTIVE', 'SUSPENDED', 'RETIRED'] as const).map(
+            {(['DRAFT', 'PENDING_REVIEW', 'ACTIVE', 'MAINTENANCE', 'SUSPENDED', 'RETIRED'] as const).map(
               (status) => (
                 <option key={status} value={status}>
                   {statusLabel(status)}

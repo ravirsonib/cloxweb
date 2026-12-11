@@ -280,6 +280,7 @@ export function LoginPage() {
               type="text"
               inputMode="numeric"
               autoComplete="one-time-code"
+              autoFocus
               label={t('login.loginCode')}
               required
               placeholder="••••••"
@@ -291,6 +292,18 @@ export function LoginPage() {
             {error ? <Notice tone="error" className="mb-4">{error}</Notice> : null}
             <Button type="submit" variant="cta" size="block" disabled={pending}>
               {pending ? t('loading') : t('login.verify')}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="block"
+              className="mt-2"
+              disabled={pending}
+              onClick={() => requestMutation.mutate({ email })}
+            >
+              {requestMutation.isPending
+                ? t('loading')
+                : t('login.resendCode', { defaultValue: 'Resend code' })}
             </Button>
             <Button
               type="button"
@@ -313,13 +326,18 @@ export function LoginPage() {
           {t('login.newSender')}{' '}
           <Link
             to="/post-job"
+            aria-label={t('login.registerSenderAria', { defaultValue: 'Register as a new sender' })}
             className="font-semibold text-clox-orange hover:underline"
           >
             {t('login.register')}
           </Link>
           {' · '}
           {t('login.newCarrier')}{' '}
-          <Link to="/register/carrier" className="font-semibold text-clox-orange hover:underline">
+          <Link
+            to="/register/carrier"
+            aria-label={t('login.registerCarrierAria', { defaultValue: 'Register as a new carrier' })}
+            className="font-semibold text-clox-orange hover:underline"
+          >
             {t('login.register')}
           </Link>
         </p>

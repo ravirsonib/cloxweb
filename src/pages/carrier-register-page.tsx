@@ -34,7 +34,7 @@ export function CarrierRegisterPage() {
   });
 
   const schema = z.object({
-    name: z.string().trim().min(1, t('validation.companyNameRequired')),
+    name: z.string().trim().min(2, t('validation.companyNameRequired')).max(120),
     email: z
       .string()
       .trim()

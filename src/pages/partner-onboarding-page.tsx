@@ -109,9 +109,7 @@ export function PartnerOnboardingPage() {
     data?.status === 'PENDING_DOCS' ||
     (data?.status === 'PENDING_REVIEW' && Boolean(data.openCase?.status === 'INFO_REQUESTED'));
 
-  const editable =
-    data?.status === 'INVITED' ||
-    data?.status === 'PENDING_DOCS';
+  const editable = canEdit;
 
   const saveProfile = useMutation({
     mutationFn: (values: ProfileForm) =>
@@ -140,7 +138,7 @@ export function PartnerOnboardingPage() {
         const doc = data.documents.find(
           (d) =>
             d.docType === docType &&
-            (d.status === 'UPLOADED' || d.status === 'UNDER_REVIEW'),
+            (d.status === 'UPLOADED' || d.status === 'UNDER_REVIEW' || d.status === 'APPROVED'),
         );
         if (!doc) throw new Error(`Missing ${docType}`);
         return doc.id;
@@ -226,9 +224,11 @@ export function PartnerOnboardingPage() {
           })}
         </p>
         <div className="flex flex-wrap gap-2">
-          <Link to="/ops/growth/invite" className="clox-btn clox-btn-cta inline-flex">
-            {t('partnerOnboarding.inviteCta')}
-          </Link>
+          {data.role !== 'STATE_MASTER' ? (
+            <Link to="/ops/growth/invite" className="clox-btn clox-btn-cta inline-flex">
+              {t('partnerOnboarding.inviteCta')}
+            </Link>
+          ) : null}
           <Link to="/ops/growth" className="clox-btn clox-btn-secondary inline-flex">
             {t('partnerOnboarding.growthCta')}
           </Link>

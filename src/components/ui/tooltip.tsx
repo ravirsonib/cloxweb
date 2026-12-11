@@ -84,9 +84,9 @@ const iconButtonVariants = cva(
   {
     variants: {
       variant: {
-        primary: 'bg-clox-orange text-white hover:bg-clox-orange-hover shadow-sm',
+        primary: 'bg-clox-orange text-white hover:brightness-95 shadow-sm',
         secondary:
-          'border border-clox-border-soft bg-white text-clox-ink hover:bg-clox-surface-alt hover:text-clox-ink shadow-sm',
+          'border border-clox-border bg-clox-surface text-clox-ink hover:bg-clox-surface-alt hover:text-clox-ink shadow-sm',
         ghost: 'text-clox-mute hover:bg-clox-surface-alt hover:text-clox-ink',
         destructive:
           'border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 hover:border-red-300 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-400 shadow-sm',

@@ -8,7 +8,7 @@ import {
   getErrorDetail,
   type SenderSavedAddress,
 } from '@/lib/api';
-import { Button, useToast } from '@/components/ui';
+import { Button, useConfirm, useToast } from '@/components/ui';
 
 type Props = {
   role: 'PICKUP' | 'DROPOFF';
@@ -35,6 +35,7 @@ export function SenderSavedAddressPicker({
 }: Props) {
   const { t } = useTranslation('common');
   const toast = useToast();
+  const confirm = useConfirm();
   const queryClient = useQueryClient();
   const [savingOpen, setSavingOpen] = useState(false);
   const [label, setLabel] = useState('');
@@ -106,7 +107,22 @@ export function SenderSavedAddressPicker({
                 type="button"
                 aria-label={t('jobs.deleteSavedAddress', { defaultValue: 'Delete saved address' })}
                 disabled={deleteMutation.isPending}
-                onClick={() => deleteMutation.mutate(addr.id)}
+                onClick={() => {
+                  void (async () => {
+                    const ok = await confirm({
+                      title: t('jobs.deleteSavedAddressTitle', {
+                        defaultValue: 'Delete saved address?',
+                      }),
+                      description: t('jobs.deleteSavedAddressBody', {
+                        label: addr.label,
+                        defaultValue: `Remove "${addr.label}" from your saved addresses?`,
+                      }),
+                      confirmLabel: t('delete', { defaultValue: 'Delete' }),
+                      tone: 'destructive',
+                    });
+                    if (ok) deleteMutation.mutate(addr.id);
+                  })();
+                }}
                 className="text-clox-faint hover:text-[var(--status-danger)]"
               >
                 <Trash2 className="h-3 w-3" aria-hidden />

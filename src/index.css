@@ -32,8 +32,8 @@
     --clox-border-soft: #e9ecf3;
     --clox-ink: #10192b;
     --clox-text: #17233b;
-    --clox-mute: #5b6b84;
-    --clox-faint: #93a0b4;
+    --clox-mute: #53627a;
+    --clox-faint: #5f6f86;
 
     /* Default accent = marketplace orange; role themes override */
     --clox-accent: var(--clox-orange);
@@ -44,7 +44,7 @@
     --status-ok: #1d7a4c;
     --status-ok-bg: #e3f4ea;
     --status-ok-bd: #bee3cc;
-    --status-warn: #9c6a0a;
+    --status-warn: #855805;
     --status-warn-bg: #fcf0d8;
     --status-warn-bd: #f0d397;
     --status-urgent: #b84312;
@@ -122,7 +122,7 @@
   [data-theme='cab'] {
     --clox-accent: var(--clox-orange);
     --clox-accent-tint: rgba(242, 110, 34, 0.28);
-    --clox-accent-deep: #ffb07a;
+    --clox-accent-deep: #c84f0a;
     --clox-bg: var(--cab-bg);
     --clox-surface: var(--cab-surface);
     --clox-surface-alt: var(--cab-surface-2);
@@ -568,6 +568,14 @@
     font-family: var(--font-body);
   }
 
+  .clox-btn:focus-visible,
+  .clox-file-drop:focus-within,
+  .clox-toast-dismiss:focus-visible,
+  .cab-tab:focus-visible {
+    outline: 2px solid var(--clox-orange);
+    outline-offset: 2px;
+  }
+
   /* Primary form CTAs stretch on phones so they stay tappable and on-screen */
   @media (max-width: 639px) {
     form > .clox-btn-primary,
@@ -746,7 +754,7 @@
   }
 
   .clox-status {
-    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium;
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium;
     font-family: var(--font-mono);
     border: 1px solid transparent;
   }
@@ -955,8 +963,8 @@
     --clox-border-soft: #e9ecf3;
     --clox-ink: #10192b;
     --clox-text: #17233b;
-    --clox-mute: #5b6b84;
-    --clox-faint: #93a0b4;
+    --clox-mute: #53627a;
+    --clox-faint: #5f6f86;
     --clox-accent: var(--clox-orange);
     --clox-accent-tint: var(--clox-orange-tint);
     --clox-accent-deep: var(--clox-orange-deep);

@@ -351,6 +351,13 @@ export function DriverTripDetailPage() {
   const activeBlobUrlsRef = useRef<string[]>([]);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef(false);
+  const [hasSignatureStroke, setHasSignatureStroke] = useState(false);
+  const toast = useToast();
+  const reportTripError = (err: unknown, fallback?: string) => {
+    const detail = getErrorDetail(err) || fallback || t('errorGeneric', { defaultValue: 'Action failed' });
+    setMsg(detail);
+    toast.error(detail);
+  };
 
   const tripQuery = useQuery({
     queryKey: ['trips', tripId],
@@ -534,7 +541,7 @@ export function DriverTripDetailPage() {
       );
       await refresh();
     },
-    onError: (e) => setMsg(getErrorDetail(e)),
+    onError: (e) => reportTripError(e),
   });
 
   const safetyCheckedIds = TRIP_SAFETY_CHECK_ITEMS.map((item) => item.id).filter(
@@ -552,7 +559,7 @@ export function DriverTripDetailPage() {
       if (passed) setSafetyChecked({});
       await refresh();
     },
-    onError: (e) => setMsg(getErrorDetail(e)),
+    onError: (e) => reportTripError(e),
   });
 
   const mass = useMutation({
@@ -561,7 +568,7 @@ export function DriverTripDetailPage() {
       setMsg(t('trips.msgMassOk'));
       await refresh();
     },
-    onError: (e) => setMsg(getErrorDetail(e)),
+    onError: (e) => reportTripError(e),
   });
 
   const start = useMutation({
@@ -570,7 +577,7 @@ export function DriverTripDetailPage() {
       setMsg(t('trips.msgTripStarted'));
       await refresh();
     },
-    onError: (e) => setMsg(getErrorDetail(e)),
+    onError: (e) => reportTripError(e),
   });
 
   const brk = useMutation({
@@ -579,7 +586,7 @@ export function DriverTripDetailPage() {
       await refresh();
       await qc.invalidateQueries({ queryKey: ['driver', 'ewd'] });
     },
-    onError: (e) => setMsg(getErrorDetail(e)),
+    onError: (e) => reportTripError(e),
   });
 
   const loc = useMutation({
@@ -631,7 +638,7 @@ export function DriverTripDetailPage() {
       );
       await refresh();
     },
-    onError: (e) => setMsg(getErrorDetail(e)),
+    onError: (e) => reportTripError(e),
   });
 
   const arriveAtPickup = useMutation({
@@ -658,7 +665,7 @@ export function DriverTripDetailPage() {
       );
       await refresh();
     },
-    onError: (e) => setMsg(getErrorDetail(e)),
+    onError: (e) => reportTripError(e),
   });
 
   const departStop = useMutation({
@@ -685,7 +692,7 @@ export function DriverTripDetailPage() {
         }),
       );
     },
-    onError: (e) => setMsg(getErrorDetail(e)),
+    onError: (e) => reportTripError(e),
   });
 
   const notifyApproaching = useMutation({
@@ -694,7 +701,7 @@ export function DriverTripDetailPage() {
       setMsg(t('trips.notifyApproachingDone'));
       await refresh();
     },
-    onError: (e) => setMsg(getErrorDetail(e)),
+    onError: (e) => reportTripError(e),
   });
 
   /**
@@ -741,7 +748,7 @@ export function DriverTripDetailPage() {
       setMsg(t('trips.msgLocationAtDropoff'));
       await refresh();
     },
-    onError: (e) => setMsg(getErrorDetail(e) || t('trips.arriveAtDropoffFailed')),
+    onError: (e) => reportTripError(e, t('trips.arriveAtDropoffFailed')),
   });
 
   const podSign = useMutation({
@@ -756,7 +763,7 @@ export function DriverTripDetailPage() {
       setMsg(t('trips.podSignatureSaved'));
       await refresh();
     },
-    onError: (e) => setMsg(getErrorDetail(e)),
+    onError: (e) => reportTripError(e),
   });
 
   const podPhoto = useMutation({
@@ -767,7 +774,7 @@ export function DriverTripDetailPage() {
       setMsg(t('trips.podPhotoUploaded'));
       await refresh();
     },
-    onError: (e) => setMsg(getErrorDetail(e)),
+    onError: (e) => reportTripError(e),
   });
 
   const persistOfflineQueue = (
@@ -811,7 +818,7 @@ export function DriverTripDetailPage() {
             defaultValue: 'Offline site induction confirmation synced.',
           }),
         );
-        await qc.invalidateQueries({ queryKey: ['trips', 'driver', tripId] });
+        await qc.invalidateQueries({ queryKey: ['trips', tripId] });
         await qc.invalidateQueries({ queryKey: ['trips', 'mine'] });
       }
     };
@@ -870,7 +877,7 @@ export function DriverTripDetailPage() {
       await qc.invalidateQueries({ queryKey: ['trips', 'driver', tripId] });
       await qc.invalidateQueries({ queryKey: ['trips', 'mine'] });
     },
-    onError: (e) => setMsg(getErrorDetail(e)),
+    onError: (e) => reportTripError(e),
   });
 
   const podFinalize = useMutation({
@@ -901,7 +908,7 @@ export function DriverTripDetailPage() {
             }),
       );
     },
-    onError: (e) => setMsg(getErrorDetail(e)),
+    onError: (e) => reportTripError(e),
   });
 
   /**
@@ -941,10 +948,8 @@ export function DriverTripDetailPage() {
           : t('trips.msgLeftDropoff'),
       );
     },
-    onError: (e) => setMsg(getErrorDetail(e) || t('trips.leaveDropoffFailed')),
+    onError: (e) => reportTripError(e, t('trips.leaveDropoffFailed')),
   });
-
-  const toast = useToast();
 
   const fuelLogMutation = useMutation({
     mutationFn: () => {
@@ -1367,18 +1372,20 @@ export function DriverTripDetailPage() {
           {tripData.job?.title ?? t('trips.fallbackTitle')}
         </h1>
         {tripData.job?.pricingModel === 'HOURLY' ? (
-          <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 border border-blue-200">
+          <span className="inline-flex items-center rounded-full border border-[var(--status-info-bd)] bg-[var(--status-info-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-info)]">
             Hourly Basis (Min 4.0 hrs{tripData.job.hourlyPattern ? ` · Pattern ${tripData.job.hourlyPattern}` : ''})
           </span>
         ) : null}
       </div>
-      <p className="mt-1 font-mono text-sm text-clox-mute">{tripData.status}</p>
+      <p className="mt-1 font-mono text-sm text-clox-mute">{tripData.status.replace(/_/g, ' ')}</p>
 
       {tripData.openException ? (
         <Notice tone="warn" className="mt-4" title={t('trips.exceptionOpenTitle')}>
-          <p className="text-sm">
-            {tripData.openException.kind} · {tripData.openException.phase} ·{' '}
-            <StatusPill tone="warn">{tripData.openException.status}</StatusPill>
+          <p className="flex flex-wrap items-center gap-1.5 text-sm">
+            <span>{tripData.openException.kind.replace(/_/g, ' ')}</span>
+            <span>·</span>
+            <span>{tripData.openException.phase.replace(/_/g, ' ')}</span>
+            <StatusPill tone="warn">{tripData.openException.status.replace(/_/g, ' ')}</StatusPill>
           </p>
           {tripData.openException.note ? (
             <p className="mt-1 text-xs text-clox-mute">{tripData.openException.note}</p>
@@ -1389,23 +1396,27 @@ export function DriverTripDetailPage() {
       {isPreStartGatesPhase(tripData) ? (
         <TripGatesBoard gates={tripData.gates} t={t} />
       ) : (
-        <ul className="mt-4 space-y-1 text-sm text-clox-mute">
-          <li>
-            {t('trips.gatesLine', {
-              paid: String(tripData.gates.paid),
-              safetyOk: String(tripData.gates.safetyOk),
-              massOk: String(tripData.gates.massOk),
-              complianceOk: String(tripData.gates.complianceOk !== false),
-            })}
-          </li>
-        </ul>
+        <div className="mt-4 flex flex-wrap gap-1.5">
+          <StatusPill tone={tripData.gates.paid ? 'ok' : 'warn'}>
+            {tripData.gates.paid ? 'Paid ✓' : 'Payment pending'}
+          </StatusPill>
+          <StatusPill tone={tripData.gates.safetyOk ? 'ok' : 'warn'}>
+            {tripData.gates.safetyOk ? 'Safety ✓' : 'Safety pending'}
+          </StatusPill>
+          <StatusPill tone={tripData.gates.massOk ? 'ok' : 'warn'}>
+            {tripData.gates.massOk ? 'Mass ✓' : 'Mass pending'}
+          </StatusPill>
+          <StatusPill tone={tripData.gates.complianceOk !== false ? 'ok' : 'warn'}>
+            {tripData.gates.complianceOk !== false ? 'Compliance ✓' : 'Compliance check'}
+          </StatusPill>
+        </div>
       )}
 
       <ul className="mt-4 space-y-1 text-sm text-clox-mute">
         <li>
           {t('trips.siteLine', {
-            maneuverability: tripData.siteAccess?.maneuverability ?? t('dash'),
-            facility: tripData.siteAccess?.facility ?? t('dash'),
+            maneuverability: tripData.siteAccess?.maneuverability?.replace(/_/g, ' ') ?? t('dash'),
+            facility: tripData.siteAccess?.facility?.replace(/_/g, ' ') ?? t('dash'),
           })}
         </li>
         <li>
@@ -2044,8 +2055,12 @@ export function DriverTripDetailPage() {
                         ((e.clientY - rect.top) / rect.height) * canvas.height,
                       );
                       ctx.stroke();
+                      if (!hasSignatureStroke) setHasSignatureStroke(true);
                     }}
                     onPointerUp={() => {
+                      drawingRef.current = false;
+                    }}
+                    onPointerCancel={() => {
                       drawingRef.current = false;
                     }}
                     onPointerLeave={() => {
@@ -2064,6 +2079,7 @@ export function DriverTripDetailPage() {
                         if (!canvas || !ctx) return;
                         ctx.fillStyle = '#ffffff';
                         ctx.fillRect(0, 0, canvas.width, canvas.height);
+                        setHasSignatureStroke(false);
                       }}
                     >
                       {t('trips.podClearSignature')}
@@ -2076,6 +2092,7 @@ export function DriverTripDetailPage() {
                         podCaptureLocked ||
                         podSign.isPending ||
                         !attestPresent ||
+                        !hasSignatureStroke ||
                         signerName.trim().length < 2 ||
                         !activePodStopId
                       }
@@ -2235,17 +2252,19 @@ export function DriverTripDetailPage() {
             </div>
           ) : null}
 
-          <div className="pt-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={tripActionsLocked || loc.isPending}
-              onClick={() => loc.mutate()}
-            >
-              {t('trips.sendMockLocation')}
-            </Button>
-          </div>
+          {import.meta.env.DEV || import.meta.env.VITE_ENABLE_MOCK_GPS === 'true' ? (
+            <div className="pt-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={tripActionsLocked || loc.isPending}
+                onClick={() => loc.mutate()}
+              >
+                {t('trips.sendMockLocation')}
+              </Button>
+            </div>
+          ) : null}
 
         </div>
       )}

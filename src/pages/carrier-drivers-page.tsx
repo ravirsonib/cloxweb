@@ -1645,7 +1645,7 @@ export function CarrierDriversPage() {
             }
           }}
         >
-          <div className="clox-dialog max-w-md" role="dialog" aria-modal="true">
+          <div className="clox-dialog max-w-md max-h-[90dvh] overflow-y-auto" role="dialog" aria-modal="true">
             <h2 className="font-display text-lg font-semibold text-clox-ink">
               {t('drivers.modalScheduleTitle', { defaultValue: 'Schedule Driver Time-Off / Block-out' })}
             </h2>
@@ -1752,7 +1752,7 @@ export function CarrierDriversPage() {
             }
           }}
         >
-          <div className="clox-dialog max-w-sm" role="dialog" aria-modal="true">
+          <div className="clox-dialog max-w-sm max-h-[90dvh] overflow-y-auto" role="dialog" aria-modal="true">
             <h2 className="font-display text-lg font-semibold text-clox-ink">
               {t('drivers.rejectModalTitle', { defaultValue: 'Reject Time-Off Request' })}
             </h2>
@@ -1799,11 +1799,19 @@ export function CarrierDriversPage() {
       {inductionDriverTarget ? (
         <div
           className="clox-dialog-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="driver-inductions-title"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setInductionDriverTarget(null);
+            }
+          }}
         >
-          <div className="clox-dialog max-w-lg max-h-[85vh] overflow-y-auto">
+          <div
+            className="clox-dialog max-w-lg max-h-[85vh] overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="driver-inductions-title"
+          >
             <h2 id="driver-inductions-title" className="font-display text-lg font-semibold text-clox-ink">
               {t('drivers.inductionsModalTitle', {
                 name: inductionDriverTarget.user.name || inductionDriverTarget.user.email,

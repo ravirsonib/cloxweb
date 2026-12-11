@@ -248,6 +248,27 @@ export function SenderOnboardingPage() {
         </Notice>
       )}
 
+      {step === 'suspended' && (
+        <div className="mt-8 space-y-4">
+          <Notice
+            tone="error"
+            title={t('senderOnboarding.suspendedTitle', { defaultValue: 'Account suspended' })}
+          >
+            <p>
+              {t('senderOnboarding.suspendedBody', {
+                defaultValue:
+                  'Your sender account is currently suspended and cannot publish live jobs. Please contact CLOX support or review your account status.',
+              })}
+            </p>
+          </Notice>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/account" className="clox-btn clox-btn-secondary inline-flex">
+              {t('nav.account', { defaultValue: 'Account' })}
+            </Link>
+          </div>
+        </div>
+      )}
+
       {step === 'complete' && (
         <div className="mt-8 space-y-4">
           <Notice tone="success" title={t('senderOnboarding.activeTitle')}>
@@ -340,7 +361,7 @@ function AccountStep({
   const schema = z
     .object({
       accountType: z.enum(['BUSINESS', 'INDIVIDUAL']),
-      legalName: z.string().trim().min(1, t('validation.legalNameRequired')),
+      legalName: z.string().trim().min(2, t('validation.legalNameRequired')).max(160),
       abn: z.string().trim(),
     })
     .superRefine((values, ctx) => {
@@ -467,9 +488,9 @@ function InvoiceStep({
   const schema = z
     .object({
       abn: z.string().trim(),
-      invoiceLegalName: z.string().trim().min(1, t('validation.invoiceLegalNameRequired')),
-      invoiceAddressLine1: z.string().trim().min(1, t('validation.addressRequired')),
-      invoiceSuburb: z.string().trim().min(1, t('validation.suburbRequired')),
+      invoiceLegalName: z.string().trim().min(2, t('validation.invoiceLegalNameRequired')).max(160),
+      invoiceAddressLine1: z.string().trim().min(3, t('validation.addressRequired')).max(200),
+      invoiceSuburb: z.string().trim().min(2, t('validation.suburbRequired')).max(100),
       invoiceState: z
         .string()
         .trim()
@@ -710,6 +731,7 @@ function DocumentsStep({
         onChange={(e) => {
           upload.reset();
           submit.reset();
+          setDocId(null);
           setMessage(null);
           setFile(e.target.files?.[0] ?? null);
         }}

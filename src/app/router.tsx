@@ -183,9 +183,9 @@ export function AppRouter() {
         <Route
           path="/customers/:id"
           element={
-            <SuperOnly>
+            <OpsOnly>
               <CompanyDetailPage />
-            </SuperOnly>
+            </OpsOnly>
           }
         />
         {/* Legacy bookmarks → Customers */}

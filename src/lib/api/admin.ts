@@ -761,6 +761,8 @@ export type CompanyDetail = {
     acn: string | null;
     email: string | null;
     phone: string | null;
+    alternateEmail?: string | null;
+    alternatePhone?: string | null;
     address: string | null;
     homeRegion: { code: string; name: string } | null;
     serviceRegionCodes: string[];
@@ -1656,12 +1658,16 @@ export type SenderFinanceOverview = {
   jobSpendHistory: Array<{
     jobId: string;
     jobTitle: string;
+    poReference?: string | null;
     createdAt: string;
     status: string;
     baseFareIncGstCents: number;
     surchargesIncGstCents: number;
     totalPaidCents: number;
     paymentStatus: string;
+    tripId?: string | null;
+    hasTaxInvoice?: boolean;
+    hasPod?: boolean;
   }>;
 };
 

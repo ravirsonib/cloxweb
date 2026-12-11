@@ -225,6 +225,7 @@ export type ExtraDropoffStopForm = {
 };
 
 export type JobCreateForm = {
+  poReference?: string;
   pricingModel: 'PER_KM' | 'HOURLY';
   distanceKm?: number;
   /** Wall-clock `YYYY-MM-DDTHH:mm` for datetime-local; converted with pickup state TZ on submit. */
@@ -497,6 +498,7 @@ export function buildJobPayload(values: JobCreateForm, coordsMap?: StopCoordsMap
   const pickupCount = stops.filter((s) => s.stopType === 'PICKUP').length;
   return {
     title: buildJobTitle({ ...values, deadWeightKg }, stops),
+    poReference: values.poReference?.trim() || null,
     pricingModel: values.pricingModel,
     hourlyPattern:
       values.pricingModel === 'HOURLY'

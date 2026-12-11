@@ -3,6 +3,23 @@ import { http } from '@/lib/http';
 export type EwdActivityType = 'WORK' | 'REST';
 export type EwdBreachSeverity = 'MINOR' | 'SUBSTANTIAL' | 'SEVERE' | 'CRITICAL';
 export type DailySheetStatus = 'IN_PROGRESS' | 'SUBMITTED' | 'VERIFIED';
+export type EwdFatigueScheme = 'STANDARD_SOLO' | 'STANDARD_TWO_UP' | 'BFM_SOLO' | 'AFM';
+
+export type EwdMalfunction = {
+  id: string;
+  reason: string;
+  startedAt: string;
+  resolvedAt?: string | null;
+  wwdRef?: string | null;
+};
+
+export type EwdChainVerifyResult = {
+  valid: boolean;
+  checkedRecords?: number;
+  totalRecords?: number;
+  brokenAtId?: string | null;
+  message?: string;
+};
 
 export type EwdBreachItem = {
   ruleName: string;
@@ -25,6 +42,8 @@ export type EwdFatigueStatus = {
   workMinutesLast24h: number;
   restMinutesLast24h: number;
   continuousRestMinutesLast24h: number;
+  fatigueScheme?: EwdFatigueScheme;
+  activeMalfunction?: EwdMalfunction | null;
   potentialBreaches: EwdBreachItem[];
 };
 
@@ -115,4 +134,36 @@ export function signEwdDailySheet(body: { date: string; signature: string }) {
 
 export function generateEwdRoadsidePin() {
   return http.post<EwdRoadsidePin>('/driver/ewd/roadside/pin').then((r) => r.data);
+}
+
+export function listEwdDailySheets(days = 28) {
+  return http
+    .get<EwdDailySheet[]>('/driver/ewd/sheets', { params: { days } })
+    .then((r) => r.data);
+}
+
+export function verifyEwdChain() {
+  return http.get<EwdChainVerifyResult>('/driver/ewd/verify-chain').then((r) => r.data);
+}
+
+export function listEwdMalfunctions() {
+  return http.get<EwdMalfunction[]>('/driver/ewd/malfunctions').then((r) => r.data);
+}
+
+export function reportEwdMalfunction(body: { reason: string; wwdRef?: string }) {
+  return http.post<EwdMalfunction>('/driver/ewd/malfunction', body).then((r) => r.data);
+}
+
+export function resolveEwdMalfunction(id: string, body: { wwdRef?: string } = {}) {
+  return http
+    .post<EwdMalfunction>(`/driver/ewd/malfunction/${id}/resolve`, body)
+    .then((r) => r.data);
+}
+
+export function updateEwdScheme(body: {
+  fatigueScheme: EwdFatigueScheme;
+  coDriverName?: string;
+  coDriverLicence?: string;
+}) {
+  return http.post<{ fatigueScheme: EwdFatigueScheme }>('/driver/ewd/scheme', body).then((r) => r.data);
 }

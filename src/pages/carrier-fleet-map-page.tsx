@@ -9,7 +9,8 @@ import {
   type CarrierFleetLiveTrip,
 } from '@/lib/api';
 import { LoadingBlock } from '@/components/status-blocks';
-import { Notice, StatusPill } from '@/components/ui';
+import { Notice, PhoneLink, StatusPill } from '@/components/ui';
+import { formatEnumLabel } from '@/lib/status-tone';
 import {
   RouteMap,
   useTrackingSocket,
@@ -261,13 +262,21 @@ export function CarrierFleetMapPage() {
                           {trip.vehicle?.vehicleClass ? ` · ${trip.vehicle.vehicleClass}` : ''}
                         </span>
                         <StatusPill tone={trip.onBreak ? 'warn' : 'info'}>
-                          {trip.onBreak ? t('track.driverOnBreak') : trip.tripStatus}
+                          {trip.onBreak ? t('track.driverOnBreak') : formatEnumLabel(trip.tripStatus)}
                         </StatusPill>
                       </div>
                       <p className="mt-1 text-xs text-clox-mute">
                         {trip.jobTitle ?? trip.jobId.slice(0, 8)}
                         {trip.driver?.name ? ` · ${trip.driver.name}` : ''}
                       </p>
+                      {trip.driver?.phone ? (
+                        <div
+                          className="mt-1 text-xs"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <PhoneLink phone={trip.driver.phone} />
+                        </div>
+                      ) : null}
                       {trip.nextStop ? (
                         <p className="mt-0.5 text-xs text-clox-faint">
                           Next: Stop {formatStopNumber(trip.nextStop.sequence)} ·{' '}

@@ -8,6 +8,7 @@ export type JobSummary = {
   status: string;
   pricingModel: string;
   title: string | null;
+  poReference?: string | null;
   receiverName?: string | null;
   receiverEmail?: string | null;
   receiverPhone?: string | null;

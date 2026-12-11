@@ -454,6 +454,11 @@ export function JobDetailPage() {
           <h1 className="font-display text-2xl font-bold text-clox-ink">
             {j.title ?? t('jobs.fallbackTitle')}
           </h1>
+          {j.poReference ? (
+            <p className="mt-1 font-mono text-xs font-semibold text-clox-ink">
+              {t('jobs.poReferenceShort', { defaultValue: 'PO / Consignment' })}: {j.poReference}
+            </p>
+          ) : null}
           <p className="mt-1 text-sm text-clox-mute">
             {pricingLabel}
             {j.minVehicleClass

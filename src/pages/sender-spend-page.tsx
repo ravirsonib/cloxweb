@@ -27,7 +27,14 @@ import {
   useToast,
   type ChartDataItem,
 } from '@/components/ui';
-import { exportSenderFinanceCsv, getErrorDetail, getSenderFinance } from '@/lib/api';
+import {
+  downloadBlob,
+  exportSenderFinanceCsv,
+  fetchTripDocumentBlob,
+  getErrorDetail,
+  getSenderFinance,
+  type TripDocumentKind,
+} from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { CURRENCY_SYMBOL, formatDollars } from '@/lib/currency';
 import { formatDate } from '@/lib/datetime';
@@ -43,6 +50,21 @@ export function SenderSpendPage() {
 
   const [period, setPeriod] = useState<PeriodOption>('month');
   const [exportingCsv, setExportingCsv] = useState(false);
+  const [downloadingDocKey, setDownloadingDocKey] = useState<string | null>(null);
+
+  async function handleDownloadDoc(tripId: string, kind: TripDocumentKind) {
+    const key = `${tripId}:${kind}`;
+    if (downloadingDocKey) return;
+    setDownloadingDocKey(key);
+    try {
+      const blob = await fetchTripDocumentBlob(tripId, kind);
+      downloadBlob(blob, `${kind}-${tripId.slice(0, 8)}.pdf`);
+    } catch (err) {
+      toast.error(getErrorDetail(err), t('finance.downloadFailed', { defaultValue: 'Download failed' }));
+    } finally {
+      setDownloadingDocKey(null);
+    }
+  }
 
   const queryParams: FinanceQuery = useMemo(() => {
     return { period };
@@ -424,7 +446,7 @@ export function SenderSpendPage() {
 
         <div className="mt-4">
           <DataTable
-            minWidthClassName="min-w-[46rem]"
+            minWidthClassName="min-w-[52rem]"
             headers={[
               t('finance.carrier.trip', { defaultValue: 'Shipment / Job' }),
               t('finance.sender.bookedDate', { defaultValue: 'Booked Date' }),
@@ -432,6 +454,7 @@ export function SenderSpendPage() {
               t('finance.sender.surchargesCol', { defaultValue: 'Surcharges' }),
               t('finance.sender.totalPaid', { defaultValue: 'Total Paid' }),
               t('finance.sender.paymentStatus', { defaultValue: 'Payment Status' }),
+              t('finance.sender.documentsCol', { defaultValue: 'Documents' }),
             ]}
             headerClassNames={[
               undefined,
@@ -440,13 +463,14 @@ export function SenderSpendPage() {
               'text-right',
               'text-right',
               'text-right',
+              'text-right',
             ]}
-            sortKeys={['job', 'bookedAt', 'baseFare', 'surcharges', 'totalPaid', 'status']}
+            sortKeys={['job', 'bookedAt', 'baseFare', 'surcharges', 'totalPaid', 'status', null]}
             sort={spendSort}
           >
             {spendSort.sortedRows.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-xs text-clox-mute">
+                <td colSpan={7} className="px-4 py-8 text-center text-xs text-clox-mute">
                   {t('finance.sender.noTransactions', { defaultValue: 'No freight transactions found for the selected period.' })}
                 </td>
               </tr>
@@ -460,7 +484,9 @@ export function SenderSpendPage() {
                     >
                       {row.jobTitle}
                     </Link>
-                    <div className="text-[10px] font-normal text-clox-mute">ID: {row.jobId}</div>
+                    <div className="text-[10px] font-normal text-clox-mute">
+                      {row.poReference ? `PO: ${row.poReference} · ` : ''}ID: {row.jobId}
+                    </div>
                   </td>
                   <td className="px-4 py-3 text-clox-mute">
                     {formatDate(row.createdAt)}
@@ -504,6 +530,36 @@ export function SenderSpendPage() {
                         <Clock className="h-3 w-3" />
                         {t('finance.sender.paymentPending', { defaultValue: 'Pending Payment' })}
                       </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    {row.tripId && (row.hasTaxInvoice || row.hasPod) ? (
+                      <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        {row.hasTaxInvoice ? (
+                          <button
+                            type="button"
+                            disabled={downloadingDocKey !== null}
+                            onClick={() => void handleDownloadDoc(row.tripId!, 'tax-invoice')}
+                            className="inline-flex items-center gap-1 rounded-clox-sm border border-clox-border bg-clox-surface px-2 py-1 text-[11px] font-medium text-clox-ink transition hover:border-clox-orange hover:text-clox-orange disabled:opacity-50"
+                          >
+                            <Receipt className="h-3 w-3" aria-hidden />
+                            {downloadingDocKey === `${row.tripId}:tax-invoice` ? '…' : 'Tax Invoice'}
+                          </button>
+                        ) : null}
+                        {row.hasPod ? (
+                          <button
+                            type="button"
+                            disabled={downloadingDocKey !== null}
+                            onClick={() => void handleDownloadDoc(row.tripId!, 'pod')}
+                            className="inline-flex items-center gap-1 rounded-clox-sm border border-clox-border bg-clox-surface px-2 py-1 text-[11px] font-medium text-clox-ink transition hover:border-clox-orange hover:text-clox-orange disabled:opacity-50"
+                          >
+                            <FileText className="h-3 w-3" aria-hidden />
+                            {downloadingDocKey === `${row.tripId}:pod` ? '…' : 'POD'}
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <span className="text-clox-faint">—</span>
                     )}
                   </td>
                 </tr>

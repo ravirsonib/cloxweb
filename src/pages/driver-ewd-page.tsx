@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EmptyBlock, LoadingBlock } from '@/components/status-blocks';
-import { Button, Field, Notice, StatusPill, useConfirm, useToast } from '@/components/ui';
+import { Button, Field, Notice, Select, StatusPill, useConfirm, useToast } from '@/components/ui';
 import {
   EWD_SCHEDULE_A_DECLARATION,
   createManualEwdRecord,
@@ -10,11 +10,27 @@ import {
   getErrorDetail,
   getEwdStatus,
   getEwdTodaySheet,
+  listEwdDailySheets,
+  listEwdMalfunctions,
   listEwdRecords,
+  reportEwdMalfunction,
+  resolveEwdMalfunction,
   signEwdDailySheet,
   switchEwdActivity,
+  updateEwdScheme,
+  verifyEwdChain,
   type EwdActivityType,
+  type EwdChainVerifyResult,
+  type EwdFatigueScheme,
 } from '@/lib/api';
+import { formatEnumLabel } from '@/lib/status-tone';
+
+const FATIGUE_SCHEME_OPTIONS: Array<{ value: EwdFatigueScheme; label: string }> = [
+  { value: 'STANDARD_SOLO', label: 'Standard Hours (Solo)' },
+  { value: 'STANDARD_TWO_UP', label: 'Standard Hours (Two-Up)' },
+  { value: 'BFM_SOLO', label: 'Basic Fatigue Management (BFM Solo)' },
+  { value: 'AFM', label: 'Advanced Fatigue Management (AFM)' },
+];
 
 function formatWhen(iso: string | null | undefined): string {
   if (!iso) return '—';
@@ -41,6 +57,12 @@ export function DriverEwdPage() {
   const [editEnd, setEditEnd] = useState('');
   const [editReason, setEditReason] = useState('');
   const [pinDisplay, setPinDisplay] = useState<{ pin: string; expiresAt: string } | null>(null);
+  const [selectedScheme, setSelectedScheme] = useState<EwdFatigueScheme>('STANDARD_SOLO');
+  const [coDriverName, setCoDriverName] = useState('');
+  const [coDriverLicence, setCoDriverLicence] = useState('');
+  const [malfunctionReason, setMalfunctionReason] = useState('');
+  const [malfunctionWwdRef, setMalfunctionWwdRef] = useState('');
+  const [chainResult, setChainResult] = useState<EwdChainVerifyResult | null>(null);
 
   const statusQuery = useQuery({
     queryKey: ['driver', 'ewd', 'status'],
@@ -57,6 +79,22 @@ export function DriverEwdPage() {
     queryKey: ['driver', 'ewd', 'sheet', 'today'],
     queryFn: getEwdTodaySheet,
   });
+
+  const sheets28Query = useQuery({
+    queryKey: ['driver', 'ewd', 'sheets', 28],
+    queryFn: () => listEwdDailySheets(28),
+  });
+
+  const malfunctionsQuery = useQuery({
+    queryKey: ['driver', 'ewd', 'malfunctions'],
+    queryFn: listEwdMalfunctions,
+  });
+
+  useEffect(() => {
+    if (statusQuery.data?.fatigueScheme) {
+      setSelectedScheme(statusQuery.data.fatigueScheme);
+    }
+  }, [statusQuery.data?.fatigueScheme]);
 
   const switchMut = useMutation({
     mutationFn: (vars: { activity: EwdActivityType; workType?: 'DRIVING' | 'OTHER' }) =>
@@ -123,6 +161,75 @@ export function DriverEwdPage() {
     },
     onError: (err) => toast.error(getErrorDetail(err)),
   });
+
+  const schemeMut = useMutation({
+    mutationFn: () =>
+      updateEwdScheme({
+        fatigueScheme: selectedScheme,
+        ...(selectedScheme === 'STANDARD_TWO_UP' && coDriverName.trim()
+          ? { coDriverName: coDriverName.trim() }
+          : {}),
+        ...(selectedScheme === 'STANDARD_TWO_UP' && coDriverLicence.trim()
+          ? { coDriverLicence: coDriverLicence.trim() }
+          : {}),
+      }),
+    onSuccess: async () => {
+      toast.success(t('driverEwd.schemeUpdated', { defaultValue: 'Fatigue scheme updated' }));
+      await qc.invalidateQueries({ queryKey: ['driver', 'ewd'] });
+    },
+    onError: (err) => toast.error(getErrorDetail(err)),
+  });
+
+  const verifyChainMut = useMutation({
+    mutationFn: verifyEwdChain,
+    onSuccess: (res) => {
+      setChainResult(res);
+      if (res.valid) {
+        toast.success(t('driverEwd.chainValid', { defaultValue: 'SHA-256 hash chain verified' }));
+      } else {
+        toast.error(t('driverEwd.chainBroken', { defaultValue: 'Hash chain mismatch detected' }));
+      }
+    },
+    onError: (err) => toast.error(getErrorDetail(err)),
+  });
+
+  const reportMalfunctionMut = useMutation({
+    mutationFn: () =>
+      reportEwdMalfunction({
+        reason: malfunctionReason.trim(),
+        ...(malfunctionWwdRef.trim() ? { wwdRef: malfunctionWwdRef.trim() } : {}),
+      }),
+    onSuccess: async () => {
+      setMalfunctionReason('');
+      setMalfunctionWwdRef('');
+      toast.success(
+        t('driverEwd.malfunctionLogged', {
+          defaultValue: 'Malfunction logged — switch to Written Work Diary until resolved',
+        }),
+      );
+      await qc.invalidateQueries({ queryKey: ['driver', 'ewd'] });
+    },
+    onError: (err) => toast.error(getErrorDetail(err)),
+  });
+
+  const resolveMalfunctionMut = useMutation({
+    mutationFn: (id: string) =>
+      resolveEwdMalfunction(
+        id,
+        malfunctionWwdRef.trim() ? { wwdRef: malfunctionWwdRef.trim() } : {},
+      ),
+    onSuccess: async () => {
+      setMalfunctionWwdRef('');
+      toast.success(t('driverEwd.malfunctionResolved', { defaultValue: 'EWD malfunction resolved' }));
+      await qc.invalidateQueries({ queryKey: ['driver', 'ewd'] });
+    },
+    onError: (err) => toast.error(getErrorDetail(err)),
+  });
+
+  const activeMalfunction =
+    statusQuery.data?.activeMalfunction ??
+    (malfunctionsQuery.data ?? []).find((m) => !m.resolvedAt) ??
+    null;
 
   const sheetDateLabel = useMemo(() => {
     if (!sheetQuery.data?.date) return '—';
@@ -248,21 +355,46 @@ export function DriverEwdPage() {
 
       <section className="space-y-3 rounded-clox-md border border-clox-border bg-clox-surface p-4">
         <h2 className="font-display text-lg font-semibold">
-          {t('driverEwd.roadside', { defaultValue: 'Roadside inspection PIN' })}
+          {t('driverEwd.roadside', { defaultValue: 'Roadside inspection & record integrity' })}
         </h2>
         <p className="text-sm text-clox-mute">
           {t('driverEwd.roadsideHint', {
-            defaultValue: 'Generate a temporary PIN for an inspector (valid ~30 minutes).',
+            defaultValue: 'Generate a temporary PIN for an inspector (valid ~30 minutes) or verify the tamper-evident SHA-256 chain.',
           })}
         </p>
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={pinMut.isPending}
-          onClick={() => pinMut.mutate()}
-        >
-          {t('driverEwd.generatePin', { defaultValue: 'Generate PIN' })}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={pinMut.isPending}
+            onClick={() => pinMut.mutate()}
+          >
+            {t('driverEwd.generatePin', { defaultValue: 'Generate PIN' })}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={verifyChainMut.isPending}
+            onClick={() => verifyChainMut.mutate()}
+          >
+            {verifyChainMut.isPending
+              ? t('driverEwd.verifyingChain', { defaultValue: 'Verifying…' })
+              : t('driverEwd.verifyChain', { defaultValue: 'Verify SHA-256 chain' })}
+          </Button>
+        </div>
+        {chainResult ? (
+          <Notice tone={chainResult.valid ? 'success' : 'error'}>
+            {chainResult.valid
+              ? t('driverEwd.chainOkMsg', {
+                  defaultValue: 'Tamper-evident SHA-256 record chain verified intact ({{count}} records checked).',
+                  count: chainResult.checkedRecords ?? chainResult.totalRecords ?? 0,
+                })
+              : chainResult.message ||
+                t('driverEwd.chainFailMsg', {
+                  defaultValue: 'Hash chain verification detected a mismatch. Contact your transport operator.',
+                })}
+          </Notice>
+        ) : null}
         {pinDisplay ? (
           <div className="rounded-clox-sm bg-clox-surface-alt px-3 py-3 text-center">
             <p className="font-mono text-3xl font-semibold tracking-widest">{pinDisplay.pin}</p>
@@ -365,6 +497,173 @@ export function DriverEwdPage() {
         >
           {t('driverEwd.saveCorrection', { defaultValue: 'Save correction' })}
         </Button>
+      </section>
+
+      <section className="space-y-3 rounded-clox-md border border-clox-border bg-clox-surface p-4">
+        <h2 className="font-display text-lg font-semibold">
+          {t('driverEwd.schemeTitle', { defaultValue: 'Active NHVR fatigue scheme' })}
+        </h2>
+        <p className="text-xs text-clox-mute">
+          {t('driverEwd.schemeHint', {
+            defaultValue: 'Select your accredited work/rest hours scheme under the HVNL.',
+          })}
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Select
+            label={t('driverEwd.schemeLabel', { defaultValue: 'Fatigue scheme' })}
+            value={selectedScheme}
+            onChange={(e) => setSelectedScheme(e.target.value as EwdFatigueScheme)}
+          >
+            {FATIGUE_SCHEME_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </Select>
+          {selectedScheme === 'STANDARD_TWO_UP' ? (
+            <>
+              <Field
+                label={t('driverEwd.coDriverName', { defaultValue: 'Two-Up co-driver name' })}
+                value={coDriverName}
+                onChange={(e) => setCoDriverName(e.target.value)}
+              />
+              <Field
+                label={t('driverEwd.coDriverLicence', { defaultValue: 'Co-driver licence number' })}
+                value={coDriverLicence}
+                onChange={(e) => setCoDriverLicence(e.target.value)}
+              />
+            </>
+          ) : null}
+        </div>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={schemeMut.isPending}
+          onClick={() => schemeMut.mutate()}
+        >
+          {schemeMut.isPending
+            ? t('saving', { defaultValue: 'Saving…' })
+            : t('driverEwd.saveScheme', { defaultValue: 'Update fatigue scheme' })}
+        </Button>
+      </section>
+
+      <section className="space-y-3 rounded-clox-md border border-clox-border bg-clox-surface p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-lg font-semibold">
+            {t('driverEwd.sheets28Title', { defaultValue: '28-day daily sheets (HVNL)' })}
+          </h2>
+          <span className="text-xs text-clox-mute">
+            {(sheets28Query.data ?? []).length} sheet(s)
+          </span>
+        </div>
+        {sheets28Query.isLoading ? <LoadingBlock /> : null}
+        {sheets28Query.isError ? (
+          <Notice tone="error">{getErrorDetail(sheets28Query.error)}</Notice>
+        ) : null}
+        {!sheets28Query.isLoading && (sheets28Query.data?.length ?? 0) === 0 ? (
+          <p className="text-sm text-clox-mute">
+            {t('driverEwd.noSheets28', { defaultValue: 'No 28-day daily sheets recorded yet.' })}
+          </p>
+        ) : (
+          <ul className="divide-y divide-clox-border/60">
+            {(sheets28Query.data ?? []).map((sheet) => (
+              <li
+                key={sheet.id}
+                className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
+              >
+                <div>
+                  <p className="font-mono text-xs font-semibold text-clox-ink">
+                    {dateIsoFromSheetDate(String(sheet.date))}
+                  </p>
+                  <p className="text-xs text-clox-mute">
+                    Work {sheet.totalWorkMinutes}m · Rest {sheet.totalRestMinutes}m
+                  </p>
+                </div>
+                <StatusPill
+                  tone={
+                    sheet.status === 'VERIFIED' || sheet.status === 'SUBMITTED' ? 'ok' : 'info'
+                  }
+                >
+                  {formatEnumLabel(sheet.status)}
+                </StatusPill>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="space-y-3 rounded-clox-md border border-clox-border bg-clox-surface p-4">
+        <h2 className="font-display text-lg font-semibold">
+          {t('driverEwd.malfunctionTitle', {
+            defaultValue: 'EWD malfunction & Written Work Diary fallback',
+          })}
+        </h2>
+        {activeMalfunction ? (
+          <div className="space-y-3">
+            <Notice tone="warn">
+              <strong>Active EWD malfunction:</strong> {activeMalfunction.reason} (started{' '}
+              {formatWhen(activeMalfunction.startedAt)}
+              {activeMalfunction.wwdRef ? ` · WWD Ref: ${activeMalfunction.wwdRef}` : ''}). Continue
+              recording hours in your Written Work Diary until resolved.
+            </Notice>
+            <Field
+              label={t('driverEwd.wwdRefOptional', {
+                defaultValue: 'Written Work Diary page/ref (optional)',
+              })}
+              value={malfunctionWwdRef}
+              onChange={(e) => setMalfunctionWwdRef(e.target.value)}
+            />
+            <Button
+              type="button"
+              variant="primary"
+              disabled={resolveMalfunctionMut.isPending}
+              onClick={() => resolveMalfunctionMut.mutate(activeMalfunction.id)}
+            >
+              {resolveMalfunctionMut.isPending
+                ? t('saving', { defaultValue: 'Saving…' })
+                : t('driverEwd.resolveMalfunction', { defaultValue: 'Mark malfunction resolved' })}
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-xs text-clox-mute">
+              {t('driverEwd.malfunctionHint', {
+                defaultValue:
+                  'If your device or EWD malfunctions, log it immediately and switch to a Written Work Diary (WWD) under HVNL s341.',
+              })}
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field
+                label={t('driverEwd.malfunctionReason', {
+                  defaultValue: 'Malfunction reason (min 5 chars)',
+                })}
+                value={malfunctionReason}
+                onChange={(e) => setMalfunctionReason(e.target.value)}
+                placeholder="e.g. Device power failure / screen unresponsive"
+              />
+              <Field
+                label={t('driverEwd.wwdRefOptional', {
+                  defaultValue: 'Written Work Diary ref (optional)',
+                })}
+                value={malfunctionWwdRef}
+                onChange={(e) => setMalfunctionWwdRef(e.target.value)}
+                placeholder="e.g. WWD-2026-042"
+              />
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={reportMalfunctionMut.isPending || malfunctionReason.trim().length < 5}
+              onClick={() => reportMalfunctionMut.mutate()}
+            >
+              {reportMalfunctionMut.isPending
+                ? t('saving', { defaultValue: 'Saving…' })
+                : t('driverEwd.reportMalfunction', {
+                    defaultValue: 'Report malfunction & switch to WWD',
+                  })}
+            </Button>
+          </div>
+        )}
       </section>
     </div>
   );

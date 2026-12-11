@@ -366,6 +366,7 @@ export type CarrierFleetLiveTrip = {
     id: string;
     name: string | null;
     email: string | null;
+    phone?: string | null;
   } | null;
   latest: { lat: number; lng: number; recordedAt: string } | null;
   nextStop: {

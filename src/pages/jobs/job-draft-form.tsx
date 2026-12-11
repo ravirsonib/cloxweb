@@ -487,6 +487,7 @@ export function JobDraftForm({
       loadTypeSubtypes: z.array(z.string()).default([]),
       minVehicleClass: z.string().optional(),
       dgDocumentId: z.string().uuid().nullable().optional(),
+      poReference: z.string().trim().max(80).optional(),
       receiverName: z.string().trim().min(1, t('validation.receiverNameRequired')),
       receiverEmail: z
         .string()
@@ -758,6 +759,7 @@ export function JobDraftForm({
       loadTypeSubtypes: ensureDefaultSubtypesForParents(['GENERAL'], []),
       minVehicleClass: undefined,
       dgDocumentId: null,
+      poReference: '',
       receiverName: '',
       receiverEmail: '',
       receiverPhone: '',
@@ -955,6 +957,7 @@ export function JobDraftForm({
       requiredTrailerBodyType: (existing.data.requiredTrailerBodyType ?? '') as '' | TrailerBodyType,
       requiresMezzanineFloor: Boolean(existing.data.requiresMezzanineFloor),
       dgDocumentId: existing.data.dgDocumentId ?? null,
+      poReference: existing.data.poReference || '',
       receiverName: existing.data.receiverName || '',
       receiverEmail: existing.data.receiverEmail || '',
       receiverPhone: existing.data.receiverPhone || '',
@@ -1914,6 +1917,7 @@ export function JobDraftForm({
       loadTypeSubtypes: ensureDefaultSubtypesForParents(['GENERAL'], []),
       minVehicleClass: undefined,
       dgDocumentId: null,
+      poReference: '',
       receiverName: '',
       receiverEmail: '',
       receiverPhone: '',
@@ -4537,6 +4541,16 @@ export function JobDraftForm({
                 autoComplete="name"
                 error={form.formState.errors.receiverName?.message}
                 {...form.register('receiverName')}
+              />
+              <Field
+                label={t('jobs.poReferenceLabel', {
+                  defaultValue: 'PO / Consignment reference (optional)',
+                })}
+                placeholder={t('jobs.poReferencePlaceholder', {
+                  defaultValue: 'e.g. PO-2026-4812 or CON-9921',
+                })}
+                error={form.formState.errors.poReference?.message}
+                {...form.register('poReference')}
               />
               <Field
                 type="email"

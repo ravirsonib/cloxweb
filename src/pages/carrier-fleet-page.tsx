@@ -1131,9 +1131,22 @@ export function CarrierFleetPage() {
           <StatusPill tone={rwcTone(state)} className="max-w-full min-w-0" title={label}>
             <span className="min-w-0 truncate">{label}</span>
           </StatusPill>
-          <p className="truncate text-[10px] text-clox-faint">
+          <p
+            className="truncate text-[10px] text-clox-mute"
+            title={units
+              .map((u) => {
+                const code = u.role === 'POWERED' ? 'PM' : u.role.replace('TRAILER_', 'T');
+                const exp = u.rwc.expiresAt ? ` (${formatCalendarDate(u.rwc.expiresAt)})` : '';
+                return `${code}: ${u.rwc.state}${exp}`;
+              })
+              .join(' · ')}
+          >
             {units
-              .map((u) => `${u.role === 'POWERED' ? 'PM' : u.role.replace('TRAILER_', 'T')}:${u.rwc.state}`)
+              .map((u) => {
+                const code = u.role === 'POWERED' ? 'PM' : u.role.replace('TRAILER_', 'T');
+                const exp = u.rwc.expiresAt ? ` ${formatCalendarDate(u.rwc.expiresAt)}` : '';
+                return `${code}:${u.rwc.state}${exp}`;
+              })
               .join(' · ')}
           </p>
         </div>

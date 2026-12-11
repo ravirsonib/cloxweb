@@ -58,7 +58,13 @@ import {
   hasAllTripSafetyCheckItems,
   type TripSafetyCheckItemId,
 } from '@/lib/trip-safety-checklist';
-import { arriveAtDropoffViaGeofence, pingLocationTwice } from '@/lib/trip-arrive-dropoff';
+import {
+  arriveAtDropoffViaGeofence,
+  formatGpsUnavailableMessage,
+  isMockGpsEnabled,
+  pingLocationTwice,
+  readDevicePositionResult,
+} from '@/lib/trip-arrive-dropoff';
 import {
   buildOrderedRunSheet,
   hasUnfinishedPriorPickup,
@@ -85,21 +91,8 @@ function distanceMeters(
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-function readDevicePosition(): Promise<{ lat: number; lng: number } | null> {
-  if (typeof navigator === 'undefined' || !navigator.geolocation) {
-    return Promise.resolve(null);
-  }
-  return new Promise((resolve) => {
-    navigator.geolocation.getCurrentPosition(
-      (pos) =>
-        resolve({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        }),
-      () => resolve(null),
-      { enableHighAccuracy: true, timeout: 8_000, maximumAge: 15_000 },
-    );
-  });
+function formatDistanceShort(meters: number): string {
+  return meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`;
 }
 
 const EXCEPTION_KINDS: TripExceptionKind[] = [
@@ -374,6 +367,62 @@ export function DriverTripDetailPage() {
     return () => window.clearInterval(id);
   }, [tripQuery.data?.onBreak, tripQuery.data?.breakStartedAt]);
 
+  // Hands-free background GPS watchPosition while trip is actively running (not on break/terminal).
+  // Throttled (>= 15s, or >= 50m movement after >= 8s) so live drivers auto-trigger geofence
+  // arrival/departure without touching the phone while driving.
+  const lastWatchPingRef = useRef<{ atMs: number; lat: number; lng: number } | null>(null);
+  const watchInFlightRef = useRef(false);
+  const activeTripStatus = tripQuery.data?.status ?? '';
+  const shouldWatchGps = Boolean(
+    role === AppRole.DRIVER &&
+      tripId &&
+      tripQuery.data?.startedAt &&
+      !tripQuery.data?.onBreak &&
+      activeTripStatus !== 'COMPLETED' &&
+      activeTripStatus !== 'CANCELLED',
+  );
+
+  useEffect(() => {
+    if (!shouldWatchGps) return;
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return;
+
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (watchInFlightRef.current) return;
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const now = Date.now();
+        const prev = lastWatchPingRef.current;
+        if (prev) {
+          const elapsedMs = now - prev.atMs;
+          const movedM = distanceMeters({ lat: prev.lat, lng: prev.lng }, { lat, lng });
+          if (elapsedMs < 8_000) return;
+          if (elapsedMs < 15_000 && movedM < 50) return;
+        }
+        watchInFlightRef.current = true;
+        lastWatchPingRef.current = { atMs: now, lat, lng };
+        void tripLocation(tripId, lat, lng)
+          .then((res) => {
+            const gf = (res as { geofence?: { entered?: boolean; inside?: boolean } })?.geofence;
+            if (gf?.entered || gf?.inside === false) {
+              void qc.invalidateQueries({ queryKey: ['trips', tripId] });
+              void qc.invalidateQueries({ queryKey: ['trips', 'mine'] });
+            }
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            watchInFlightRef.current = false;
+          });
+      },
+      () => undefined,
+      { enableHighAccuracy: true, maximumAge: 10_000, timeout: 15_000 },
+    );
+
+    return () => {
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [shouldWatchGps, tripId, qc]);
+
   const me = useQuery({
     queryKey: ['identity', 'me'],
     queryFn: () => getIdentityMe(),
@@ -591,6 +640,9 @@ export function DriverTripDetailPage() {
 
   const loc = useMutation({
     mutationFn: async () => {
+      if (!isMockGpsEnabled()) {
+        throw new Error('Mock GPS is disabled in production.');
+      }
       const stops = tripQuery.data?.job?.stops ?? [];
       const progress = tripQuery.data?.stopsProgress ?? [];
       // Match server evaluateGeofence active-stop rules (dwell until exit).
@@ -647,13 +699,44 @@ export function DriverTripDetailPage() {
         throw new Error(t('trips.arriveAtDropoffNoCoords'));
       }
       const stopPoint = { lat: Number(entry.stop.lat), lng: Number(entry.stop.lng) };
-      const device = await readDevicePosition();
-      const useDevice =
-        device != null && distanceMeters(device, stopPoint) <= 200;
-      const point = useDevice && device
-        ? device
-        : { lat: stopPoint.lat + 0.00005, lng: stopPoint.lng + 0.00005 };
-      await pingLocationTwice(tripId, point.lat, point.lng);
+      const { coords: device, errorCode } = await readDevicePositionResult();
+      const allowMock = isMockGpsEnabled();
+      let point: { lat: number; lng: number };
+      if (allowMock) {
+        const useDevice =
+          device != null && distanceMeters(device, stopPoint) <= 200;
+        point = useDevice && device
+          ? device
+          : { lat: stopPoint.lat + 0.00005, lng: stopPoint.lng + 0.00005 };
+      } else {
+        if (!device) {
+          throw new Error(formatGpsUnavailableMessage(errorCode));
+        }
+        point = device;
+      }
+      const result = await pingLocationTwice(tripId, point.lat, point.lng);
+      if (!allowMock) {
+        if (
+          entry.stop.id &&
+          result?.geofence?.activeStopId &&
+          result.geofence.activeStopId !== entry.stop.id
+        ) {
+          throw new Error(
+            t('trips.wrongActiveStopPickup', {
+              defaultValue: 'Complete the earlier active stop before marking arrival at this stop.',
+            }),
+          );
+        }
+        if (!result?.geofence?.entered && !result?.geofence?.inside) {
+          const dist = formatDistanceShort(distanceMeters(point, stopPoint));
+          throw new Error(
+            t('trips.outsideGeofencePickup', {
+              defaultValue: `Your GPS shows you are ~${dist} from the pickup site. Drive inside the site boundary and tap again.`,
+              distance: dist,
+            }),
+          );
+        }
+      }
       return entry;
     },
     onSuccess: async (entry) => {
@@ -674,13 +757,38 @@ export function DriverTripDetailPage() {
         throw new Error(t('trips.leaveDropoffNoDwell'));
       }
       const stopPoint = { lat: Number(entry.stop.lat), lng: Number(entry.stop.lng) };
-      const device = await readDevicePosition();
+      const { coords: device, errorCode } = await readDevicePositionResult();
+      const allowMock = isMockGpsEnabled();
       const farEnough =
         device != null && distanceMeters(device, stopPoint) >= 200;
-      const point = farEnough && device
-        ? device
-        : { lat: stopPoint.lat + 0.01, lng: stopPoint.lng + 0.01 };
-      await pingLocationTwice(tripId, point.lat, point.lng);
+      let point: { lat: number; lng: number };
+      if (allowMock) {
+        point = farEnough && device
+          ? device
+          : { lat: stopPoint.lat + 0.01, lng: stopPoint.lng + 0.01 };
+      } else {
+        if (!device) {
+          throw new Error(formatGpsUnavailableMessage(errorCode));
+        }
+        if (!farEnough) {
+          throw new Error(
+            t('trips.stillInsideSite', {
+              defaultValue:
+                'Your GPS is still inside the site (<200 m). Pull clear of the site gate, stop safely, and tap again.',
+            }),
+          );
+        }
+        point = device;
+      }
+      const result = await pingLocationTwice(tripId, point.lat, point.lng);
+      if (!allowMock && result?.geofence?.inside) {
+        throw new Error(
+          t('trips.stillInsideSite', {
+            defaultValue:
+              'Your GPS is still inside the site boundary. Pull clear of the site gate, stop safely, and tap again.',
+          }),
+        );
+      }
       return entry;
     },
     onSuccess: async (entry) => {
@@ -705,21 +813,45 @@ export function DriverTripDetailPage() {
   });
 
   /**
-   * “I’ve arrived”: close unfinished earlier stops (pickup etc.), then ping drop-off
-   * so geofence can set AT_DROPOFF. Prefer device GPS when near; else drop pin.
+   * “I’ve arrived”: in dev/QA (`isMockGpsEnabled`), closes unfinished prior stops
+   * and falls back to drop pin; in production, requires real device GPS and prior
+   * stops completed in order.
    */
   const arriveAtDropoff = useMutation({
     mutationFn: async () => {
-      const device = await readDevicePosition();
+      const { coords: device, errorCode } = await readDevicePositionResult();
       try {
         return await arriveAtDropoffViaGeofence(tripId, device, distanceMeters);
       } catch (err) {
         const code = err instanceof Error ? err.message : String(err);
+        if (code === 'GPS_UNAVAILABLE') {
+          throw new Error(formatGpsUnavailableMessage(errorCode));
+        }
         if (code === 'NO_DROPOFF') {
           throw new Error(t('trips.arriveAtDropoffNoDropHint'));
         }
         if (code === 'DROPOFF_NO_COORDS') {
           throw new Error(t('trips.arriveAtDropoffNoCoords'));
+        }
+        if (code.startsWith('PRIOR_STOP_INCOMPLETE:')) {
+          const place = code.slice('PRIOR_STOP_INCOMPLETE:'.length);
+          throw new Error(
+            t('trips.arriveAtDropoffPriorIncomplete', {
+              defaultValue:
+                'Complete arrival and departure at earlier stop ({{place}}) before marking drop-off arrival.',
+              place,
+            }),
+          );
+        }
+        if (code.startsWith('ARRIVAL_OUTSIDE_GEOFENCE:')) {
+          const meters = Number(code.slice('ARRIVAL_OUTSIDE_GEOFENCE:'.length)) || 0;
+          const dist = formatDistanceShort(meters);
+          throw new Error(
+            t('trips.outsideGeofenceDropoff', {
+              defaultValue: `Your GPS shows you are ~${dist} from the drop-off site. Drive inside the site boundary and tap again.`,
+              distance: dist,
+            }),
+          );
         }
         if (code.startsWith('PRIOR_STOP_NO_COORDS:')) {
           const place = code.slice('PRIOR_STOP_NO_COORDS:'.length);
@@ -930,15 +1062,40 @@ export function DriverTripDetailPage() {
         throw new Error(t('trips.leaveDropoffNoDwell'));
       }
       const stopPoint = { lat: Number(dwelling.lat), lng: Number(dwelling.lng) };
-      const device = await readDevicePosition();
+      const { coords: device, errorCode } = await readDevicePositionResult();
+      const allowMock = isMockGpsEnabled();
       const farEnough =
         device != null && distanceMeters(device, stopPoint) >= 200;
-      // ~1 km outside when GPS still near/unavailable (cab) — clear of typical radius.
-      const point = farEnough && device
-        ? device
-        : { lat: stopPoint.lat + 0.01, lng: stopPoint.lng + 0.01 };
-      await tripLocation(tripId, point.lat, point.lng);
-      return tripLocation(tripId, point.lat, point.lng);
+      let point: { lat: number; lng: number };
+      if (allowMock) {
+        // ~1 km outside when GPS still near/unavailable (dev/QA) — clear of typical radius.
+        point = farEnough && device
+          ? device
+          : { lat: stopPoint.lat + 0.01, lng: stopPoint.lng + 0.01 };
+      } else {
+        if (!device) {
+          throw new Error(formatGpsUnavailableMessage(errorCode));
+        }
+        if (!farEnough) {
+          throw new Error(
+            t('trips.stillInsideSite', {
+              defaultValue:
+                'Your GPS is still inside the site (<200 m). Pull clear of the site gate, stop safely, and tap again.',
+            }),
+          );
+        }
+        point = device;
+      }
+      const result = await pingLocationTwice(tripId, point.lat, point.lng);
+      if (!allowMock && result?.geofence?.inside) {
+        throw new Error(
+          t('trips.stillInsideSite', {
+            defaultValue:
+              'Your GPS is still inside the site boundary. Pull clear of the site gate, stop safely, and tap again.',
+          }),
+        );
+      }
+      return result;
     },
     onSuccess: async () => {
       const status = await refreshTripStatus();
@@ -2252,7 +2409,7 @@ export function DriverTripDetailPage() {
             </div>
           ) : null}
 
-          {import.meta.env.DEV || import.meta.env.VITE_ENABLE_MOCK_GPS === 'true' ? (
+          {isMockGpsEnabled() ? (
             <div className="pt-1">
               <Button
                 type="button"

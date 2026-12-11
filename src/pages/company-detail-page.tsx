@@ -227,9 +227,15 @@ export function CompanyDetailPage() {
     );
   }
 
-  const listHref = `/customers?type=${
-    company?.type === CompanyType.SENDER ? CompanyType.SENDER : CompanyType.CARRIER
-  }`;
+  const listHref = isSuper
+    ? `/customers?type=${
+        company?.type === CompanyType.SENDER ? CompanyType.SENDER : CompanyType.CARRIER
+      }`
+    : role === AdminRole.LOCAL_BDE
+      ? company?.type === CompanyType.SENDER
+        ? '/ops/my-senders'
+        : '/ops/my-carriers'
+      : '/';
 
   if (companyQuery.isError || !company) {
     return (
@@ -238,8 +244,8 @@ export function CompanyDetailPage() {
           {companyQuery.error ? getErrorDetail(companyQuery.error) : t('companies.notFound', { defaultValue: 'Customer not found' })}
         </Notice>
         <div className="mt-4">
-          <Link to="/customers?type=CARRIER" className="clox-btn clox-btn-secondary inline-flex items-center text-sm">
-            &larr; {t('companies.backToCompanies')}
+          <Link to={listHref} className="clox-btn clox-btn-secondary inline-flex items-center text-sm">
+            &larr; {isSuper ? t('companies.backToCompanies') : t('back', { defaultValue: 'Back' })}
           </Link>
         </div>
       </div>
@@ -306,7 +312,13 @@ export function CompanyDetailPage() {
 
           {/* Quick Header Actions */}
           <div className="flex flex-wrap items-center gap-2">
-            {company.status === CompanyStatus.DRAFT ? (
+            {!isSuper ? (
+              <StatusPill tone="neutral">
+                {t('companies.readOnlyTerritoryView', { defaultValue: 'Read-only territory view' })}
+              </StatusPill>
+            ) : null}
+
+            {isSuper && company.status === CompanyStatus.DRAFT ? (
               <Button
                 type="button"
                 variant="destructive"
@@ -318,7 +330,7 @@ export function CompanyDetailPage() {
               </Button>
             ) : null}
 
-            {company.status === CompanyStatus.SUSPENDED ? (
+            {isSuper && company.status === CompanyStatus.SUSPENDED ? (
               <Button
                 type="button"
                 variant="primary"
@@ -330,7 +342,8 @@ export function CompanyDetailPage() {
               </Button>
             ) : null}
 
-            {company.status !== CompanyStatus.DRAFT &&
+            {isSuper &&
+            company.status !== CompanyStatus.DRAFT &&
             company.status !== CompanyStatus.SUSPENDED ? (
               <Button
                 type="button"
@@ -470,6 +483,16 @@ export function CompanyDetailPage() {
               <DetailRow label={t('phone')}>
                 <PhoneLink phone={company.phone} />
               </DetailRow>
+              {company.alternateEmail ? (
+                <DetailRow label={t('alternateEmail', { defaultValue: 'Alternate email' })}>
+                  <EmailLink email={company.alternateEmail} />
+                </DetailRow>
+              ) : null}
+              {company.alternatePhone ? (
+                <DetailRow label={t('alternatePhone', { defaultValue: 'Alternate phone' })}>
+                  <PhoneLink phone={company.alternatePhone} />
+                </DetailRow>
+              ) : null}
               <DetailRow label={t('companies.address')}>
                 <span>{company.address ?? t('dash')}</span>
               </DetailRow>
@@ -684,7 +707,7 @@ export function CompanyDetailPage() {
                   reactivateVehicleMutation.isPending &&
                   reactivateVehicleMutation.variables === v.id
                 }
-                onReactivate={() => void handleReactivateVehicle(v)}
+                onReactivate={isSuper ? () => void handleReactivateVehicle(v) : undefined}
                 t={t}
               />
             ))

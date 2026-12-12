@@ -3541,7 +3541,7 @@ export function JobDraftForm({
               ) : null}
               {loadTypes.includes('STEEL') ? (
                 <Notice tone="info" className="mt-3 text-xs">
-                  <strong>Steel Restraint:</strong> Heavy transport chains and NHVR-compliant load restraints required.
+                  <strong>Steel Restraint:</strong> Heavy transport chains and compliant load restraints (Load Restraint Guide) required.
                 </Notice>
               ) : null}
               {loadTypes.includes('REEFER') ? (

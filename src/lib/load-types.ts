@@ -107,7 +107,7 @@ export const CLOX_LOAD_TYPES: readonly LoadTypeParentMeta[] = [
     nameKey: 'loadTypes.steel',
     defaultName: 'Steel / Metal',
     descKey: 'loadTypes.steelDesc',
-    defaultDesc: 'Coils, rebar, metal sheets (chains & NHVR restraints required).',
+    defaultDesc: 'Coils, rebar, metal sheets (chains & load restraints required).',
     badgeTone: 'neutral',
     subtypes: [
       sub('STEEL', 'COILS', 'loadTypes.sub.steel.coils', 'Coils'),

@@ -1282,7 +1282,7 @@ export function MarketBoardPage() {
                 {t('drivers.localOnLongHaulWarning', {
                   km: Math.round(selectedJob?.routeDistanceKm ?? 0),
                   defaultValue:
-                    'This driver is set to Local (≤100 km), while this job is ~{{km}} km. You can still assign them, and NHVR Work Diary (100 km+) rules will apply automatically.',
+                    'This driver is set to Local (≤100 km), while this job is ~{{km}} km. You can still assign them, and long-haul (100 km+) work & rest log rules will apply automatically.',
                 })}
               </Notice>
             ) : null;

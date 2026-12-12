@@ -260,12 +260,12 @@ export function DriverEwdPage() {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-semibold text-clox-ink">
-            {t('driverEwd.titleLive', { defaultValue: 'Electronic Work Diary' })}
+            {t('driverEwd.titleLive', { defaultValue: 'Work & Rest Diary' })}
           </h1>
           <p className="mt-1 text-sm text-clox-mute">
             {t('driverEwd.subtitleLive', {
               defaultValue:
-                'NHVR Heavy Vehicle National Law work & rest log with daily sign-off and roadside inspection PIN.',
+                'Heavy vehicle work & rest log with daily sign-off and compliance summary PIN.',
             })}
           </p>
         </div>
@@ -277,6 +277,13 @@ export function DriverEwdPage() {
           </StatusPill>
         ) : null}
       </div>
+
+      <Notice tone="info" className="text-xs">
+        {t('driverEwd.internalLogDisclaimer', {
+          defaultValue:
+            'For internal work & rest tracking only. Drivers must continue to maintain an official written or approved work diary where required by law.',
+        })}
+      </Notice>
 
       <div className="grid gap-2 sm:grid-cols-3">
         <Button
@@ -501,7 +508,7 @@ export function DriverEwdPage() {
 
       <section className="space-y-3 rounded-clox-md border border-clox-border bg-clox-surface p-4">
         <h2 className="font-display text-lg font-semibold">
-          {t('driverEwd.schemeTitle', { defaultValue: 'Active NHVR fatigue scheme' })}
+          {t('driverEwd.schemeTitle', { defaultValue: 'Active fatigue hours scheme' })}
         </h2>
         <p className="text-xs text-clox-mute">
           {t('driverEwd.schemeHint', {

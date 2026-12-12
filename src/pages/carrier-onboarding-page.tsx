@@ -1370,7 +1370,7 @@ function VehiclesStep({
               <p className="mt-0.5 text-[11px] text-clox-mute">
                 {t('fleet.coiStateHelper', {
                   defaultValue:
-                    'Certificate of Inspection (COI) required — upload your official state/NHVR certificate (QLD COI / VIC RWC / NSW HVIS). One active certificate per unit.',
+                    'Certificate of Inspection (COI) required — upload your official state heavy-vehicle certificate (QLD COI / VIC RWC / NSW HVIS). One active certificate per unit.',
                 })}
               </p>
             </div>

@@ -78,7 +78,7 @@ export const TRIP_SAFETY_CHECK_ITEMS: readonly TripSafetyCheckItemDef[] = [
     labelKey: 'trips.safetyItems.fitForDuty',
     defaultLabel: 'Fit for duty / rest',
     hintKey: 'trips.safetyItems.fitForDutyHint',
-    defaultHint: 'I am fit to drive and have taken required rest under NHVR rules',
+    defaultHint: 'I am fit to drive and have taken required rest under heavy vehicle fatigue rules',
   },
 ] as const;
 

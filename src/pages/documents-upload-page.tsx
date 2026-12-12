@@ -236,7 +236,7 @@ export function DocumentsUploadPage() {
           defaultValue: 'No driver documents uploaded yet.',
         }),
         description: t('documentsUpload.driverDocsDesc', {
-          defaultValue: 'Driver licences, NHVR certificates, and identity verification.',
+          defaultValue: 'Driver licences, heavy vehicle accreditation certificates, and identity verification.',
         }),
         badgeTone: 'warn' as const,
       },

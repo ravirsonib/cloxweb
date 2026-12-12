@@ -1859,7 +1859,7 @@ export function DriverTripDetailPage() {
             <p className="mt-1 text-xs text-clox-mute">
               {t('trips.safetyChecklistHint', {
                 defaultValue:
-                  'Confirm each NHVR-aligned walk-around item. All items are required to pass Gate A.',
+                  'Confirm each pre-trip heavy vehicle walk-around item. All items are required to pass Gate A.',
               })}
             </p>
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
@@ -1870,7 +1870,7 @@ export function DriverTripDetailPage() {
                 className="inline-flex items-center gap-1 font-medium text-clox-orange hover:underline"
               >
                 {t('trips.nhvrVehicleGuide', {
-                  defaultValue: 'NHVR vehicle safety guide',
+                  defaultValue: 'Heavy vehicle safety guide',
                 })}
                 <ExternalLink className="h-3 w-3" aria-hidden />
               </a>
@@ -1881,7 +1881,7 @@ export function DriverTripDetailPage() {
                 className="inline-flex items-center gap-1 font-medium text-clox-orange hover:underline"
               >
                 {t('trips.nhvrFatigueGuide', {
-                  defaultValue: 'NHVR fatigue / work-rest rules',
+                  defaultValue: 'Fatigue / work-rest rules',
                 })}
                 <ExternalLink className="h-3 w-3" aria-hidden />
               </a>
@@ -2442,7 +2442,7 @@ export function DriverTripDetailPage() {
           <p className="text-xs text-clox-mute">
             {t('trips.driverRunSheetHint', {
               defaultValue:
-                'Download your official CLOX Run Sheet (stop timestamps, odometer, waiting time, breaks & POD) for your pay and NHVR records.',
+                'Download your official CLOX Run Sheet (stop timestamps, odometer, waiting time, breaks & POD) for your pay and work/rest records.',
             })}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">

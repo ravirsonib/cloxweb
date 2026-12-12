@@ -32,6 +32,7 @@ export type SenderJobLifecycleDisplay = {
  */
 export function resolveSenderJobLifecycleDisplay(
   job: SenderJobLifecycleInput,
+  opts?: { isSenderVerified?: boolean },
 ): SenderJobLifecycleDisplay {
   const assignment = job.assignment ?? null;
   const isPendingPayment =
@@ -79,6 +80,15 @@ export function resolveSenderJobLifecycleDisplay(
   }
 
   if (job.status === 'DRAFT' && job.publishRequestedAt) {
+    if (opts?.isSenderVerified) {
+      return {
+        labelKey: 'jobs.lifecycle.readyToPublish',
+        defaultLabel: 'Ready to publish',
+        tone: 'ok',
+        isPendingPayment: false,
+        isPaidAndLocked: false,
+      };
+    }
     return {
       labelKey: 'jobs.lifecycle.waitingVerification',
       defaultLabel: 'Waiting for verification',

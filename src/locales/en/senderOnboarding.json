@@ -77,6 +77,7 @@
   "senderRegister": {
     "title": "Sender registration",
     "subtitle": "Create a sender account to book loads.",
+    "docsPrepHint": "Have handy for verification (PDF or clear photo): ABN & business/ID verification document (or Photo ID for personal accounts).",
     "createAccount": "Create account"
   }
 }

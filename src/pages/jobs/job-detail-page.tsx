@@ -9,6 +9,7 @@ import {
   cancelJob,
   getErrorDetail,
   getSenderJob,
+  getSenderOnboarding,
   isAxiosError,
   openDocumentContent,
   previewProposalCharge,
@@ -70,6 +71,16 @@ export function JobDetailPage() {
     refetchOnWindowFocus: true,
     refetchInterval: 10_000,
   });
+  const senderOnboarding = useQuery({
+    queryKey: ['sender', 'onboarding'],
+    queryFn: getSenderOnboarding,
+    enabled: role === AppRole.SENDER,
+    staleTime: 30_000,
+  });
+  const canPublishLive = Boolean(
+    senderOnboarding.data?.goNoGo.canPublishLive ??
+      senderOnboarding.data?.goNoGo.canBook,
+  );
   const detailFloorInput = useMemo(() => {
     const j = job.data;
     if (!j) return null;
@@ -382,7 +393,9 @@ export function JobDetailPage() {
     j.pricingModel === 'HOURLY' ? t('jobs.pricingHourly') : t('jobs.pricingPerKm');
   const canEdit = Boolean(j.editability?.mode && j.editability.mode !== 'NONE');
   const showPublish = j.status === 'DRAFT';
-  const waitingVerification = j.status === 'DRAFT' && Boolean(j.publishRequestedAt);
+  const hasPublishRequest = j.status === 'DRAFT' && Boolean(j.publishRequestedAt);
+  const waitingVerification = hasPublishRequest && !canPublishLive;
+  const readyToPublish = hasPublishRequest && canPublishLive;
   const liveFloorInc =
     detailFloorPreview.data?.floorIncGstCents ?? j.rateFloor?.incGstCents ?? null;
   const publishBlockedByFloor =
@@ -501,7 +514,9 @@ export function JobDetailPage() {
           </div>
         </div>
         {(() => {
-          const lifecycle = resolveSenderJobLifecycleDisplay(j);
+          const lifecycle = resolveSenderJobLifecycleDisplay(j, {
+            isSenderVerified: canPublishLive,
+          });
           const isInTransit = j.status === 'IN_TRANSIT';
           const canTrack = Boolean(
             isInTransit || j.assignment?.paidAndConfirmed || j.trip?.id,
@@ -875,6 +890,13 @@ export function JobDetailPage() {
               >
                 {t('jobs.openOnboarding', { defaultValue: 'Open verification' })}
               </Link>
+            </Notice>
+          ) : readyToPublish ? (
+            <Notice tone="success">
+              {t('jobs.readyToPublishNotice', {
+                defaultValue:
+                  'Your account is verified — this draft is ready. Click Publish above to make it live for carrier bids.',
+              })}
             </Notice>
           ) : null}
           {j.status === 'CANCELLED' ? (

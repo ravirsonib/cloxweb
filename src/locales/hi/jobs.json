@@ -290,11 +290,14 @@
     "lifecycle": {
       "pendingPayment": "भुगतान लंबित",
       "paidAndLocked": "भुगतान और लॉक",
+      "waitingVerification": "सत्यापन की प्रतीक्षा",
+      "readyToPublish": "प्रकाशित करने के लिए तैयार",
       "assignmentCompleted": "पूर्ण",
       "assignmentCancelled": "रद्द",
       "acceptedPendingPayment": "स्वीकृत · भुगतान लंबित",
       "acceptedPaidLocked": "स्वीकृत · भुगतान और लॉक"
     },
+    "readyToPublishNotice": "आपका खाता सत्यापित है — यह ड्राफ्ट तैयार है। कैरियर बोलियों के लिए लाइव करने हेतु ऊपर प्रकाशित करें पर क्लिक करें।",
     "publish": "प्रकाशित करें",
     "colBids": "Bids",
     "openBidsCount": "{{count}} खुली bid",

@@ -102,6 +102,7 @@
     "expired": "expired",
     "consumed": "already accepted",
     "otpNote": "No code on this screen. Accept the invite, then enter the OTP on the login page (email is prefilled).",
+    "docsPrepHint": "Have handy (PDF or clear photo): your Australian Driver Licence (front & back), plus DG / BFM certificates if applicable.",
     "acceptButton": "Accept invite"
   },
   "driverSchedule": {

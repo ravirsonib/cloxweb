@@ -120,7 +120,9 @@ export function JobsListPage() {
 
   const jobCard = (j: JobSummary) => {
     const bucket = senderJobBucket(j);
-    const lifecycle = resolveSenderJobLifecycleDisplay(j);
+    const lifecycle = resolveSenderJobLifecycleDisplay(j, {
+      isSenderVerified: canPublishLive,
+    });
     const created = formatWhen(j.createdAt);
     const completed = formatWhen(j.completedAt);
     const pickup = formatPickupWhen(j.pickupAt);
@@ -347,7 +349,9 @@ export function JobsListPage() {
                   const openBids = j.openProposalCount ?? 0;
                   const hasOpenBids = openBids > 0;
                   const bucket = senderJobBucket(j);
-                  const lifecycle = resolveSenderJobLifecycleDisplay(j);
+                  const lifecycle = resolveSenderJobLifecycleDisplay(j, {
+      isSenderVerified: canPublishLive,
+    });
                   const accentTone = lifecycle.isPendingPayment
                     ? 'warn'
                     : lifecycle.isPaidAndLocked

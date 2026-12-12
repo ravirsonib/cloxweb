@@ -110,6 +110,12 @@ export function CarrierRegisterPage() {
           {t('carrierRegister.title')}
         </h1>
         <p className="mt-2 text-sm text-clox-mute">{t('carrierRegister.subtitle')}</p>
+        <Notice tone="info" className="mt-3 text-xs">
+          {t('carrierRegister.docsPrepHint', {
+            defaultValue:
+              'Have soft copies ready (PDF or clear photo): ABN, Public Liability & Cargo Insurance certificates, vehicle RWC/COI, bank details for payouts, and DG / BFM accreditation (if applicable).',
+          })}
+        </Notice>
         {inviteToken && invitePeek.isSuccess ? (
           <Notice tone="info" className="mt-3">
             {t('growth.inviteSubtitle')}

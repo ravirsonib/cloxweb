@@ -127,6 +127,12 @@ export function SenderRegisterPage() {
           {t('senderRegister.title')}
         </h1>
         <p className="mt-2 text-sm text-clox-mute">{t('senderRegister.subtitle')}</p>
+        <Notice tone="info" className="mt-3 text-xs">
+          {t('senderRegister.docsPrepHint', {
+            defaultValue:
+              'Have handy for verification (PDF or clear photo): ABN & business/ID verification document (or Photo ID for personal accounts).',
+          })}
+        </Notice>
         {inviteToken && invitePeek.isSuccess ? (
           <Notice tone="info" className="mt-3">
             {t('growth.inviteSubtitle')}

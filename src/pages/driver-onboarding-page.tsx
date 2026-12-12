@@ -125,12 +125,20 @@ export function DriverOnboardingPage() {
       ) : null}
 
       {step === 'licence' ? (
-        <LicenceStep
-          data={data}
-          onSaved={refresh}
-          companyId={data.company?.id ?? null}
-          driverId={data.driver.id}
-        />
+        <>
+          <Notice tone="info" className="mt-4 text-xs">
+            {t('driverInvite.docsPrepHint', {
+              defaultValue:
+                'Have handy (PDF or clear photo): your Australian Driver Licence (front & back), plus DG / BFM certificates if applicable.',
+            })}
+          </Notice>
+          <LicenceStep
+            data={data}
+            onSaved={refresh}
+            companyId={data.company?.id ?? null}
+            driverId={data.driver.id}
+          />
+        </>
       ) : null}
 
       {step === 'complete' ? (

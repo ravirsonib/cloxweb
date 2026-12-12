@@ -178,7 +178,7 @@ export function SenderOnboardingPage() {
         </Notice>
       ) : null}
 
-      {resumeJobHref ? (
+      {resumeJobHref && step !== 'active' ? (
         <Notice tone="info" className="mt-4">
           {t('senderOnboarding.resumeJobHint', {
             defaultValue:
@@ -197,6 +197,15 @@ export function SenderOnboardingPage() {
         <Notice tone="warn" className="mt-4">
           {t('senderOnboarding.opsRequestedInfo', {
             note: data.latestCase?.decisionNote ? `: ${data.latestCase.decisionNote}` : '',
+          })}
+        </Notice>
+      ) : null}
+
+      {step === 'account_type' ? (
+        <Notice tone="info" className="mt-4 text-xs">
+          {t('senderRegister.docsPrepHint', {
+            defaultValue:
+              'Have handy for verification (PDF or clear photo): ABN & business/ID verification document (or Photo ID for personal accounts).',
           })}
         </Notice>
       ) : null}

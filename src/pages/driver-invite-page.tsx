@@ -93,6 +93,12 @@ export function DriverInvitePage() {
         <Notice tone="info" className="mt-4">
           {t('driverInvite.otpNote')}
         </Notice>
+        <Notice tone="info" className="mt-3 text-xs">
+          {t('driverInvite.docsPrepHint', {
+            defaultValue:
+              'Have handy (PDF or clear photo): your Australian Driver Licence (front & back), plus DG / BFM certificates if applicable.',
+          })}
+        </Notice>
         {accept.isError ? (
           <Notice tone="error" className="mt-4">
             {getErrorDetail(accept.error)}

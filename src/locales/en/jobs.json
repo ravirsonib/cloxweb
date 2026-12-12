@@ -291,11 +291,14 @@
     "lifecycle": {
       "pendingPayment": "Pending payment",
       "paidAndLocked": "Paid & locked",
+      "waitingVerification": "Waiting for verification",
+      "readyToPublish": "Ready to publish",
       "assignmentCompleted": "Completed",
       "assignmentCancelled": "Cancelled",
       "acceptedPendingPayment": "Accepted · pending payment",
       "acceptedPaidLocked": "Accepted · paid & locked"
     },
+    "readyToPublishNotice": "Your account is verified — this draft is ready. Click Publish above to make it live for carrier bids.",
     "publish": "Publish",
     "colBids": "Bids",
     "openBidsCount": "{{count}} open bid",

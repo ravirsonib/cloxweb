@@ -224,6 +224,15 @@ export function CarrierOnboardingPage() {
         </Notice>
       ) : null}
 
+      {step === 'profile' ? (
+        <Notice tone="info" className="mt-4 text-xs">
+          {t('carrierRegister.docsPrepHint', {
+            defaultValue:
+              'Have soft copies ready (PDF or clear photo): ABN, Public Liability & Cargo Insurance certificates, vehicle RWC/COI, bank details for payouts, and DG / BFM accreditation (if applicable).',
+          })}
+        </Notice>
+      ) : null}
+
       {step === 'profile' && (
         <ProfileStep
           data={data}

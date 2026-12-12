@@ -290,11 +290,14 @@
     "lifecycle": {
       "pendingPayment": "ਬਕਾਇਆ ਭੁਗਤਾਨ",
       "paidAndLocked": "ਭੁਗਤਾਨ ਅਤੇ ਲੌਕ",
+      "waitingVerification": "ਤਸਦੀਕ ਦੀ ਉਡੀਕ",
+      "readyToPublish": "ਪ੍ਰਕਾਸ਼ਿਤ ਕਰਨ ਲਈ ਤਿਆਰ",
       "assignmentCompleted": "ਪੂਰਾ",
       "assignmentCancelled": "ਰੱਦ",
       "acceptedPendingPayment": "ਮਨਜ਼ੂਰ · ਬਕਾਇਆ ਭੁਗਤਾਨ",
       "acceptedPaidLocked": "ਮਨਜ਼ੂਰ · ਭੁਗਤਾਨ ਅਤੇ ਲੌਕ"
     },
+    "readyToPublishNotice": "ਤੁਹਾਡਾ ਖਾਤਾ ਤਸਦੀਕ ਹੋ ਗਿਆ ਹੈ — ਇਹ ਡਰਾਫਟ ਤਿਆਰ ਹੈ। ਕੈਰੀਅਰ ਬੋਲੀਆਂ ਲਈ ਲਾਈਵ ਕਰਨ ਲਈ ਉੱਪਰ ਪ੍ਰਕਾਸ਼ਿਤ ਕਰੋ 'ਤੇ ਕਲਿੱਕ ਕਰੋ।",
     "publish": "ਪ੍ਰਕਾਸ਼ਿਤ ਕਰੋ",
     "colBids": "ਬੋਲੀਆਂ",
     "openBidsCount": "{{count}} ਖੁੱਲ੍ਹੀ ਬੋਲੀ",

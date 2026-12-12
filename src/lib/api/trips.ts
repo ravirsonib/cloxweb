@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios';
 import type { SiteInductionStatus } from '@/lib/site-induction';
 import { http } from '@/lib/http';
 
@@ -423,15 +424,35 @@ export function getTripPod(tripId: string) {
 export type TripDocumentKind = 'pod' | 'tax-invoice' | 'run-sheet';
 export type TripStopDocumentKind = 'pod-package' | 'signature-pdf';
 
+/** Decode JSON error bodies returned when responseType is 'blob' so UI shows the real API message. */
+async function rethrowDecodedBlobError(err: unknown): Promise<never> {
+  if (isAxiosError(err) && err.response?.data instanceof Blob) {
+    try {
+      const text = await err.response.data.text();
+      const parsed = JSON.parse(text) as { message?: string | string[] };
+      if (parsed && parsed.message != null) {
+        err.response.data = parsed;
+      }
+    } catch {
+      // Not JSON — keep original Axios error
+    }
+  }
+  throw err;
+}
+
 /** Authenticated PDF download for trip completion docs. */
 export async function fetchTripDocumentBlob(
   tripId: string,
   kind: TripDocumentKind,
 ): Promise<Blob> {
-  const response = await http.get<Blob>(`/trips/${tripId}/documents/${kind}`, {
-    responseType: 'blob',
-  });
-  return response.data;
+  try {
+    const response = await http.get<Blob>(`/trips/${tripId}/documents/${kind}`, {
+      responseType: 'blob',
+    });
+    return response.data;
+  } catch (err) {
+    return rethrowDecodedBlobError(err);
+  }
 }
 
 export async function fetchTripStopDocumentBlob(
@@ -439,11 +460,15 @@ export async function fetchTripStopDocumentBlob(
   jobStopId: string,
   kind: TripStopDocumentKind,
 ): Promise<Blob> {
-  const response = await http.get<Blob>(
-    `/trips/${tripId}/documents/stops/${jobStopId}/${kind}`,
-    { responseType: 'blob' },
-  );
-  return response.data;
+  try {
+    const response = await http.get<Blob>(
+      `/trips/${tripId}/documents/stops/${jobStopId}/${kind}`,
+      { responseType: 'blob' },
+    );
+    return response.data;
+  } catch (err) {
+    return rethrowDecodedBlobError(err);
+  }
 }
 
 export function downloadBlob(blob: Blob, filename: string) {

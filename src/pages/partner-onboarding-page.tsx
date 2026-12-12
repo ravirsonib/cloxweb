@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate } from 'react-router-dom';
@@ -14,6 +14,7 @@ import {
   type PartnerOnboarding,
 } from '@/lib/api';
 import { LoadingBlock } from '@/components/status-blocks';
+import { AuLocalityPicker } from '@/components/au-locality-picker';
 import {
   Button,
   ChoiceCheck,
@@ -72,6 +73,7 @@ export function PartnerOnboardingPage() {
   const qc = useQueryClient();
   const [step, setStep] = useState<StepId | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
+  const lastPickedLocalityRef = useRef<string | null>(null);
   const [declAccuracy, setDeclAccuracy] = useState(false);
   const [declNda, setDeclNda] = useState(false);
   const [declNonCompete, setDeclNonCompete] = useState(false);
@@ -290,6 +292,40 @@ export function PartnerOnboardingPage() {
           <Field label={t('partnerOnboarding.companyName')} error={form.formState.errors.companyName?.message} {...form.register('companyName')} disabled={!editable} />
           <Field label={t('partnerOnboarding.abn')} error={form.formState.errors.abn?.message} {...form.register('abn')} disabled={!editable} />
           <Field label={t('partnerOnboarding.acn')} {...form.register('acn')} disabled={!editable} />
+          {editable ? (
+            <AuLocalityPicker
+              state={data.scopes[0]?.regionCode ?? undefined}
+              placeholder={t('partnerOnboarding.localityQuickFillPlaceholder', {
+                defaultValue: 'Quick-fill suburb or postcode (e.g. Melbourne or 3000)…',
+              })}
+              onSelect={(loc) => {
+                const suffix = `${loc.suburb} ${loc.state} ${loc.postcode}`;
+                const currentVal = (form.getValues('corporateAddress') ?? '').trim();
+                const prevPicked = lastPickedLocalityRef.current;
+                // Only replace a trailing AU locality when separated by a comma/newline
+                // so a street address without commas is never accidentally wiped.
+                const delimitedTrailingLocality =
+                  /([,\n]\s*)[A-Za-z][A-Za-z\s'-]{1,60}\s+(?:NSW|VIC|QLD|SA|WA|TAS|NT|ACT)\s+\d{4}\s*$/i;
+                const standaloneLocality =
+                  /^[A-Za-z][A-Za-z\s'-]{1,60}\s+(?:NSW|VIC|QLD|SA|WA|TAS|NT|ACT)\s+\d{4}$/i;
+                let next: string;
+                if (!currentVal || currentVal === prevPicked || standaloneLocality.test(currentVal)) {
+                  next = suffix;
+                } else if (prevPicked && currentVal.endsWith(prevPicked)) {
+                  next = `${currentVal.slice(0, currentVal.length - prevPicked.length)}${suffix}`;
+                } else if (delimitedTrailingLocality.test(currentVal)) {
+                  next = currentVal.replace(delimitedTrailingLocality, `$1${suffix}`);
+                } else {
+                  next = `${currentVal.replace(/,\s*$/, '')}, ${suffix}`;
+                }
+                lastPickedLocalityRef.current = suffix;
+                form.setValue('corporateAddress', next.slice(0, 500), {
+                  shouldValidate: true,
+                  shouldDirty: true,
+                });
+              }}
+            />
+          ) : null}
           <TextArea label={t('partnerOnboarding.address')} error={form.formState.errors.corporateAddress?.message} {...form.register('corporateAddress')} disabled={!editable} />
           <TextArea label={t('partnerOnboarding.networkExperience')} error={form.formState.errors.networkExperience?.message} rows={4} {...form.register('networkExperience')} disabled={!editable} />
           <TextArea label={t('partnerOnboarding.executionStrategy')} error={form.formState.errors.executionStrategy?.message} rows={4} {...form.register('executionStrategy')} disabled={!editable} />

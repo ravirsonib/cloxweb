@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
+import { AuLocalityPicker } from '@/components/au-locality-picker';
 import {
   getErrorDetail,
   getRegionsMeta,
@@ -630,6 +631,18 @@ function InvoiceStep({
         required
         error={form.formState.errors.invoiceAddressLine1?.message}
         {...form.register('invoiceAddressLine1')}
+      />
+      <AuLocalityPicker
+        state={form.watch('invoiceState')}
+        placeholder={t('senderOnboarding.localityQuickFillPlaceholder', {
+          defaultValue: 'Quick-fill suburb or postcode (e.g. Melbourne or 3000)…',
+        })}
+        onSelect={(loc) => {
+          form.setValue('invoiceSuburb', loc.suburb, { shouldValidate: false, shouldDirty: true });
+          form.setValue('invoiceState', loc.state, { shouldValidate: false, shouldDirty: true });
+          form.setValue('invoicePostcode', loc.postcode, { shouldValidate: false, shouldDirty: true });
+          void form.trigger(['invoiceSuburb', 'invoiceState', 'invoicePostcode']);
+        }}
       />
       <div className="grid grid-cols-1 gap-0 sm:grid-cols-3 sm:gap-2">
         <Field

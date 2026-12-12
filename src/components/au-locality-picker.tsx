@@ -118,9 +118,11 @@ export function AuLocalityPicker({ state, placeholder, onSelect }: Props) {
               e.preventDefault();
               setOpen(true);
               setActiveIndex((prev) => (prev - 1 + results.length) % results.length);
-            } else if (e.key === 'Enter' && open && results[activeIndex]) {
+            } else if (e.key === 'Enter') {
               e.preventDefault();
-              selectLocality(results[activeIndex]!);
+              if (open && results[activeIndex]) {
+                selectLocality(results[activeIndex]!);
+              }
             } else if (e.key === 'Tab') {
               setOpen(false);
             }

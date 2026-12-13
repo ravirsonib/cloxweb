@@ -13,10 +13,10 @@ export type CombinationConfigCode =
   | 'RT_TRIPLE';
 
 export const VEHICLE_UNIT_ROLE_LABELS: Record<VehicleUnitRoleCode, string> = {
-  POWERED: 'Prime Vehicle',
-  TRAILER_1: 'Trailer 1 (Lead)',
-  TRAILER_2: 'Trailer 2 (Rear)',
-  TRAILER_3: 'Trailer 3',
+  POWERED: 'Prime Mover',
+  TRAILER_1: 'Trailer A (Lead)',
+  TRAILER_2: 'Trailer B (Rear)',
+  TRAILER_3: 'Trailer C',
 };
 
 const TWO_UNIT_CLASSES = new Set(['SEMI', 'CONTAINER']);
@@ -59,6 +59,18 @@ export function requiredUnitsForVehicle(
 export function isArticulatedClass(vehicleClass: string | null | undefined): boolean {
   const cls = (vehicleClass ?? '').trim().toUpperCase();
   return cls === 'SEMI' || cls === 'CONTAINER' || cls === 'BDOUBLE' || cls === 'ROAD_TRAIN';
+}
+
+const LIGHT_VEHICLE_CLASSES = new Set(['CAR', 'UTE', 'VAN_SWB', 'VAN_MWB', 'VAN']);
+
+/**
+ * Under Australia's ADG Code 7.9, heavy DG vehicle licences apply to heavy/bulk
+ * transport vehicles — not standard light commercial utes or vans (< 4.5 t GVM).
+ */
+export function supportsDgVehicleLicence(vehicleClass: string | null | undefined): boolean {
+  const cls = (vehicleClass ?? '').trim().toUpperCase();
+  if (!cls) return false;
+  return !LIGHT_VEHICLE_CLASSES.has(cls);
 }
 
 /**

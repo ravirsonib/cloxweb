@@ -80,7 +80,11 @@
     "hasDgHint": "ਵਿਕਲਪਿਕ — ਤਦ ਲੋੜੀਂਦਾ ਹੈ ਜੇ ਤੁਹਾਨੂੰ ਖ਼ਤਰਨਾਕ ਸਮਾਨ (ADG 7.9) ਦੇ ਲੋਡ ਦਿੱਤੇ ਜਾਣਗੇ।",
     "dgUploadLabel": "Dangerous Goods (DG) ਡਰਾਈਵਰ ਲਾਇਸੈਂਸ (PDF ਜਾਂ ਫ਼ੋਟੋ)",
     "errorDgFileRequired": "ਆਪਣਾ DG ਡਰਾਈਵਰ ਲਾਇਸੈਂਸ ਅੱਪਲੋਡ ਕਰੋ ਜਾਂ DG ਵਿਕਲਪ ਅਣਚੁਣੋ।",
-    "docAlreadyOnFile": "ਸਰਟੀਫਿਕੇਟ ਪਹਿਲਾਂ ਤੋਂ ਫ਼ਾਈਲ 'ਤੇ ਹੈ — ਸਿਰਫ਼ ਬਦਲਣ ਲਈ ਨਵੀਂ ਫ਼ਾਈਲ ਚੁਣੋ।"
+    "docAlreadyOnFile": "ਸਰਟੀਫਿਕੇਟ ਪਹਿਲਾਂ ਤੋਂ ਫ਼ਾਈਲ 'ਤੇ ਹੈ — ਸਿਰਫ਼ ਬਦਲਣ ਲਈ ਨਵੀਂ ਫ਼ਾਈਲ ਚੁਣੋ।",
+    "confirmFacePhoto": "ਪ੍ਰੋਫਾਈਲ ਫੋਟੋ: {{file}}",
+    "facePhotoSkipped": "ਅੱਪਲੋਡ ਨਹੀਂ ਕੀਤੀ ਗਈ (ਵਿਕਲਪਿਕ)",
+    "facePhotoUploadHint": "ਚਿਹਰੇ ਦੀ ਸਾਫ਼ ਫੋਟੋ ਤਾਂ ਜੋ ਡਿਲੀਵਰੀ ਵੇਲੇ ਪ੍ਰਾਪਤਕਰਤਾ ਤੁਹਾਨੂੰ ਪਛਾਣ ਸਕਣ। ਤੁਹਾਡੇ ਲਾਇਸੈਂਸ ਸਕੈਨ ਤੋਂ ਵੱਖਰੀ।",
+    "facePhotoUploadLabel": "ਪ੍ਰੋਫਾਈਲ ਫੋਟੋ (ਵਿਕਲਪਿਕ)"
   },
   "driverInvite": {
     "missingToken": "ਗ਼ਲਤ ਜਾਂ ਗਾਇਬ ਸੱਦਾ token।",
@@ -154,7 +158,9 @@
       "ROSTERED_OFF": "ਰੋਸਟਰਡ ਆਫ ਦਿਨ (RDO)",
       "PERSONAL": "ਨਿੱਜੀ / ਐਮਰਜੈਂਸੀ",
       "OVERTIME_AVAILABLE": "ਓਵਰਟਾਈਮ / ਪ੍ਰਾਥਮਿਕਤਾ ਸ਼ਿਫਟ"
-    }
+    },
+    "confirmCancelBody": "ਕੀ ${formatDateTime(entry.startAt)} ਤੋਂ ${formatDateTime(entry.endAt)} ਤੱਕ ਦੀ ਤੁਹਾਡੀ ${entry.type.replace(/_/g, ' ')} ਐਂਟਰੀ ਰੱਦ ਕਰਨੀ ਹੈ?",
+    "confirmRequestBody": "ਕੀ ${formatDateTime(start)} ਤੋਂ ${formatDateTime(end)} ਤੱਕ ਲਈ ${type.replace(/_/g, ' ')} ਦੀ ਬੇਨਤੀ ਕਰਨੀ ਹੈ? ਇਸ ਦੇ ਲਾਗੂ ਹੋਣ ਤੋਂ ਪਹਿਲਾਂ ਤੁਹਾਡੇ ਕੈਰੀਅਰ ਦੀ ਮਨਜ਼ੂਰੀ ਜ਼ਰੂਰੀ ਹੈ।"
   },
   "drivers": {
     "title": "ਡਰਾਈਵਰ",
@@ -232,7 +238,7 @@
     "reactivateSuccess": "ਡਰਾਈਵਰ ਮੁੜ-ਸਰਗਰਮ ਕੀਤਾ ਗਿਆ।",
     "reasonLabel": "ਕਾਰਨ",
     "reasonPlaceholder": "ਜਿਵੇਂ ਕੰਪਨੀ ਛੱਡੀ, ਲਾਇਸੰਸ ਸਮੱਸਿਆ",
-    "noteLabel": "ਨੋਟ (ਵਿਕਲਪਿਕ)",
+    "noteLabel": "ਨੋਟ:",
     "notePlaceholder": "ਤੁਹਾਡੇ ਰਿਕਾਰਡ ਲਈ ਵਾਧੂ ਸੰਦਰਭ",
     "documents": "ਦਸਤਾਵੇਜ਼",
     "documentsTitle": "ਡਰਾਈਵਰ ਦਸਤਾਵੇਜ਼",
@@ -271,6 +277,47 @@
     "moreActions": "ਹੋਰ ਕਾਰਵਾਈਆਂ",
     "emptyFilteredTitle": "ਤੁਹਾਡੇ ਫਿਲਟਰਾਂ ਨਾਲ ਮੇਲ ਖਾਂਦਾ ਕੋਈ ਡਰਾਈਵਰ ਨਹੀਂ।",
     "emptyFilteredHint": "ਆਪਣੀ ਪੂਰੀ ਡਰਾਈਵਰ ਸੂਚੀ ਵੇਖਣ ਲਈ ਖੋਜ ਜਾਂ ਫਿਲਟਰ ਹਟਾਓ।",
-    "clearFilters": "ਫਿਲਟਰ ਹਟਾਓ"
+    "clearFilters": "ਫਿਲਟਰ ਹਟਾਓ",
+    "btnAddSchedule": "+ ਸ਼ਡਿਊਲ ਬਲੌਕ-ਆਊਟ",
+    "closeInvite": "ਰੱਦ ਕਰੋ",
+    "datesRequired": "ਕਿਰਪਾ ਕਰਕੇ ਸ਼ੁਰੂਆਤੀ ਅਤੇ ਸਮਾਪਤੀ ਮਿਤੀ/ਸਮਾਂ ਦੋਵੇਂ ਦਰਜ ਕਰੋ।",
+    "endAt": "ਸਮਾਪਤੀ ਮਿਤੀ ਅਤੇ ਸਮਾਂ",
+    "fleetScheduleSubtitle": "ਬਕਾਇਆ ਡਰਾਈਵਰ ਛੁੱਟੀ ਦੀਆਂ ਬੇਨਤੀਆਂ ਦੀ ਸਮੀਖਿਆ ਕਰੋ ਜਾਂ ਸਿੱਧੇ ਨਿਰਧਾਰਤ ਛੁੱਟੀ ਬਲੌਕ-ਆਊਟ ਕਰੋ।",
+    "fleetScheduleTitle": "ਫਲੀਟ ਡਰਾਈਵਰ ਸ਼ਡਿਊਲ ਅਤੇ ਛੁੱਟੀ",
+    "modalScheduleDesc": "ਡਰਾਈਵਰ ਲਈ ਯੋਜਨਾਬੱਧ ਛੁੱਟੀ ਜਾਂ ਆਫ਼-ਡਿਊਟੀ ਸਮਾਂ ਸਿੱਧਾ ਦਰਜ ਕਰੋ। ਇਸ ਨਾਲ ਬਲੌਕ-ਆਊਟ ਆਪਣੇ-ਆਪ ਮਨਜ਼ੂਰ ਹੋ ਜਾਵੇਗਾ।",
+    "modalScheduleTitle": "ਡਰਾਈਵਰ ਛੁੱਟੀ / ਬਲੌਕ-ਆਊਟ ਸ਼ਡਿਊਲ ਕਰੋ",
+    "rejectionReasonLabel": "ਰੱਦ ਕਰਨ ਦਾ ਕਾਰਨ",
+    "rejectionReasonPlaceholder": "ਜਿਵੇਂ ਕਿ ਇਸ ਮਿਆਦ ਦੌਰਾਨ ਫਲੀਟ ਦੀ ਨਾਕਾਫ਼ੀ ਉਪਲਬਧਤਾ",
+    "rejectionReasonRequired": "ਰੱਦ ਕਰਨ ਦਾ ਕਾਰਨ ਲੋੜੀਂਦਾ ਹੈ।",
+    "rejectModalDesc": "${rejectTarget.driver?.user?.name || 'this driver'} ਦੀ ਛੁੱਟੀ ਦੀ ਬੇਨਤੀ ਨੂੰ ਰੱਦ ਕਰਨ ਦਾ ਕਾਰਨ ਦਿਓ:",
+    "rejectModalTitle": "ਛੁੱਟੀ ਦੀ ਬੇਨਤੀ ਰੱਦ ਕਰੋ",
+    "scheduleApprove": "ਮਨਜ਼ੂਰ ਕਰੋ",
+    "scheduleApproved": "ਛੁੱਟੀ ਦੀ ਬੇਨਤੀ ਮਨਜ਼ੂਰ ਕੀਤੀ ਗਈ",
+    "scheduleColActions": "ਕਾਰਵਾਈਆਂ",
+    "scheduleColDates": "ਸਮਾਂ ਮਿਆਦ",
+    "scheduleColDriver": "ਡਰਾਈਵਰ",
+    "scheduleColReason": "ਕਾਰਨ / ਨੋਟ",
+    "scheduleColStatus": "ਸਥਿਤੀ",
+    "scheduleColType": "ਕਿਸਮ",
+    "scheduleCreated": "ਸ਼ਡਿਊਲ ਬਲੌਕ-ਆਊਟ ਸਫਲਤਾਪੂਰਵਕ ਬਣਾਇਆ ਗਿਆ",
+    "scheduleEmptyDesc": "ਤੁਹਾਡੇ ਫਲੀਟ ਲਈ ਕੋਈ ਨਿਰਧਾਰਤ ਛੁੱਟੀਆਂ, ਰੋਸਟਰ ਕੀਤੇ ਆਫ਼ ਦਿਨ, ਜਾਂ ਛੁੱਟੀ ਦੀਆਂ ਬੇਨਤੀਆਂ ਦਰਜ ਨਹੀਂ ਹਨ।",
+    "scheduleEmptyTitle": "ਕੋਈ ਸ਼ਡਿਊਲ ਐਂਟਰੀ ਨਹੀਂ ਮਿਲੀ",
+    "scheduleReject": "ਰੱਦ ਕਰੋ",
+    "scheduleRejected": "ਛੁੱਟੀ ਦੀ ਬੇਨਤੀ ਰੱਦ ਕੀਤੀ ਗਈ",
+    "selectDriver": "ਡਰਾਈਵਰ",
+    "selectDriverPlaceholder": "ਇੱਕ ਡਰਾਈਵਰ ਚੁਣੋ...",
+    "selectDriverRequired": "ਕਿਰਪਾ ਕਰਕੇ ਇੱਕ ਡਰਾਈਵਰ ਚੁਣੋ।",
+    "selectType": "ਉਪਲਬਧਤਾ / ਛੁੱਟੀ ਦੀ ਕਿਸਮ",
+    "startAt": "ਸ਼ੁਰੂਆਤੀ ਮਿਤੀ ਅਤੇ ਸਮਾਂ",
+    "startBeforeEnd": "ਸ਼ੁਰੂਆਤੀ ਸਮਾਂ ਸਮਾਪਤੀ ਸਮੇਂ ਤੋਂ ਪਹਿਲਾਂ ਦਾ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ।",
+    "windowLabel": "ਸਮਾਂ:",
+    "typeLabel": "ਕਿਸਮ:",
+    "scheduleType": {
+      "ANNUAL_LEAVE": "ਸਾਲਾਨਾ ਛੁੱਟੀ",
+      "MEDICAL_LEAVE": "ਮੈਡੀਕਲ / ਬਿਮਾਰੀ ਛੁੱਟੀ",
+      "ROSTERED_OFF": "ਰੋਸਟਰਡ ਛੁੱਟੀ (RDO)",
+      "PERSONAL": "ਨਿੱਜੀ / ਐਮਰਜੈਂਸੀ",
+      "OVERTIME_AVAILABLE": "ਓਵਰਟਾਈਮ / ਤਰਜੀਹੀ ਸ਼ਿਫਟ"
+    }
   }
 }

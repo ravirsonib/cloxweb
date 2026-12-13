@@ -34,6 +34,7 @@ import {
   type DriverTimeOffType,
 } from '@/lib/api';
 import { formatDateTime, isDatetimeLocalNotInPast, minDatetimeLocalValue } from '@/lib/datetime';
+import { formatEnumLabel } from '@/lib/status-tone';
 import { AppRole } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
 
@@ -215,7 +216,11 @@ export function DriverSchedulePage() {
       );
       return;
     }
-    if (!isDatetimeLocalNotInPast(startAt) || !isDatetimeLocalNotInPast(endAt)) {
+    const allowPastStart = type === 'MEDICAL_LEAVE';
+    if (
+      (!allowPastStart && !isDatetimeLocalNotInPast(startAt)) ||
+      (!allowPastStart && !isDatetimeLocalNotInPast(endAt))
+    ) {
       toast.error(
         t('validation.datetimeNotInPast', {
           defaultValue: 'Choose a current or future date and time.',
@@ -265,12 +270,12 @@ export function DriverSchedulePage() {
   if (role !== AppRole.DRIVER) return <Navigate to="/" replace />;
 
   function statusLabel(status: string) {
-    return t(`driverSchedule.statuses.${status}`, { defaultValue: status });
+    return t(`driverSchedule.statuses.${status}`, { defaultValue: formatEnumLabel(status) });
   }
 
   function typeLabel(entryType: string) {
     return t(`driverSchedule.types.${entryType}`, {
-      defaultValue: entryType.replace(/_/g, ' '),
+      defaultValue: formatEnumLabel(entryType),
     });
   }
 

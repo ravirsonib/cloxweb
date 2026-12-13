@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -67,6 +68,7 @@ function slaIcon(status: 'GOOD' | 'WARNING' | 'BREACHED') {
  * Oversight of all Local BDEs in the state master's region, their territories, SLAs, open tasks, pipeline & earnings.
  */
 export function OpsTeamPage() {
+  const { t } = useTranslation();
   const [search, setSearch] = useState('');
   const [slaFilter, setSlaFilter] = useState<'ALL' | 'GOOD' | 'WARNING' | 'BREACHED'>('ALL');
 
@@ -111,19 +113,35 @@ export function OpsTeamPage() {
   const totalRevenue = members.reduce((sum, m) => sum + m.accruedRevenueCents, 0);
 
   if (query.isLoading) {
-    return <LoadingBlock label="Loading Local BDE field team..." />;
+    return (
+      <LoadingBlock
+        label={t('opsTeam.loadingTeam', { defaultValue: 'Loading Local BDE field team...' })}
+      />
+    );
   }
 
   if (query.isError) {
     return (
       <div className="space-y-4">
-        <Notice tone="error">Failed to load team roster: {getErrorDetail(query.error)}</Notice>
+        <Notice tone="error">
+          {t('opsTeam.failedLoadTeam', {
+            defaultValue: 'Failed to load team roster: {{detail}}',
+            detail: getErrorDetail(query.error),
+          })}
+        </Notice>
         <Button variant="secondary" onClick={() => query.refetch()}>
-          Retry
+          {t('opsTeam.retry', { defaultValue: 'Retry' })}
         </Button>
       </div>
     );
   }
+
+  const slaFilterLabels: Record<'ALL' | 'GOOD' | 'WARNING' | 'BREACHED', string> = {
+    ALL: t('opsTeam.slaFilterAll', { defaultValue: 'All' }),
+    GOOD: t('opsTeam.slaFilterGood', { defaultValue: 'Good' }),
+    WARNING: t('opsTeam.slaFilterWarning', { defaultValue: 'Warning' }),
+    BREACHED: t('opsTeam.slaFilterBreached', { defaultValue: 'Breached' }),
+  };
 
   return (
     <div className="space-y-6">
@@ -134,14 +152,23 @@ export function OpsTeamPage() {
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-100 px-3 py-1 text-xs font-bold uppercase tracking-wider text-clox-orange">
                 <MapPin className="h-3.5 w-3.5" />
-                {data?.regionCode} &bull; Local BDE Field Team
+                {t('opsTeam.regionBadge', {
+                  defaultValue: '{{regionCode}} • Local BDE Field Team',
+                  regionCode: data?.regionCode || '',
+                })}
               </span>
             </div>
             <h1 className="mt-2 font-display text-2xl font-bold text-clox-ink sm:text-3xl">
-              {data?.regionName} BDE Field Operations
+              {t('opsTeam.pageTitle', {
+                defaultValue: '{{regionName}} BDE Field Operations',
+                regionName: data?.regionName || '',
+              })}
             </h1>
             <p className="mt-1 text-sm text-clox-mute">
-              State Master performance oversight: track Local BDE territory coverage, dispute triage SLAs, merchant acquisition pipelines, and 5% commission earnings.
+              {t('opsTeam.pageSubtitle', {
+                defaultValue:
+                  'State Master performance oversight: track Local BDE territory coverage, dispute triage SLAs, merchant acquisition pipelines, and 5% commission earnings.',
+              })}
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -152,7 +179,7 @@ export function OpsTeamPage() {
               disabled={query.isFetching}
             >
               <RefreshCw className={cn('h-3.5 w-3.5 mr-1.5', query.isFetching && 'animate-spin')} />
-              Refresh
+              {t('opsTeam.refresh', { defaultValue: 'Refresh' })}
             </Button>
           </div>
         </div>
@@ -161,25 +188,31 @@ export function OpsTeamPage() {
       {/* KPI Strip */}
       <KpiStrip>
         <Kpi
-          label="Field BDEs"
+          label={t('opsTeam.kpiFieldBdesLabel', { defaultValue: 'Field BDEs' })}
           value={members.length}
-          delta="Assigned territory operators"
+          delta={t('opsTeam.kpiFieldBdesDelta', { defaultValue: 'Assigned territory operators' })}
         />
         <Kpi
-          label="State Acquisition Pipe"
+          label={t('opsTeam.kpiAcquisitionPipeLabel', { defaultValue: 'State Acquisition Pipe' })}
           value={totalPipeline}
-          delta="Active merchant & carrier leads"
+          delta={t('opsTeam.kpiAcquisitionPipeDelta', {
+            defaultValue: 'Active merchant & carrier leads',
+          })}
         />
         <Kpi
-          label="Overdue Triage SLAs"
+          label={t('opsTeam.kpiOverdueSlasLabel', { defaultValue: 'Overdue Triage SLAs' })}
           value={totalOverdue}
           urgent={totalOverdue > 0}
-          delta="Disputes > 24h triage breach"
+          delta={t('opsTeam.kpiOverdueSlasDelta', {
+            defaultValue: 'Disputes > 24h triage breach',
+          })}
         />
         <Kpi
-          label="Territory Share Pool"
+          label={t('opsTeam.kpiTerritorySharePoolLabel', { defaultValue: 'Territory Share Pool' })}
           value={formatCurrency(totalRevenue)}
-          delta="5% BDE commission accrual"
+          delta={t('opsTeam.kpiTerritorySharePoolDelta', {
+            defaultValue: '5% BDE commission accrual',
+          })}
         />
       </KpiStrip>
 
@@ -190,7 +223,9 @@ export function OpsTeamPage() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-clox-mute" />
             <input
               type="text"
-              placeholder="Search by BDE name, email, or territory..."
+              placeholder={t('opsTeam.searchPlaceholder', {
+                defaultValue: 'Search by BDE name, email, or territory...',
+              })}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full rounded-lg border border-clox-border bg-clox-surface pl-9 pr-3 py-2 text-sm text-clox-ink focus:border-clox-orange focus:outline-none"
@@ -199,7 +234,7 @@ export function OpsTeamPage() {
 
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold text-clox-mute uppercase tracking-wide">
-              SLA Health:
+              {t('opsTeam.slaHealthLabel', { defaultValue: 'SLA Health:' })}
             </span>
             {(['ALL', 'GOOD', 'WARNING', 'BREACHED'] as const).map((filter) => (
               <button
@@ -212,7 +247,7 @@ export function OpsTeamPage() {
                     : 'bg-clox-surface-alt text-clox-mute hover:text-clox-ink',
                 )}
               >
-                {filter === 'ALL' ? 'All' : filter.charAt(0) + filter.slice(1).toLowerCase()}
+                {slaFilterLabels[filter]}
               </button>
             ))}
           </div>
@@ -225,7 +260,10 @@ export function OpsTeamPage() {
           <div className="flex items-center gap-2">
             <Users className="h-5 w-5 text-clox-orange" />
             <h2 className="font-display text-lg font-bold text-clox-ink">
-              Territory Franchisee Roster ({filteredMembers.length})
+              {t('opsTeam.rosterTitle', {
+                defaultValue: 'Territory Franchisee Roster ({{count}})',
+                count: filteredMembers.length,
+              })}
             </h2>
           </div>
         </div>
@@ -235,14 +273,14 @@ export function OpsTeamPage() {
             <DataTable
               minWidthClassName="min-w-[54rem]"
               headers={[
-                'BDE Name & Contact',
-                'Territory',
-                'Status',
-                'SLA Status',
-                'Open / Overdue Tasks',
-                'Pipeline',
-                '5% Accrual',
-                'Action',
+                t('opsTeam.colBdeNameContact', { defaultValue: 'BDE Name & Contact' }),
+                t('opsTeam.colTerritory', { defaultValue: 'Territory' }),
+                t('opsTeam.colStatus', { defaultValue: 'Status' }),
+                t('opsTeam.colSlaStatus', { defaultValue: 'SLA Status' }),
+                t('opsTeam.colOpenOverdueTasks', { defaultValue: 'Open / Overdue Tasks' }),
+                t('opsTeam.colPipeline', { defaultValue: 'Pipeline' }),
+                t('opsTeam.colAccrual', { defaultValue: '5% Accrual' }),
+                t('opsTeam.colAction', { defaultValue: 'Action' }),
               ]}
               headerClassNames={[
                 undefined,
@@ -260,7 +298,9 @@ export function OpsTeamPage() {
               {rosterSort.sortedRows.map((member) => (
                 <tr key={member.id} className="border-t border-clox-border-soft hover:bg-clox-surface-alt/40 transition-colors">
                   <td className="px-4 py-3.5">
-                    <p className="font-semibold text-clox-ink">{member.name || 'Unnamed BDE'}</p>
+                    <p className="font-semibold text-clox-ink">
+                      {member.name || t('opsTeam.unnamedBde', { defaultValue: 'Unnamed BDE' })}
+                    </p>
                     <p className="text-xs text-clox-mute">{member.email}</p>
                     {member.phone ? (
                       <p className="text-xs text-clox-mute">{member.phone}</p>
@@ -268,7 +308,8 @@ export function OpsTeamPage() {
                   </td>
                   <td className="px-4 py-3.5">
                     <span className="font-mono text-xs font-bold text-clox-ink bg-clox-surface-alt px-2 py-0.5 rounded">
-                      {member.territoryCode || 'UNASSIGNED'}
+                      {member.territoryCode ||
+                        t('opsTeam.unassignedCode', { defaultValue: 'UNASSIGNED' })}
                     </span>
                     {member.territoryName ? (
                       <p className="text-xs text-clox-mute mt-0.5">{member.territoryName}</p>
@@ -287,10 +328,16 @@ export function OpsTeamPage() {
                   </td>
                   <td className="px-4 py-3.5">
                     <p className="font-medium text-clox-ink">
-                      {member.openTasksCount} open
+                      {t('opsTeam.openTasksCount', {
+                        defaultValue: '{{count}} open',
+                        count: member.openTasksCount,
+                      })}
                       {member.overdueTasksCount > 0 ? (
                         <span className="ml-1 text-rose-600 font-bold">
-                          ({member.overdueTasksCount} overdue)
+                          {t('opsTeam.overdueTasksCount', {
+                            defaultValue: '({{count}} overdue)',
+                            count: member.overdueTasksCount,
+                          })}
                         </span>
                       ) : null}
                     </p>
@@ -298,7 +345,10 @@ export function OpsTeamPage() {
                   <td className="px-4 py-3.5">
                     <span className="inline-flex items-center gap-1 font-semibold text-clox-ink">
                       <TrendingUp className="h-3.5 w-3.5 text-emerald-600" />
-                      {member.pipelineCount} leads
+                      {t('opsTeam.pipelineLeadsCount', {
+                        defaultValue: '{{count}} leads',
+                        count: member.pipelineCount,
+                      })}
                     </span>
                   </td>
                   <td className="px-4 py-3.5 text-right font-mono tabular-nums font-medium text-clox-ink">
@@ -307,7 +357,7 @@ export function OpsTeamPage() {
                   <td className="px-4 py-3.5 text-right">
                     <Link to={`/ops/team/${member.id}`}>
                       <Button variant="secondary" className="text-xs">
-                        Inspect &rarr;
+                        {t('opsTeam.inspectAction', { defaultValue: 'Inspect' })} &rarr;
                       </Button>
                     </Link>
                   </td>
@@ -317,8 +367,10 @@ export function OpsTeamPage() {
           </div>
         ) : (
           <EmptyBlock
-            title="No Local BDEs match criteria"
-            description="Adjust your search query or SLA filter to view team members."
+            title={t('opsTeam.emptyRosterTitle', { defaultValue: 'No Local BDEs match criteria' })}
+            description={t('opsTeam.emptyRosterDescription', {
+              defaultValue: 'Adjust your search query or SLA filter to view team members.',
+            })}
           />
         )}
       </div>
@@ -331,6 +383,7 @@ export function OpsTeamPage() {
  * In-depth performance inspection, triage disputes queue, assigned pipeline, and coaching notes log.
  */
 export function OpsTeamDetailPage() {
+  const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<'DISPUTES' | 'PIPELINE' | 'COACHING'>('DISPUTES');
@@ -361,16 +414,28 @@ export function OpsTeamDetailPage() {
   });
 
   if (query.isLoading) {
-    return <LoadingBlock label="Loading BDE telemetry and queue..." />;
+    return (
+      <LoadingBlock
+        label={t('opsTeam.loadingBdeDetail', {
+          defaultValue: 'Loading BDE telemetry and queue...',
+        })}
+      />
+    );
   }
 
   if (query.isError || !member) {
     return (
       <div className="space-y-4">
-        <Notice tone="error">Failed to load BDE details: {getErrorDetail(query.error)}</Notice>
+        <Notice tone="error">
+          {t('opsTeam.failedLoadBdeDetail', {
+            defaultValue: 'Failed to load BDE details: {{detail}}',
+            detail: getErrorDetail(query.error),
+          })}
+        </Notice>
         <Link to="/ops/team">
           <Button variant="secondary">
-            <ArrowLeft className="h-4 w-4 mr-1.5" /> Back to Team Roster
+            <ArrowLeft className="h-4 w-4 mr-1.5" />{' '}
+            {t('opsTeam.backToTeamRoster', { defaultValue: 'Back to Team Roster' })}
           </Button>
         </Link>
       </div>
@@ -385,7 +450,8 @@ export function OpsTeamDetailPage() {
           to="/ops/team"
           className="inline-flex items-center text-sm font-semibold text-clox-mute hover:text-clox-ink"
         >
-          <ArrowLeft className="h-4 w-4 mr-1" /> Back to Team Roster
+          <ArrowLeft className="h-4 w-4 mr-1" />{' '}
+          {t('opsTeam.backToTeamRoster', { defaultValue: 'Back to Team Roster' })}
         </Link>
       </div>
 
@@ -400,17 +466,21 @@ export function OpsTeamDetailPage() {
               </span>
               <StatusPill tone={slaTone(member.slaStatus)}>
                 {slaIcon(member.slaStatus)}
-                SLA: {formatEnumLabel(member.slaStatus)}
+                {t('opsTeam.slaPill', {
+                  defaultValue: 'SLA: {{status}}',
+                  status: formatEnumLabel(member.slaStatus),
+                })}
               </StatusPill>
               <StatusPill tone={member.active ? 'ok' : 'warn'}>
                 {formatEnumLabel(member.status)}
               </StatusPill>
             </div>
             <h1 className="mt-3 font-display text-2xl font-bold text-clox-ink sm:text-3xl">
-              {member.name || 'Unnamed BDE'}
+              {member.name || t('opsTeam.unnamedBde', { defaultValue: 'Unnamed BDE' })}
             </h1>
             <p className="mt-1 text-sm text-clox-mute">
-              Territory Operator: <span className="font-semibold text-clox-ink">{member.territoryName || member.territoryCode}</span>
+              {t('opsTeam.territoryOperatorLabel', { defaultValue: 'Territory Operator:' })}{' '}
+              <span className="font-semibold text-clox-ink">{member.territoryName || member.territoryCode}</span>
               {member.companyName ? ` • ${member.companyName}` : ''}
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-clox-mute">
@@ -423,7 +493,11 @@ export function OpsTeamDetailPage() {
                 </span>
               ) : null}
               <span className="inline-flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5" /> Joined {new Date(member.createdAt).toLocaleDateString()}
+                <Clock className="h-3.5 w-3.5" />{' '}
+                {t('opsTeam.joinedDate', {
+                  defaultValue: 'Joined {{date}}',
+                  date: new Date(member.createdAt).toLocaleDateString(),
+                })}
               </span>
             </div>
           </div>
@@ -436,7 +510,7 @@ export function OpsTeamDetailPage() {
               disabled={query.isFetching}
             >
               <RefreshCw className={cn('h-3.5 w-3.5 mr-1.5', query.isFetching && 'animate-spin')} />
-              Refresh
+              {t('opsTeam.refresh', { defaultValue: 'Refresh' })}
             </Button>
           </div>
         </div>
@@ -445,25 +519,37 @@ export function OpsTeamDetailPage() {
       {/* KPI Strip */}
       <KpiStrip>
         <Kpi
-          label="Open Tasks"
+          label={t('opsTeam.detailKpiOpenTasksLabel', { defaultValue: 'Open Tasks' })}
           value={member.openTasksCount}
-          delta="Dispute triage & initial leads"
+          delta={t('opsTeam.detailKpiOpenTasksDelta', {
+            defaultValue: 'Dispute triage & initial leads',
+          })}
         />
         <Kpi
-          label="Overdue Triage"
+          label={t('opsTeam.detailKpiOverdueTriageLabel', { defaultValue: 'Overdue Triage' })}
           value={member.overdueTasksCount}
           urgent={member.overdueTasksCount > 0}
-          delta="Disputes > 24h unresolved"
+          delta={t('opsTeam.detailKpiOverdueTriageDelta', {
+            defaultValue: 'Disputes > 24h unresolved',
+          })}
         />
         <Kpi
-          label="Pipeline Prospects"
+          label={t('opsTeam.detailKpiPipelineProspectsLabel', {
+            defaultValue: 'Pipeline Prospects',
+          })}
           value={member.prospects.length}
-          delta="Territory acquisition leads"
+          delta={t('opsTeam.detailKpiPipelineProspectsDelta', {
+            defaultValue: 'Territory acquisition leads',
+          })}
         />
         <Kpi
-          label="5% Accrued Earnings"
+          label={t('opsTeam.detailKpiAccruedEarningsLabel', {
+            defaultValue: '5% Accrued Earnings',
+          })}
           value={formatCurrency(member.accruedRevenueCents)}
-          delta="Gross platform commission"
+          delta={t('opsTeam.detailKpiAccruedEarningsDelta', {
+            defaultValue: 'Gross platform commission',
+          })}
         />
       </KpiStrip>
 
@@ -479,7 +565,10 @@ export function OpsTeamDetailPage() {
           )}
         >
           <ShieldAlert className="h-4 w-4" />
-          Dispute Triage Queue ({member.recentDisputes.length})
+          {t('opsTeam.tabDisputeTriageQueue', {
+            defaultValue: 'Dispute Triage Queue ({{count}})',
+            count: member.recentDisputes.length,
+          })}
         </button>
 
         <button
@@ -492,7 +581,10 @@ export function OpsTeamDetailPage() {
           )}
         >
           <TrendingUp className="h-4 w-4" />
-          Pipeline & Prospects ({member.prospects.length})
+          {t('opsTeam.tabPipelineProspects', {
+            defaultValue: 'Pipeline & Prospects ({{count}})',
+            count: member.prospects.length,
+          })}
         </button>
 
         <button
@@ -505,7 +597,10 @@ export function OpsTeamDetailPage() {
           )}
         >
           <MessageSquare className="h-4 w-4" />
-          Coaching Notes ({member.coachingNotes.length})
+          {t('opsTeam.tabCoachingNotes', {
+            defaultValue: 'Coaching Notes ({{count}})',
+            count: member.coachingNotes.length,
+          })}
         </button>
       </div>
 
@@ -514,13 +609,15 @@ export function OpsTeamDetailPage() {
         <div className="clox-card p-5">
           <div className="flex items-center justify-between border-b border-clox-border pb-3">
             <h2 className="font-display text-lg font-bold text-clox-ink">
-              Territory Disputes & First-Line Triage
+              {t('opsTeam.disputesSectionTitle', {
+                defaultValue: 'Territory Disputes & First-Line Triage',
+              })}
             </h2>
             <Link
               to="/ops/disputes"
               className="text-xs font-semibold text-clox-orange hover:underline"
             >
-              Open Disputes System &rarr;
+              {t('opsTeam.openDisputesSystem', { defaultValue: 'Open Disputes System' })} &rarr;
             </Link>
           </div>
 
@@ -541,7 +638,8 @@ export function OpsTeamDetailPage() {
                       </StatusPill>
                       {d.isOverdue ? (
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded">
-                          <AlertTriangle className="h-3 w-3" /> SLA BREACH (&gt;24h)
+                          <AlertTriangle className="h-3 w-3" />{' '}
+                          {t('opsTeam.slaBreachBadge', { defaultValue: 'SLA BREACH (>24h)' })}
                         </span>
                       ) : null}
                     </div>
@@ -549,12 +647,18 @@ export function OpsTeamDetailPage() {
                       {d.reason} &bull; <span className="text-xs text-clox-mute">{formatEnumLabel(d.type)}</span>
                     </p>
                     <p className="text-xs text-clox-mute">
-                      Amount: {d.disputedAmountCents ? formatCurrency(d.disputedAmountCents) : 'N/A'} &bull; Created {new Date(d.createdAt).toLocaleString()}
+                      {t('opsTeam.disputeAmountAndCreated', {
+                        defaultValue: 'Amount: {{amount}} • Created {{date}}',
+                        amount: d.disputedAmountCents
+                          ? formatCurrency(d.disputedAmountCents)
+                          : t('opsTeam.notAvailable', { defaultValue: 'N/A' }),
+                        date: new Date(d.createdAt).toLocaleString(),
+                      })}
                     </p>
                   </div>
                   <Link to={`/ops/disputes/${d.id}`}>
                     <Button variant="secondary" className="text-xs whitespace-nowrap">
-                      Inspect Dispute &rarr;
+                      {t('opsTeam.inspectDispute', { defaultValue: 'Inspect Dispute' })} &rarr;
                     </Button>
                   </Link>
                 </div>
@@ -562,8 +666,11 @@ export function OpsTeamDetailPage() {
             </div>
           ) : (
             <EmptyBlock
-              title="No territory disputes"
-              description="This Local BDE's territory has zero disputes currently pending triage or review."
+              title={t('opsTeam.emptyDisputesTitle', { defaultValue: 'No territory disputes' })}
+              description={t('opsTeam.emptyDisputesDescription', {
+                defaultValue:
+                  "This Local BDE's territory has zero disputes currently pending triage or review.",
+              })}
             />
           )}
         </div>
@@ -574,13 +681,13 @@ export function OpsTeamDetailPage() {
         <div className="clox-card p-5">
           <div className="flex items-center justify-between border-b border-clox-border pb-3">
             <h2 className="font-display text-lg font-bold text-clox-ink">
-              Acquisition Pipeline
+              {t('opsTeam.acquisitionPipelineTitle', { defaultValue: 'Acquisition Pipeline' })}
             </h2>
             <Link
               to="/ops/growth"
               className="text-xs font-semibold text-clox-orange hover:underline"
             >
-              Open Growth Module &rarr;
+              {t('opsTeam.openGrowthModule', { defaultValue: 'Open Growth Module' })} &rarr;
             </Link>
           </div>
 
@@ -588,7 +695,13 @@ export function OpsTeamDetailPage() {
             <div className="mt-4">
               <DataTable
                 minWidthClassName="min-w-[38rem]"
-                headers={['Company Name', 'Type', 'Stage', 'Contact', 'Date Added']}
+                headers={[
+                  t('opsTeam.colCompanyName', { defaultValue: 'Company Name' }),
+                  t('opsTeam.colType', { defaultValue: 'Type' }),
+                  t('opsTeam.colStage', { defaultValue: 'Stage' }),
+                  t('opsTeam.colContact', { defaultValue: 'Contact' }),
+                  t('opsTeam.colDateAdded', { defaultValue: 'Date Added' }),
+                ]}
                 sortKeys={['company', 'type', 'stage', 'contact', 'date']}
                 sort={prospectsSort}
               >
@@ -614,8 +727,11 @@ export function OpsTeamDetailPage() {
             </div>
           ) : (
             <EmptyBlock
-              title="No prospects recorded"
-              description="This Local BDE has not yet added any commercial accounts to their territory pipeline."
+              title={t('opsTeam.emptyProspectsTitle', { defaultValue: 'No prospects recorded' })}
+              description={t('opsTeam.emptyProspectsDescription', {
+                defaultValue:
+                  'This Local BDE has not yet added any commercial accounts to their territory pipeline.',
+              })}
             />
           )}
         </div>
@@ -627,15 +743,22 @@ export function OpsTeamDetailPage() {
           {/* Add Note Form */}
           <div className="clox-card p-5">
             <h2 className="font-display text-base font-bold text-clox-ink">
-              Log State Master Coaching / SLA Note
+              {t('opsTeam.logCoachingNoteTitle', {
+                defaultValue: 'Log State Master Coaching / SLA Note',
+              })}
             </h2>
             <p className="mt-1 text-xs text-clox-mute">
-              Document 1-on-1 operational coaching sessions, territory realignment instructions, or SLA breach remediation plans.
+              {t('opsTeam.logCoachingNoteDescription', {
+                defaultValue:
+                  'Document 1-on-1 operational coaching sessions, territory realignment instructions, or SLA breach remediation plans.',
+              })}
             </p>
             <div className="mt-4 space-y-3">
               <TextArea
                 rows={3}
-                placeholder="Enter coaching notes, SLA warnings, or territory action items..."
+                placeholder={t('opsTeam.coachingNotePlaceholder', {
+                  defaultValue: 'Enter coaching notes, SLA warnings, or territory action items...',
+                })}
                 value={noteText}
                 onChange={(e) => setNoteText(e.target.value)}
               />
@@ -647,7 +770,9 @@ export function OpsTeamDetailPage() {
                   disabled={noteText.trim().length < 3 || addNoteMutation.isPending}
                 >
                   <Plus className="h-3.5 w-3.5 mr-1" />
-                  {addNoteMutation.isPending ? 'Logging Note...' : 'Save Coaching Note'}
+                  {addNoteMutation.isPending
+                    ? t('opsTeam.loggingNote', { defaultValue: 'Logging Note...' })
+                    : t('opsTeam.saveCoachingNote', { defaultValue: 'Save Coaching Note' })}
                 </Button>
               </div>
             </div>
@@ -656,7 +781,10 @@ export function OpsTeamDetailPage() {
           {/* Coaching Notes History */}
           <div className="clox-card p-5">
             <h2 className="font-display text-base font-bold text-clox-ink border-b border-clox-border pb-3">
-              Coaching & Remediation History ({member.coachingNotes.length})
+              {t('opsTeam.coachingHistoryTitle', {
+                defaultValue: 'Coaching & Remediation History ({{count}})',
+                count: member.coachingNotes.length,
+              })}
             </h2>
 
             {member.coachingNotes.length > 0 ? (
@@ -668,7 +796,10 @@ export function OpsTeamDetailPage() {
                   >
                     <div className="flex items-center justify-between text-xs text-clox-mute border-b border-clox-border/60 pb-2">
                       <span className="font-semibold text-clox-ink">
-                        Logged by {note.authorName}
+                        {t('opsTeam.loggedByAuthor', {
+                          defaultValue: 'Logged by {{author}}',
+                          author: note.authorName,
+                        })}
                       </span>
                       <span>{new Date(note.createdAt).toLocaleString()}</span>
                     </div>
@@ -678,8 +809,13 @@ export function OpsTeamDetailPage() {
               </div>
             ) : (
               <EmptyBlock
-                title="No coaching notes recorded"
-                description="Use the form above to log performance feedback and coaching items for this BDE."
+                title={t('opsTeam.emptyCoachingTitle', {
+                  defaultValue: 'No coaching notes recorded',
+                })}
+                description={t('opsTeam.emptyCoachingDescription', {
+                  defaultValue:
+                    'Use the form above to log performance feedback and coaching items for this BDE.',
+                })}
               />
             )}
           </div>

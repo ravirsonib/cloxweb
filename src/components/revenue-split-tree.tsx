@@ -152,15 +152,21 @@ export function RevenueSplitTree({
         <div className="mt-2 grid grid-cols-3 gap-2 text-center text-xs">
           <div>
             <div className="font-semibold text-clox-ink">{cloxSuperPercent}%</div>
-            <div className="text-clox-mute">of CLOX</div>
+            <div className="text-clox-mute">
+              {t('revenueSplit.ofClox', { defaultValue: 'of CLOX' })}
+            </div>
           </div>
           <div>
             <div className="font-semibold text-clox-ink">{cloxStatePercent}%</div>
-            <div className="text-clox-mute">of CLOX</div>
+            <div className="text-clox-mute">
+              {t('revenueSplit.ofClox', { defaultValue: 'of CLOX' })}
+            </div>
           </div>
           <div>
             <div className="font-semibold text-clox-ink">{cloxLocalPercent}%</div>
-            <div className="text-clox-mute">of CLOX</div>
+            <div className="text-clox-mute">
+              {t('revenueSplit.ofClox', { defaultValue: 'of CLOX' })}
+            </div>
           </div>
         </div>
         {showGrossHint ? (

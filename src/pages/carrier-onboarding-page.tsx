@@ -5,6 +5,7 @@ import { useForm, type Resolver } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
+import { AbnLookupButton } from '@/components/abn-lookup-button';
 import { cn } from '@/lib/cn';
 import {
   addCarrierVehicle,
@@ -70,8 +71,8 @@ const STEPS = [
   'documents',
   'connect',
   'vehicles',
-  'drivers',
   'capabilities',
+  'drivers',
   'submit',
   'waiting_ops',
   'complete',
@@ -84,8 +85,8 @@ const EDITABLE_STEPS: readonly CarrierStepId[] = [
   'documents',
   'connect',
   'vehicles',
-  'drivers',
   'capabilities',
+  'drivers',
   'submit',
 ];
 
@@ -261,21 +262,21 @@ export function CarrierOnboardingPage() {
         <VehiclesStep
           data={data}
           onSaved={refresh}
-          onContinue={() => refreshAndGo(undefined, 'drivers')}
-        />
-      )}
-      {step === 'drivers' && (
-        <DriversStep
-          data={data}
-          onSaved={(next) => refreshAndGo(next, 'capabilities')}
+          onContinue={() => refreshAndGo(undefined, 'capabilities')}
         />
       )}
       {step === 'capabilities' && (
         <CapabilitiesStep
           data={data}
           onSaved={async (next) => {
-            await refreshAndGo(next, 'submit');
+            await refreshAndGo(next, 'drivers');
           }}
+        />
+      )}
+      {step === 'drivers' && (
+        <DriversStep
+          data={data}
+          onSaved={(next) => refreshAndGo(next, 'submit')}
         />
       )}
       {step === 'submit' && <SubmitStep data={data} onSubmitted={refreshAndGo} />}
@@ -484,6 +485,14 @@ function ProfileStep({
         error={form.formState.errors.abn?.message}
         {...form.register('abn')}
       />
+      <AbnLookupButton
+        abn={form.watch('abn') ?? ''}
+        onResolved={(res) => {
+          if (res.valid && res.entityName) {
+            form.setValue('legalName', res.entityName, { shouldDirty: true, shouldValidate: true });
+          }
+        }}
+      />
       {mutation.isError ? (
         <Notice tone="error" className="mb-4">
           {getErrorDetail(mutation.error)}
@@ -571,7 +580,7 @@ function DocumentsStep({
       <h2 className="text-lg font-semibold">{t('carrierOnboarding.docsTitle')}</h2>
       <p className="text-sm text-clox-mute">
         {t('carrierOnboarding.docsRequired', {
-          docType: 'PUBLIC_LIABILITY + CARGO_INSURANCE',
+          docType: 'Public Liability Insurance + Cargo Insurance',
         })}
       </p>
       <p className="text-xs text-clox-faint">{t('carrierOnboarding.docsRwcFleetHint')}</p>
@@ -986,6 +995,7 @@ function VehiclesStep({
   const [unitRwcFiles, setUnitRwcFiles] = useState<
     Partial<Record<VehicleUnitRoleCode, File | null>>
   >({});
+  const [useSingleCombinedDoc, setUseSingleCombinedDoc] = useState(false);
   const [unitRegs, setUnitRegs] = useState<Partial<Record<VehicleUnitRoleCode, string>>>({});
   const [rwcFormError, setRwcFormError] = useState<string | null>(null);
   const addSubmitLockRef = useRef(false);
@@ -1063,6 +1073,7 @@ function VehiclesStep({
     setValue('combinationConfig', defaultCombinationConfigForClass(watchedClass));
     setUnitRegs({});
     setUnitRwcFiles({});
+    setUseSingleCombinedDoc(false);
   }, [watchedClass, setValue, vehicleClassesQuery.data]);
 
   const formRequiredRoles = requiredUnitsForVehicle(
@@ -1111,7 +1122,7 @@ function VehiclesStep({
         if (!(unitRegsSnap[role] ?? '').trim()) {
           throw new Error(t('fleet.unitRegoRequired', { unit: VEHICLE_UNIT_ROLE_LABELS[role] }));
         }
-        if (!unitFilesSnap[role]) {
+        if (!useSingleCombinedDoc && !unitFilesSnap[role]) {
           throw new Error(t('fleet.unitRwcRequired', { unit: VEHICLE_UNIT_ROLE_LABELS[role] }));
         }
       }
@@ -1181,7 +1192,8 @@ function VehiclesStep({
           if (already || (role === 'POWERED' && existing?.hasRwc && roles.length === 1)) {
             continue;
           }
-          const file = role === 'POWERED' ? rwcUpload : unitFilesSnap[role];
+          const file =
+            role === 'POWERED' || useSingleCombinedDoc ? rwcUpload : unitFilesSnap[role];
           if (!file) continue;
           await uploadRwcForVehicle(createdId, file, {
             vehicleUnitId: unit?.id ?? undefined,
@@ -1468,7 +1480,7 @@ function VehiclesStep({
             />
             <Field
               label={t('fleet.primeRegoLabel', {
-                defaultValue: 'Prime Vehicle Registration',
+                defaultValue: 'Vehicle Registration',
               })}
               required
               error={form.formState.errors.registration?.message}
@@ -1505,6 +1517,22 @@ function VehiclesStep({
                 </p>
                 <p className="mt-0.5 text-[11px] text-clox-mute">{t('fleet.multiUnitHint')}</p>
               </div>
+              <div className="rounded-clox-md border border-clox-border bg-clox-surface p-3.5">
+                <ChoiceCheck
+                  checked={useSingleCombinedDoc}
+                  onChange={(e) => {
+                    setUseSingleCombinedDoc(e.target.checked);
+                    setRwcFormError(null);
+                  }}
+                >
+                  <span className="text-xs font-semibold text-clox-ink">
+                    One combined document covers all units (e.g. NHVAS Maintenance Accreditation or fleet schedule)
+                  </span>
+                  <span className="block text-[11px] text-clox-mute">
+                    Each unit still requires its own Australian registration plate below, but your primary document will apply to all units.
+                  </span>
+                </ChoiceCheck>
+              </div>
               {formTrailerRoles.map((role) => (
                 <div
                   key={role}
@@ -1522,6 +1550,7 @@ function VehiclesStep({
                       setRwcFormError(null);
                     }}
                   />
+                  {!useSingleCombinedDoc ? (
                   <FileInput
                     className="mb-0"
                     label={
@@ -1541,6 +1570,7 @@ function VehiclesStep({
                       setRwcFormError(null);
                     }}
                   />
+                  ) : null}
                 </div>
               ))}
             </div>

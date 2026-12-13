@@ -153,7 +153,12 @@
       "TRIP_EXCEPTION_ESCALATED": "ਅਪਵਾਦ escalate ਕੀਤਾ",
       "FLEET_RWC_REVIEW_OPENED": "RWC ਸਮੀਖਿਆ",
       "DRIVER_LICENCE_REVIEW_OPENED": "ਲਾਇਸੰਸ ਸਮੀਖਿਆ"
-    }
+    },
+    "browserAlertsOn": "ਬ੍ਰਾਊਜ਼ਰ ਅਲਰਟ ਚਾਲੂ ਹਨ",
+    "browserAlertsPrompt": "ਡੈਸਕਟੌਪ ਅਤੇ ਮੋਬਾਈਲ ਬ੍ਰਾਊਜ਼ਰ ਅਲਰਟ ਪ੍ਰਾਪਤ ਕਰੋ",
+    "browserBlocked": "ਸਾਈਟ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਬ੍ਰਾਊਜ਼ਰ ਅਲਰਟ ਬਲੌਕ ਹਨ",
+    "disableBrowserAlerts": "ਬੰਦ ਕਰੋ",
+    "enableBrowserAlerts": "ਚਾਲੂ ਕਰੋ"
   },
   "documentsUpload": {
     "title": "ਅੱਪਲੋਡ ਅਤੇ ਸਬਮਿਟ ਕਰੋ",

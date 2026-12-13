@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Navigate } from 'react-router-dom';
 import { EmptyBlock, LoadingBlock } from '@/components/status-blocks';
 import { Button, Field, Notice, Select, StatusPill, useConfirm, useToast } from '@/components/ui';
+import { AppRole } from '@/shared/types';
+import { useAuthStore } from '@/stores/auth-store';
 import {
   EWD_SCHEDULE_A_DECLARATION,
   createManualEwdRecord,
@@ -35,7 +38,7 @@ const FATIGUE_SCHEME_OPTIONS: Array<{ value: EwdFatigueScheme; label: string }> 
 function formatWhen(iso: string | null | undefined): string {
   if (!iso) return '—';
   try {
-    return new Date(iso).toLocaleString();
+    return new Date(iso).toLocaleString('en-AU');
   } catch {
     return iso;
   }
@@ -46,8 +49,20 @@ function dateIsoFromSheetDate(value: string): string {
   return value.slice(0, 10);
 }
 
+function formatHoursMins(minutes: number | null | undefined): string {
+  if (minutes == null || !Number.isFinite(minutes)) return '—';
+  const clamped = Math.max(0, Math.round(minutes));
+  const h = Math.floor(clamped / 60);
+  const m = clamped % 60;
+  if (h === 0) return `${m}m`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}m`;
+}
+
 export function DriverEwdPage() {
   const { t } = useTranslation('common');
+  const role = useAuthStore((s) => s.role);
+  const isDriver = role === AppRole.DRIVER;
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
@@ -68,26 +83,31 @@ export function DriverEwdPage() {
     queryKey: ['driver', 'ewd', 'status'],
     queryFn: getEwdStatus,
     refetchInterval: 60_000,
+    enabled: isDriver,
   });
 
   const recordsQuery = useQuery({
     queryKey: ['driver', 'ewd', 'records', 14],
     queryFn: () => listEwdRecords(14),
+    enabled: isDriver,
   });
 
   const sheetQuery = useQuery({
     queryKey: ['driver', 'ewd', 'sheet', 'today'],
     queryFn: getEwdTodaySheet,
+    enabled: isDriver,
   });
 
   const sheets28Query = useQuery({
     queryKey: ['driver', 'ewd', 'sheets', 28],
     queryFn: () => listEwdDailySheets(28),
+    enabled: isDriver,
   });
 
   const malfunctionsQuery = useQuery({
     queryKey: ['driver', 'ewd', 'malfunctions'],
     queryFn: listEwdMalfunctions,
+    enabled: isDriver,
   });
 
   useEffect(() => {
@@ -228,7 +248,12 @@ export function DriverEwdPage() {
 
   const activeMalfunction =
     statusQuery.data?.activeMalfunction ??
-    (malfunctionsQuery.data ?? []).find((m) => !m.resolvedAt) ??
+    (malfunctionsQuery.data ?? []).find(
+      (m) =>
+        (m.status ? m.status === 'ACTIVE' : true) &&
+        !m.endedAt &&
+        !m.resolvedAt,
+    ) ??
     null;
 
   const sheetDateLabel = useMemo(() => {
@@ -237,6 +262,9 @@ export function DriverEwdPage() {
   }, [sheetQuery.data?.date]);
 
   const currentActivity = statusQuery.data?.currentActivity ?? null;
+  const fatigueStatus = statusQuery.data ?? null;
+
+  if (!isDriver) return <Navigate to="/" replace />;
 
   async function onSwitch(activity: EwdActivityType, workType?: 'DRIVING' | 'OTHER') {
     const label =
@@ -285,6 +313,95 @@ export function DriverEwdPage() {
         })}
       </Notice>
 
+      {fatigueStatus ? (
+        <section className="space-y-3 rounded-clox-md border border-clox-border bg-clox-surface p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-base font-semibold text-clox-ink">
+              {t('driverEwd.fatigueSummaryTitle', { defaultValue: 'Live Fatigue & Hours Summary' })}
+            </h2>
+            <span className="text-xs font-medium text-clox-mute">
+              {FATIGUE_SCHEME_OPTIONS.find((o) => o.value === fatigueStatus.fatigueScheme)?.label ??
+                'Standard Hours (Solo)'}
+            </span>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-clox-sm border border-clox-border-soft bg-clox-surface-alt p-3">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-clox-mute">
+                {t('driverEwd.untilBreakLabel', { defaultValue: 'Next mandatory rest' })}
+              </p>
+              <p
+                className={`mt-1 font-display text-xl font-bold ${
+                  fatigueStatus.minutesUntilBreakRequired <= 30
+                    ? 'text-clox-danger'
+                    : fatigueStatus.minutesUntilBreakRequired <= 60
+                      ? 'text-amber-700'
+                      : 'text-clox-ink'
+                }`}
+              >
+                {fatigueStatus.minutesUntilBreakRequired <= 0
+                  ? t('driverEwd.restDueNow', { defaultValue: 'Rest due now' })
+                  : formatHoursMins(fatigueStatus.minutesUntilBreakRequired)}
+              </p>
+              {fatigueStatus.breakRequiredAt ? (
+                <p className="mt-0.5 text-[11px] text-clox-mute">
+                  By {formatWhen(fatigueStatus.breakRequiredAt)}
+                </p>
+              ) : null}
+            </div>
+            <div className="rounded-clox-sm border border-clox-border-soft bg-clox-surface-alt p-3">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-clox-mute">
+                {t('driverEwd.work24hLabel', { defaultValue: 'Work (last 24h)' })}
+              </p>
+              <p className="mt-1 font-display text-xl font-bold text-clox-ink">
+                {formatHoursMins(fatigueStatus.workMinutesLast24h)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-clox-mute">
+                Rest: {formatHoursMins(fatigueStatus.restMinutesLast24h)}
+              </p>
+            </div>
+            <div className="rounded-clox-sm border border-clox-border-soft bg-clox-surface-alt p-3">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-clox-mute">
+                {t('driverEwd.continuousRestLabel', { defaultValue: 'Continuous rest (24h)' })}
+              </p>
+              <p className="mt-1 font-display text-xl font-bold text-clox-ink">
+                {formatHoursMins(fatigueStatus.continuousRestMinutesLast24h)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-clox-mute">
+                Min required: {formatHoursMins(fatigueStatus.minRestMinutes)}
+              </p>
+            </div>
+            <div className="rounded-clox-sm border border-clox-border-soft bg-clox-surface-alt p-3">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-clox-mute">
+                {t('driverEwd.work7d14dLabel', { defaultValue: '7d / 14d work' })}
+              </p>
+              <p className="mt-1 font-display text-xl font-bold text-clox-ink">
+                {fatigueStatus.workMinutesLast7d != null
+                  ? formatHoursMins(fatigueStatus.workMinutesLast7d)
+                  : '—'}
+                {fatigueStatus.workMinutesLast14d != null
+                  ? ` / ${formatHoursMins(fatigueStatus.workMinutesLast14d)}`
+                  : ''}
+              </p>
+              <p className="mt-0.5 text-[11px] text-clox-mute">
+                Current: {formatHoursMins(fatigueStatus.currentDurationMinutes)}
+              </p>
+            </div>
+          </div>
+          {fatigueStatus.potentialBreaches && fatigueStatus.potentialBreaches.length > 0 ? (
+            <Notice tone="error" title={t('driverEwd.breachAlertTitle', { defaultValue: 'Fatigue limit alert' })}>
+              <ul className="mt-1 list-disc space-y-1 pl-4 text-xs">
+                {fatigueStatus.potentialBreaches.map((b, idx) => (
+                  <li key={`${b.ruleName}-${idx}`}>
+                    <strong>{b.severity}</strong> — {b.description} (actual {formatHoursMins(b.actualMinutes)} vs limit{' '}
+                    {formatHoursMins(b.allowableMinutes)})
+                  </li>
+                ))}
+              </ul>
+            </Notice>
+          ) : null}
+        </section>
+      ) : null}
+
       <div className="grid gap-2 sm:grid-cols-3">
         <Button
           type="button"
@@ -324,7 +441,7 @@ export function DriverEwdPage() {
           </h2>
           {sheetQuery.data ? (
             <StatusPill tone={sheetQuery.data.status === 'SUBMITTED' ? 'ok' : 'warn'}>
-              {sheetQuery.data.status}
+              {formatEnumLabel(sheetQuery.data.status)}
             </StatusPill>
           ) : null}
         </div>
@@ -394,7 +511,11 @@ export function DriverEwdPage() {
             {chainResult.valid
               ? t('driverEwd.chainOkMsg', {
                   defaultValue: 'Tamper-evident SHA-256 record chain verified intact ({{count}} records checked).',
-                  count: chainResult.checkedRecords ?? chainResult.totalRecords ?? 0,
+                  count:
+                    chainResult.checkedCount ??
+                    chainResult.checkedRecords ??
+                    chainResult.totalRecords ??
+                    0,
                 })
               : chainResult.message ||
                 t('driverEwd.chainFailMsg', {
@@ -438,7 +559,9 @@ export function DriverEwdPage() {
                 <p className="font-medium">
                   {row.activity}
                   {row.isEdited ? (
-                    <span className="ml-2 text-xs text-amber-700">edited</span>
+                    <span className="ml-2 text-xs text-amber-700">
+                      {t('driverEwd.editedBadge', { defaultValue: 'edited' })}
+                    </span>
                   ) : null}
                 </p>
                 <p className="text-xs text-clox-mute">
@@ -463,29 +586,31 @@ export function DriverEwdPage() {
         </h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm">
-            <span className="mb-1 block text-clox-mute">Activity</span>
+            <span className="mb-1 block text-clox-mute">
+              {t('driverEwd.activityLabel', { defaultValue: 'Activity' })}
+            </span>
             <select
               className="w-full rounded-clox-sm border border-clox-border bg-clox-surface px-3 py-2"
               value={editActivity}
               onChange={(e) => setEditActivity(e.target.value as EwdActivityType)}
             >
-              <option value="WORK">WORK</option>
-              <option value="REST">REST</option>
+              <option value="WORK">{t('driverEwd.work', { defaultValue: 'Work' })}</option>
+              <option value="REST">{t('driverEwd.rest', { defaultValue: 'Rest' })}</option>
             </select>
           </label>
           <Field
-            label="Reason (required)"
+            label={t('driverEwd.reasonRequired', { defaultValue: 'Reason (required)' })}
             value={editReason}
             onChange={(e) => setEditReason(e.target.value)}
           />
           <Field
-            label="Start (local)"
+            label={t('driverEwd.startLocal', { defaultValue: 'Start (local)' })}
             type="datetime-local"
             value={editStart}
             onChange={(e) => setEditStart(e.target.value)}
           />
           <Field
-            label="End (local)"
+            label={t('driverEwd.endLocal', { defaultValue: 'End (local)' })}
             type="datetime-local"
             value={editEnd}
             onChange={(e) => setEditEnd(e.target.value)}
@@ -608,10 +733,18 @@ export function DriverEwdPage() {
         {activeMalfunction ? (
           <div className="space-y-3">
             <Notice tone="warn">
-              <strong>Active EWD malfunction:</strong> {activeMalfunction.reason} (started{' '}
-              {formatWhen(activeMalfunction.startedAt)}
-              {activeMalfunction.wwdRef ? ` · WWD Ref: ${activeMalfunction.wwdRef}` : ''}). Continue
-              recording hours in your Written Work Diary until resolved.
+              <strong>
+                {t('driverEwd.activeMalfunctionLabel', { defaultValue: 'Active EWD malfunction:' })}
+              </strong>{' '}
+              {activeMalfunction.reason} (
+              {t('driverEwd.startedAt', {
+                when: formatWhen(activeMalfunction.startedAt),
+                defaultValue: 'started {{when}}',
+              })}
+              {activeMalfunction.wwdRef ? ` · WWD Ref: ${activeMalfunction.wwdRef}` : ''}).{' '}
+              {t('driverEwd.wwdFallbackNotice', {
+                defaultValue: 'Continue recording hours in your Written Work Diary until resolved.',
+              })}
             </Notice>
             <Field
               label={t('driverEwd.wwdRefOptional', {

@@ -100,7 +100,7 @@ export function SenderRegisterPage() {
         autoSend: '1',
         email: targetEmail,
       });
-      if (nextPath?.startsWith('/')) {
+      if (nextPath?.startsWith('/') && !nextPath.startsWith('//')) {
         qs.set('next', nextPath);
       } else if (!inviteToken) {
         // Organic draft-first: after OTP, open job compose.
@@ -229,7 +229,9 @@ export function SenderRegisterPage() {
                   autoSend: '1',
                   email: typedEmail,
                 });
-                if (nextPath?.startsWith('/')) loginQs.set('next', nextPath);
+                if (nextPath?.startsWith('/') && !nextPath.startsWith('//')) {
+                  loginQs.set('next', nextPath);
+                }
                 return (
                   <p className="mt-2">
                     <Link
@@ -253,7 +255,14 @@ export function SenderRegisterPage() {
 
         <p className="mt-4 text-center text-sm text-clox-mute">
           {t('alreadyRegistered')}{' '}
-          <Link to="/login?switch=1" className="font-semibold text-clox-orange hover:underline">
+          <Link
+            to={
+              nextPath?.startsWith('/') && !nextPath.startsWith('//')
+                ? `/login?switch=1&next=${encodeURIComponent(nextPath)}`
+                : '/login?switch=1'
+            }
+            className="font-semibold text-clox-orange hover:underline"
+          >
             {t('signIn')}
           </Link>
         </p>

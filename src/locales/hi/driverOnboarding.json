@@ -80,7 +80,11 @@
     "hasDgHint": "वैकल्पिक — यदि आपको खतरनाक सामान (ADG 7.9) के लोड दिए जाएँगे तो आवश्यक है।",
     "dgUploadLabel": "Dangerous Goods (DG) ड्राइवर लाइसेंस (PDF या फ़ोटो)",
     "errorDgFileRequired": "अपना DG ड्राइवर लाइसेंस अपलोड करें या DG विकल्प अनचेक करें।",
-    "docAlreadyOnFile": "प्रमाणपत्र पहले से फ़ाइल पर है — केवल बदलने के लिए नई फ़ाइल चुनें।"
+    "docAlreadyOnFile": "प्रमाणपत्र पहले से फ़ाइल पर है — केवल बदलने के लिए नई फ़ाइल चुनें।",
+    "confirmFacePhoto": "प्रोफ़ाइल फ़ोटो: {{file}}",
+    "facePhotoSkipped": "अपलोड नहीं किया गया (वैकल्पिक)",
+    "facePhotoUploadHint": "चेहरे की स्पष्ट फ़ोटो ताकि डिलीवरी पर प्राप्तकर्ता आपको पहचान सकें। आपके लाइसेंस स्कैन से अलग।",
+    "facePhotoUploadLabel": "प्रोफ़ाइल फ़ोटो (वैकल्पिक)"
   },
   "driverInvite": {
     "missingToken": "अमान्य या गायब आमंत्रण token।",
@@ -154,7 +158,9 @@
       "ROSTERED_OFF": "रोस्टर्ड ऑफ दिन (RDO)",
       "PERSONAL": "व्यक्तिगत / आपातकालीन",
       "OVERTIME_AVAILABLE": "ओवरटाइम / प्राथमिकता शिफ्ट"
-    }
+    },
+    "confirmCancelBody": "क्या ${formatDateTime(entry.startAt)} से ${formatDateTime(entry.endAt)} तक की आपकी ${entry.type.replace(/_/g, ' ')} प्रविष्टि रद्द करें?",
+    "confirmRequestBody": "क्या ${formatDateTime(start)} से ${formatDateTime(end)} तक के लिए ${type.replace(/_/g, ' ')} का अनुरोध करें? इसके प्रभावी होने से पहले आपके कैरियर की स्वीकृति आवश्यक है।"
   },
   "drivers": {
     "title": "ड्राइवर",
@@ -232,7 +238,7 @@
     "reactivateSuccess": "ड्राइवर पुनः सक्रिय।",
     "reasonLabel": "कारण",
     "reasonPlaceholder": "जैसे कंपनी छोड़ी, लाइसेंस समस्या",
-    "noteLabel": "नोट (वैकल्पिक)",
+    "noteLabel": "नोट:",
     "notePlaceholder": "रिकॉर्ड के लिए अतिरिक्त संदर्भ",
     "documents": "दस्तावेज़",
     "documentsTitle": "ड्राइवर दस्तावेज़",
@@ -271,6 +277,47 @@
     "moreActions": "अधिक कार्रवाई",
     "emptyFilteredTitle": "आपके फ़िल्टर से मेल खाता कोई ड्राइवर नहीं।",
     "emptyFilteredHint": "अपनी पूरी ड्राइवर सूची देखने के लिए खोज या फ़िल्टर हटाएँ।",
-    "clearFilters": "फ़िल्टर हटाएँ"
+    "clearFilters": "फ़िल्टर हटाएँ",
+    "btnAddSchedule": "+ शेड्यूल ब्लॉक-आउट",
+    "closeInvite": "रद्द करें",
+    "datesRequired": "कृपया प्रारंभ और समाप्ति दिनांक/समय दोनों दर्ज करें।",
+    "endAt": "समाप्ति दिनांक और समय",
+    "fleetScheduleSubtitle": "लंबित ड्राइवर अवकाश अनुरोधों की समीक्षा करें या सीधे निर्धारित छुट्टी ब्लॉक-आउट करें।",
+    "fleetScheduleTitle": "फ़्लीट ड्राइवर शेड्यूल और अवकाश",
+    "modalScheduleDesc": "ड्राइवर के लिए नियोजित छुट्टी या ऑफ-ड्यूटी समय सीधे दर्ज करें। इससे ब्लॉक-आउट स्वतः स्वीकृत हो जाएगा।",
+    "modalScheduleTitle": "ड्राइवर अवकाश / ब्लॉक-आउट शेड्यूल करें",
+    "rejectionReasonLabel": "अस्वीकृति का कारण",
+    "rejectionReasonPlaceholder": "उदा. इस अवधि के दौरान फ़्लीट की अपर्याप्त उपलब्धता",
+    "rejectionReasonRequired": "अस्वीकृति का कारण आवश्यक है।",
+    "rejectModalDesc": "${rejectTarget.driver?.user?.name || 'this driver'} के अवकाश अनुरोध को अस्वीकृत करने का कारण दर्ज करें:",
+    "rejectModalTitle": "अवकाश अनुरोध अस्वीकृत करें",
+    "scheduleApprove": "स्वीकृत करें",
+    "scheduleApproved": "अवकाश अनुरोध स्वीकृत किया गया",
+    "scheduleColActions": "कार्रवाइयाँ",
+    "scheduleColDates": "समय अवधि",
+    "scheduleColDriver": "ड्राइवर",
+    "scheduleColReason": "कारण / नोट",
+    "scheduleColStatus": "स्थिति",
+    "scheduleColType": "प्रकार",
+    "scheduleCreated": "शेड्यूल ब्लॉक-आउट सफलतापूर्वक बनाया गया",
+    "scheduleEmptyDesc": "आपके फ़्लीट के लिए कोई निर्धारित छुट्टियाँ, रोस्टर के अनुसार ऑफ दिन, या अवकाश अनुरोध दर्ज नहीं हैं।",
+    "scheduleEmptyTitle": "कोई शेड्यूल प्रविष्टि नहीं मिली",
+    "scheduleReject": "अस्वीकृत करें",
+    "scheduleRejected": "अवकाश अनुरोध अस्वीकृत किया गया",
+    "selectDriver": "ड्राइवर",
+    "selectDriverPlaceholder": "एक ड्राइवर चुनें...",
+    "selectDriverRequired": "कृपया एक ड्राइवर चुनें।",
+    "selectType": "उपलब्धता / अवकाश प्रकार",
+    "startAt": "प्रारंभ दिनांक और समय",
+    "startBeforeEnd": "प्रारंभ समय समाप्ति समय से पहले होना चाहिए।",
+    "windowLabel": "अवधि:",
+    "typeLabel": "प्रकार:",
+    "scheduleType": {
+      "ANNUAL_LEAVE": "वार्षिक अवकाश",
+      "MEDICAL_LEAVE": "चिकित्सा / बीमारी अवकाश",
+      "ROSTERED_OFF": "रोस्टर्ड अवकाश (RDO)",
+      "PERSONAL": "व्यक्तिगत / आपातकालीन",
+      "OVERTIME_AVAILABLE": "ओवरटाइम / प्राथमिकता शिफ्ट"
+    }
   }
 }

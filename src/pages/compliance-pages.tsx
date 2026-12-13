@@ -29,7 +29,9 @@ import {
   companyStatusTone,
   complianceCaseStatusTone,
   complianceDocStatusTone,
+  formatEnumLabel,
 } from '@/lib/status-tone';
+import { AU_STATE_OPTIONS } from '@/lib/validation';
 import {
   Button,
   DataCardList,
@@ -281,20 +283,22 @@ export function ComplianceQueuePage() {
           <option value="APPROVED">{t('compliance.statusApproved')}</option>
           <option value="REJECTED">{t('compliance.statusRejected')}</option>
         </Select>
-        <label className="mb-0 block w-full sm:w-auto">
-          <span className="mb-1.5 block text-[12.5px] font-semibold text-clox-ink">
-            {t('compliance.colRegion')}
-          </span>
-          <input
-            className="clox-field-control w-full sm:w-28"
-            placeholder={t('compliance.regionPlaceholder')}
-            value={regionCode}
-            onChange={(e) => {
-              setRegionCode(e.target.value.toUpperCase());
-              setPage(1);
-            }}
-          />
-        </label>
+        <Select
+          className="mb-0 w-full min-w-[10rem] sm:w-auto"
+          label={t('compliance.colRegion')}
+          value={regionCode}
+          onChange={(e) => {
+            setRegionCode(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">{t('compliance.regionAll', { defaultValue: 'All states' })}</option>
+          {AU_STATE_OPTIONS.map((st) => (
+            <option key={st.code} value={st.code}>
+              {st.label}
+            </option>
+          ))}
+        </Select>
       </div>
 
       {query.isLoading ? (
@@ -467,12 +471,15 @@ export function ComplianceCasePage({ caseId }: { caseId: string }) {
   const isAssetReview =
     query.data?.caseType === 'CARRIER_FLEET_RWC' ||
     query.data?.caseType === 'CARRIER_DRIVER_LICENCE';
+  const isCaseClosed =
+    query.data?.status === 'APPROVED' || query.data?.status === 'REJECTED';
   const isSuperOnlyDecide = isPartnerKyb || isAssetReview;
   const canDecide =
-    role === AdminRole.SUPER_ADMIN ||
-    (role === AdminRole.STATE_MASTER && !isSuperOnlyDecide);
+    !isCaseClosed &&
+    (role === AdminRole.SUPER_ADMIN ||
+      (role === AdminRole.STATE_MASTER && !isSuperOnlyDecide));
   // Local may escalate asset cases to Super; partner KYB stays Super-only (no Local escalate).
-  const canEscalate = role === AdminRole.LOCAL_BDE && !isPartnerKyb;
+  const canEscalate = !isCaseClosed && role === AdminRole.LOCAL_BDE && !isPartnerKyb;
 
   async function runDecision(action: 'approve' | 'reject' | 'request-info' | 'escalate') {
     const trimmed = note.trim();
@@ -731,8 +738,12 @@ export function ComplianceCasePage({ caseId }: { caseId: string }) {
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs text-clox-orange">{d.docType}</span>
-                    <StatusPill tone={complianceDocStatusTone(d.status)}>{d.status}</StatusPill>
+                    <span className="font-mono text-xs text-clox-orange">
+                      {formatEnumLabel(d.docType)}
+                    </span>
+                    <StatusPill tone={complianceDocStatusTone(d.status)}>
+                      {formatEnumLabel(d.status)}
+                    </StatusPill>
                     {d.isNewSinceInfoRequest ? (
                       <StatusPill tone="warn">{t('compliance.docsNewBadge')}</StatusPill>
                     ) : null}
@@ -744,9 +755,9 @@ export function ComplianceCasePage({ caseId }: { caseId: string }) {
                         label: d.vehicleLabel ?? t('dash'),
                       })}
                       {d.vehicleUnitRole
-                        ? ` · ${d.vehicleUnitLabel ?? d.vehicleUnitRole}`
+                        ? ` · ${d.vehicleUnitLabel ?? formatEnumLabel(d.vehicleUnitRole)}`
                         : ''}
-                      {d.vehicleStatus ? ` · ${d.vehicleStatus}` : ''}
+                      {d.vehicleStatus ? ` · ${formatEnumLabel(d.vehicleStatus)}` : ''}
                     </p>
                   ) : null}
                   {d.driverEmail || d.driverName ? (
@@ -756,7 +767,7 @@ export function ComplianceCasePage({ caseId }: { caseId: string }) {
                         email: d.driverEmail ?? t('dash'),
                         licence: d.driverLicenceClass ?? t('dash'),
                       })}
-                      {d.driverStatus ? ` · ${d.driverStatus}` : ''}
+                      {d.driverStatus ? ` · ${formatEnumLabel(d.driverStatus)}` : ''}
                     </p>
                   ) : null}
                   <p className="mt-0.5 truncate text-xs text-clox-faint">{d.originalFilename}</p>
@@ -764,6 +775,17 @@ export function ComplianceCasePage({ caseId }: { caseId: string }) {
                     {t('compliance.docsUploadedAt', {
                       date: formatDateTime(d.createdAt),
                     })}
+                    {d.expiresAt ? (
+                      <span
+                        className={
+                          new Date(d.expiresAt).getTime() <= Date.now()
+                            ? ' ml-2 font-semibold text-clox-danger'
+                            : ' ml-2'
+                        }
+                      >
+                        · Expires {new Date(d.expiresAt).toLocaleDateString('en-AU')}
+                      </span>
+                    ) : null}
                   </p>
                 </div>
 

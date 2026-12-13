@@ -126,7 +126,7 @@ export function OpsExceptionsPage() {
               : 'bg-clox-surface-alt text-clox-mute hover:text-clox-ink',
           )}
         >
-          {t('filter.all', { defaultValue: 'All' })} ({allItems.length})
+          {t('common.all', { defaultValue: 'All' })} ({allItems.length})
         </button>
         <button
           type="button"
@@ -243,7 +243,7 @@ function OpsExceptionCard({
               className="text-xs font-semibold text-clox-orange border-clox-orange/40 hover:bg-orange-50 dark:hover:bg-orange-950/20"
             >
               <RefreshCw className={cn('h-3.5 w-3.5 mr-1', isReleasing && 'animate-spin')} />
-              {isReleasing ? t('common.loading') : t('exceptions.releaseAction', { defaultValue: 'Release to Market' })}
+              {isReleasing ? t('loading') : t('exceptions.releaseAction', { defaultValue: 'Release to Market' })}
             </Button>
           ) : null}
           <Link

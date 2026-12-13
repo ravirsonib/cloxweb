@@ -153,7 +153,12 @@
       "TRIP_EXCEPTION_ESCALATED": "अपवाद एस्केलेट",
       "FLEET_RWC_REVIEW_OPENED": "RWC समीक्षा",
       "DRIVER_LICENCE_REVIEW_OPENED": "लाइसेंस समीक्षा"
-    }
+    },
+    "browserAlertsOn": "ब्राउज़र अलर्ट सक्षम हैं",
+    "browserAlertsPrompt": "डेस्कटॉप और मोबाइल ब्राउज़र अलर्ट प्राप्त करें",
+    "browserBlocked": "साइट सेटिंग्स में ब्राउज़र अलर्ट ब्लॉक किए गए हैं",
+    "disableBrowserAlerts": "अक्षम करें",
+    "enableBrowserAlerts": "सक्षम करें"
   },
   "documentsUpload": {
     "title": "अपलोड और सबमिट",

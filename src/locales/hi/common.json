@@ -66,7 +66,35 @@
     "breakTitle": "ब्रेक स्थिति बदलें?",
     "breakBody": "ड्राइवर अभी ब्रेक पर है या नहीं, यह अपडेट होगा।",
     "submitComplianceTitle": "Compliance समीक्षा के लिए सबमिट करें?",
-    "submitComplianceBody": "Ops आपके दस्तावेज़ देखेंगे। जानकारी माँगने पर ही आप फिर अपडेट कर सकते हैं।"
+    "submitComplianceBody": "Ops आपके दस्तावेज़ देखेंगे। जानकारी माँगने पर ही आप फिर अपडेट कर सकते हैं।",
+    "approve": "अनुरोध स्वीकृत करें",
+    "approveAllBody": "इससे शेष सभी असमीक्षित दस्तावेज़ स्वीकृत हो जाएँगे और सभी लंबित परिसंपत्तियाँ सक्रिय हो जाएँगी।",
+    "approveAllTitle": "सभी परिसंपत्तियाँ स्वीकृत करें?",
+    "approveDriverTitle": "ड्राइवर को स्वीकृत करें?",
+    "approveScheduleBody": "क्या ${item.driver?.user?.name || 'this driver'} के लिए ${formatDateTime(item.startAt)} से ${formatDateTime(item.endAt)} तक का अवकाश स्वीकृत करें? इस अवधि के दौरान ड्राइवर को जॉब मैचिंग के लिए अनुपलब्ध चिह्नित किया जाएगा।",
+    "approveScheduleTitle": "अवकाश अनुरोध स्वीकृत करें",
+    "approveVehicleTitle": "वाहन को स्वीकृत करें?",
+    "breakBodyEwd": "यह आपकी ट्रैकिंग को अपडेट करता है और आपकी वर्क डायरी में स्थिति परिवर्तन को दर्ज करता है।",
+    "cancelJobBody": "क्या आप वाकई इस जॉब को रद्द करना चाहते हैं? सभी लंबित कैरियर प्रस्ताव बंद कर दिए जाएँगे और वाहन/ड्राइवर मुक्त कर दिए जाएँगे।",
+    "cancelJobTitle": "जॉब रद्द करें",
+    "confirmBlockout": "ब्लॉक-आउट बनाएँ",
+    "createScheduleBody": "क्या ${selectedDrv?.user?.name || selectedDrv?.user?.email || 'selected driver'} के लिए ${formatDateTime(start)} से ${formatDateTime(end)} तक का शेड्यूल ब्लॉक-आउट करें? इससे ब्लॉक-आउट स्वतः स्वीकृत हो जाएगा।",
+    "createScheduleTitle": "शेड्यूल ब्लॉक-आउट की पुष्टि करें",
+    "infoReasonPrompt": "${itemReasonModal.itemType} (${itemReasonModal.itemName}) के लिए अनुरोधित विवरण:",
+    "publishJobBodyWaiting": "यदि सत्यापन अभी भी लंबित है, तो हम इस ड्राफ्ट को निजी रखेंगे और आपको ऑनबोर्डिंग पर भेजेंगे। ऑप्स द्वारा आपकी स्वीकृति और प्रकाशन सफल होने के बाद ही कैरियर इस जॉब को देख पाएँगे।",
+    "reject": "अस्वीकृत करें",
+    "rejectAllBody": "इससे इस केस के सभी असमीक्षित दस्तावेज़ अस्वीकृत हो जाएँगे।",
+    "rejectAllTitle": "सभी परिसंपत्तियाँ अस्वीकृत करें?",
+    "rejectDriverTitle": "ड्राइवर को अस्वीकृत करें?",
+    "rejectReasonPrompt": "${itemReasonModal.itemType} (${itemReasonModal.itemName}) को अस्वीकृत करने का कारण:",
+    "rejectScheduleBody": "क्या नोट \"${rejectionReason.trim()}\" के साथ ${rejectTarget.driver?.user?.name || 'this driver'} के अवकाश अनुरोध को अस्वीकृत करें?",
+    "rejectScheduleTitle": "अवकाश अनुरोध अस्वीकृत करें",
+    "rejectVehicleTitle": "वाहन को अस्वीकृत करें?",
+    "requestInfoDriverTitle": "ड्राइवर के लिए जानकारी का अनुरोध करें?",
+    "requestInfoVehicleTitle": "वाहन के लिए जानकारी का अनुरोध करें?",
+    "save": "ब्लॉक-आउट बनाएँ",
+    "withdrawBidBody": "क्या आप वाकई यह बोली वापस लेना चाहते हैं? आपका वाहन और ड्राइवर आरक्षण तुरंत मुक्त हो जाएगा ताकि उन्हें अन्य जॉब्स के लिए सौंपा जा सके।",
+    "withdrawBidTitle": "बोली वापस लें"
   },
   "dash": "—",
   "errorTitle": "कुछ गलत हो गया",
@@ -176,7 +204,11 @@
     "platformTitle": "CLOX फ्रेट",
     "opsLiveApi": "ऑपरेशंस और एडमिन",
     "marketplaceLiveApi": "फ्रेट मार्केटप्लेस",
-    "signedIn": "साइन इन"
+    "signedIn": "साइन इन",
+    "bdeTeam": "फ़ील्ड टीमें",
+    "disputes": "विवाद",
+    "fleetLiveMap": "लाइव फ़्लीट मैप",
+    "rateFloor": "न्यूनतम दर"
   },
   "roles": {
     "SUPER_ADMIN": "सुपर एडमिन",
@@ -208,7 +240,10 @@
     "accountSuspendedTitle": "खाता निलंबित",
     "accountDisabledTitle": "खाता अक्षम",
     "accountSuspendedBody": "आपका खाता निलंबित कर दिया गया है। आपको साइन आउट कर दिया गया है।",
-    "accountSuspendedReason": "कारण: {{reason}}"
+    "accountSuspendedReason": "कारण: {{reason}}",
+    "registerCarrierAria": "नए कैरियर के रूप में पंजीकरण करें",
+    "registerSenderAria": "नए प्रेषक के रूप में पंजीकरण करें",
+    "resendCode": "कोड पुनः भेजें"
   },
   "pwa": {
     "updateReady": "CLOX का नया संस्करण तैयार है। नवीनतम अपडेट पाने के लिए रिफ़्रेश करें।",
@@ -261,12 +296,55 @@
     "surchargesTitle": "अधिभार",
     "surchargesHint": "प्रतीक्षा समय और भार संबंधी शुल्क",
     "accountTitle": "खाता और सेशन",
-    "accountHint": "साइन-इन डिवाइस और भुगतान विवरण प्रबंधित करें"
+    "accountHint": "साइन-इन डिवाइस और भुगतान विवरण प्रबंधित करें",
+    "carrierEarningsHint": "पूरी हुई ट्रिप के भुगतान और बैंक ट्रांसफ़र ट्रैक करें।",
+    "carrierFleetHint": "प्राइम मूवर, ट्रेलर, RWC/COI अनुपालन और लाइव मैप प्रबंधित करें।",
+    "driverEwdHint": "कार्य/आराम लॉग · थकान काउंटडाउन · रोडसाइड निरीक्षण PIN",
+    "driverEwdTitle": "कार्य डायरी (EWD)",
+    "driverScheduleHint": "रोस्टर शिफ़्ट देखें और छुट्टी के अनुरोध जमा करें।",
+    "manyShipmentsInTransit": "${inTransitJobs.length} शिपमेंट अभी रास्ते में हैं",
+    "oneShipmentInTransit": "1 शिपमेंट अभी रास्ते में है",
+    "postJobReadyHint": "फ़्रेट कंसाइनमेंट बनाएँ और कैरियर बिड आमंत्रित करें।",
+    "postJobTitle": "जॉब पोस्ट करें",
+    "senderSpendHint": "फ़्रेट खर्च, GST टैक्स क्रेडिट और भुगतान स्थिति की समीक्षा करें।"
   },
   "ugc": {
     "translate": "अनुवाद करें",
     "translating": "अनुवाद हो रहा है…",
     "showOriginal": "मूल दिखाएँ",
     "translateFailed": "अनुवाद उपलब्ध नहीं। मूल दिखाया जा रहा है।"
+  },
+  "alternateEmail": "वैकल्पिक ईमेल",
+  "alternatePhone": "वैकल्पिक फ़ोन",
+  "cancel": "रद्द करें",
+  "close": "बंद करें",
+  "common": {
+    "active": "सक्रिय",
+    "all": "सभी",
+    "cancel": "रद्द करें"
+  },
+  "delete": "हटाएँ",
+  "dismiss": "बंद करें",
+  "edit": "संपादित करें",
+  "errorGeneric": "कार्रवाई विफल रही",
+  "optional": "वैकल्पिक",
+  "retry": "पुनः प्रयास करें",
+  "save": "वाहन श्रेणी सहेजें",
+  "selected": "चयनित",
+  "abnLookup": {
+    "enter11Digits": "खोज करने से पहले 11 अंकों का ABN दर्ज करें।",
+    "invalidChecksum": "अमान्य ऑस्ट्रेलियन बिज़नेस नंबर (ATO Mod-89 चेकसम विफल)।",
+    "checksumValidOffline": "मान्य 11 अंकों का ABN चेकसम। ABR_GUID कॉन्फ़िगर होते ही लाइव ABR खोज स्वतः सक्रिय हो जाएगी।",
+    "verified": "ABR सत्यापित: {{entityName}} ({{status}})",
+    "activeStatus": "सक्रिय",
+    "notActive": "ऑस्ट्रेलियन बिज़नेस रजिस्टर पर यह ABN सक्रिय नहीं है।",
+    "lookingUp": "ABN खोजा जा रहा है…",
+    "cta": "ABN खोजें (ABR)"
+  },
+  "localityPicker": {
+    "placeholder": "सबर्ब या पोस्टकोड खोजें (जैसे Mildura या 3500)…",
+    "searching": "ऑस्ट्रेलियाई स्थान खोजे जा रहे हैं…",
+    "loadError": "अभी सबर्ब लोड नहीं हो सके। नीचे सबर्ब और पोस्टकोड स्वयं दर्ज करें।",
+    "empty": "कोई मेल खाने वाला सबर्ब या पोस्टकोड नहीं मिला।"
   }
 }

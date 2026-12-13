@@ -66,7 +66,35 @@
     "breakTitle": "ਬ੍ਰੇਕ ਸਥਿਤੀ ਬਦਲਣੀ ਹੈ?",
     "breakBody": "ਇਹ ਅੱਪਡੇਟ ਕਰਦਾ ਹੈ ਕਿ ਡਰਾਈਵਰ ਇਸ ਵੇਲੇ ਬ੍ਰੇਕ 'ਤੇ ਹੈ ਜਾਂ ਨਹੀਂ।",
     "submitComplianceTitle": "ਪਾਲਣਾ ਸਮੀਖਿਆ ਲਈ ਜਮ੍ਹਾਂ ਕਰਨਾ ਹੈ?",
-    "submitComplianceBody": "Ops ਤੁਹਾਡੇ ਦਸਤਾਵੇਜ਼ਾਂ ਦੀ ਸਮੀਖਿਆ ਕਰਨਗੇ। ਤੁਸੀਂ ਸਿਰਫ਼ ਉਦੋਂ ਹੀ ਦੁਬਾਰਾ ਅੱਪਡੇਟ ਕਰ ਸਕਦੇ ਹੋ ਜਦੋਂ ਉਹ ਵਧੇਰੇ ਜਾਣਕਾਰੀ ਮੰਗਣਗੇ।"
+    "submitComplianceBody": "Ops ਤੁਹਾਡੇ ਦਸਤਾਵੇਜ਼ਾਂ ਦੀ ਸਮੀਖਿਆ ਕਰਨਗੇ। ਤੁਸੀਂ ਸਿਰਫ਼ ਉਦੋਂ ਹੀ ਦੁਬਾਰਾ ਅੱਪਡੇਟ ਕਰ ਸਕਦੇ ਹੋ ਜਦੋਂ ਉਹ ਵਧੇਰੇ ਜਾਣਕਾਰੀ ਮੰਗਣਗੇ।",
+    "approve": "ਬੇਨਤੀ ਮਨਜ਼ੂਰ ਕਰੋ",
+    "approveAllBody": "ਇਸ ਨਾਲ ਬਾਕੀ ਸਾਰੇ ਗੈਰ-ਸਮੀਖਿਆ ਕੀਤੇ ਦਸਤਾਵੇਜ਼ ਮਨਜ਼ੂਰ ਹੋ ਜਾਣਗੇ ਅਤੇ ਸਾਰੀਆਂ ਬਕਾਇਆ ਸੰਪਤੀਆਂ ਸਰਗਰਮ ਹੋ ਜਾਣਗੀਆਂ।",
+    "approveAllTitle": "ਕੀ ਸਾਰੀਆਂ ਸੰਪਤੀਆਂ ਮਨਜ਼ੂਰ ਕਰਨੀਆਂ ਹਨ?",
+    "approveDriverTitle": "ਕੀ ਡਰਾਈਵਰ ਨੂੰ ਮਨਜ਼ੂਰ ਕਰਨਾ ਹੈ?",
+    "approveScheduleBody": "ਕੀ ${item.driver?.user?.name || 'this driver'} ਲਈ ${formatDateTime(item.startAt)} ਤੋਂ ${formatDateTime(item.endAt)} ਤੱਕ ਦੀ ਛੁੱਟੀ ਮਨਜ਼ੂਰ ਕਰਨੀ ਹੈ? ਇਸ ਸਮੇਂ ਦੌਰਾਨ ਡਰਾਈਵਰ ਨੂੰ ਜੌਬ ਮੈਚਿੰਗ ਲਈ ਅਣਉਪਲਬਧ ਮਾਰਕ ਕੀਤਾ ਜਾਵੇਗਾ।",
+    "approveScheduleTitle": "ਛੁੱਟੀ ਦੀ ਬੇਨਤੀ ਮਨਜ਼ੂਰ ਕਰੋ",
+    "approveVehicleTitle": "ਕੀ ਵਾਹਨ ਨੂੰ ਮਨਜ਼ੂਰ ਕਰਨਾ ਹੈ?",
+    "breakBodyEwd": "ਇਹ ਤੁਹਾਡੀ ਟਰੈਕਿੰਗ ਨੂੰ ਅੱਪਡੇਟ ਕਰਦਾ ਹੈ ਅਤੇ ਤੁਹਾਡੀ ਵਰਕ ਡਾਇਰੀ ਵਿੱਚ ਸਥਿਤੀ ਤਬਦੀਲੀ ਨੂੰ ਦਰਜ ਕਰਦਾ ਹੈ।",
+    "cancelJobBody": "ਕੀ ਤੁਸੀਂ ਵਾਕਈ ਇਸ ਜੌਬ ਨੂੰ ਰੱਦ ਕਰਨਾ ਚਾਹੁੰਦੇ ਹੋ? ਸਾਰੇ ਬਕਾਇਆ ਕੈਰੀਅਰ ਪ੍ਰਸਤਾਵ ਬੰਦ ਕਰ ਦਿੱਤੇ ਜਾਣਗੇ ਅਤੇ ਵਾਹਨ/ਡਰਾਈਵਰ ਮੁਕਤ ਕਰ ਦਿੱਤੇ ਜਾਣਗੇ।",
+    "cancelJobTitle": "ਜੌਬ ਰੱਦ ਕਰੋ",
+    "confirmBlockout": "ਬਲੌਕ-ਆਊਟ ਬਣਾਓ",
+    "createScheduleBody": "ਕੀ ${selectedDrv?.user?.name || selectedDrv?.user?.email || 'selected driver'} ਲਈ ${formatDateTime(start)} ਤੋਂ ${formatDateTime(end)} ਤੱਕ ਦਾ ਸ਼ਡਿਊਲ ਬਲੌਕ-ਆਊਟ ਕਰਨਾ ਹੈ? ਇਹ ਬਲੌਕ-ਆਊਟ ਆਪਣੇ-ਆਪ ਮਨਜ਼ੂਰ ਹੋ ਜਾਵੇਗਾ।",
+    "createScheduleTitle": "ਸ਼ਡਿਊਲ ਬਲੌਕ-ਆਊਟ ਦੀ ਪੁਸ਼ਟੀ ਕਰੋ",
+    "infoReasonPrompt": "${itemReasonModal.itemType} (${itemReasonModal.itemName}) ਲਈ ਬੇਨਤੀ ਕੀਤੇ ਵੇਰਵੇ:",
+    "publishJobBodyWaiting": "ਜੇਕਰ ਤਸਦੀਕ ਅਜੇ ਵੀ ਬਕਾਇਆ ਹੈ, ਤਾਂ ਅਸੀਂ ਇਸ ਡਰਾਫਟ ਨੂੰ ਨਿੱਜੀ ਰੱਖਾਂਗੇ ਅਤੇ ਤੁਹਾਨੂੰ ਔਨਬੋਰਡਿੰਗ 'ਤੇ ਭੇਜਾਂਗੇ। ਓਪਸ ਵੱਲੋਂ ਤੁਹਾਨੂੰ ਮਨਜ਼ੂਰੀ ਦੇਣ ਅਤੇ ਪ੍ਰਕਾਸ਼ਨ ਸਫਲ ਹੋਣ ਤੋਂ ਬਾਅਦ ਹੀ ਕੈਰੀਅਰ ਇਸ ਜੌਬ ਨੂੰ ਦੇਖ ਸਕਣਗੇ।",
+    "reject": "ਰੱਦ ਕਰੋ",
+    "rejectAllBody": "ਇਸ ਨਾਲ ਇਸ ਕੇਸ ਦੇ ਸਾਰੇ ਗੈਰ-ਸਮੀਖਿਆ ਕੀਤੇ ਦਸਤਾਵੇਜ਼ ਰੱਦ ਹੋ ਜਾਣਗੇ।",
+    "rejectAllTitle": "ਕੀ ਸਾਰੀਆਂ ਸੰਪਤੀਆਂ ਰੱਦ ਕਰਨੀਆਂ ਹਨ?",
+    "rejectDriverTitle": "ਕੀ ਡਰਾਈਵਰ ਨੂੰ ਰੱਦ ਕਰਨਾ ਹੈ?",
+    "rejectReasonPrompt": "${itemReasonModal.itemType} (${itemReasonModal.itemName}) ਨੂੰ ਰੱਦ ਕਰਨ ਦਾ ਕਾਰਨ:",
+    "rejectScheduleBody": "ਕੀ ਨੋਟ \"${rejectionReason.trim()}\" ਦੇ ਨਾਲ ${rejectTarget.driver?.user?.name || 'this driver'} ਦੀ ਛੁੱਟੀ ਦੀ ਬੇਨਤੀ ਨੂੰ ਰੱਦ ਕਰਨਾ ਹੈ?",
+    "rejectScheduleTitle": "ਛੁੱਟੀ ਦੀ ਬੇਨਤੀ ਰੱਦ ਕਰੋ",
+    "rejectVehicleTitle": "ਕੀ ਵਾਹਨ ਨੂੰ ਰੱਦ ਕਰਨਾ ਹੈ?",
+    "requestInfoDriverTitle": "ਕੀ ਡਰਾਈਵਰ ਲਈ ਜਾਣਕਾਰੀ ਦੀ ਬੇਨਤੀ ਕਰਨੀ ਹੈ?",
+    "requestInfoVehicleTitle": "ਕੀ ਵਾਹਨ ਲਈ ਜਾਣਕਾਰੀ ਦੀ ਬੇਨਤੀ ਕਰਨੀ ਹੈ?",
+    "save": "ਬਲੌਕ-ਆਊਟ ਬਣਾਓ",
+    "withdrawBidBody": "ਕੀ ਤੁਸੀਂ ਵਾਕਈ ਇਹ ਬੋਲੀ ਵਾਪਸ ਲੈਣਾ ਚਾਹੁੰਦੇ ਹੋ? ਤੁਹਾਡੇ ਵਾਹਨ ਅਤੇ ਡਰਾਈਵਰ ਦੀ ਰਿਜ਼ਰਵੇਸ਼ਨ ਤੁਰੰਤ ਮੁਕਤ ਕਰ ਦਿੱਤੀ ਜਾਵੇਗੀ ਤਾਂ ਜੋ ਉਹਨਾਂ ਨੂੰ ਹੋਰ ਜੌਬਾਂ ਲਈ ਨਿਯੁਕਤ ਕੀਤਾ ਜਾ ਸਕੇ।",
+    "withdrawBidTitle": "ਬੋਲੀ ਵਾਪਸ ਲਓ"
   },
   "dash": "—",
   "errorTitle": "ਕੁਝ ਗ਼ਲਤ ਹੋ ਗਿਆ",
@@ -176,7 +204,11 @@
     "platformTitle": "CLOX ਫ੍ਰੇਟ",
     "opsLiveApi": "ਓਪਰੇਸ਼ਨ ਅਤੇ ਐਡਮਿਨ",
     "marketplaceLiveApi": "ਫ੍ਰੇਟ ਮਾਰਕੀਟਪਲੇਸ",
-    "signedIn": "ਸਾਈਨ ਇਨ ਹੈ"
+    "signedIn": "ਸਾਈਨ ਇਨ ਹੈ",
+    "bdeTeam": "ਫ਼ੀਲਡ ਟੀਮਾਂ",
+    "disputes": "ਵਿਵਾਦ",
+    "fleetLiveMap": "ਲਾਈਵ ਫ਼ਲੀਟ ਨਕਸ਼ਾ",
+    "rateFloor": "ਘੱਟੋ-ਘੱਟ ਦਰ"
   },
   "roles": {
     "SUPER_ADMIN": "ਸੁਪਰ ਐਡਮਿਨ",
@@ -208,7 +240,10 @@
     "accountSuspendedTitle": "ਖਾਤਾ ਮੁਅੱਤਲ",
     "accountDisabledTitle": "ਖਾਤਾ ਅਸਮਰੱਥ",
     "accountSuspendedBody": "ਤੁਹਾਡਾ ਖਾਤਾ ਮੁਅੱਤਲ ਕਰ ਦਿੱਤਾ ਗਿਆ ਹੈ। ਤੁਹਾਨੂੰ ਸਾਈਨ ਆਉਟ ਕਰ ਦਿੱਤਾ ਗਿਆ ਹੈ।",
-    "accountSuspendedReason": "ਕਾਰਨ: {{reason}}"
+    "accountSuspendedReason": "ਕਾਰਨ: {{reason}}",
+    "registerCarrierAria": "ਨਵੇਂ ਕੈਰੀਅਰ ਵਜੋਂ ਰਜਿਸਟਰ ਕਰੋ",
+    "registerSenderAria": "ਨਵੇਂ ਭੇਜਣ ਵਾਲੇ ਵਜੋਂ ਰਜਿਸਟਰ ਕਰੋ",
+    "resendCode": "ਕੋਡ ਦੁਬਾਰਾ ਭੇਜੋ"
   },
   "pwa": {
     "updateReady": "CLOX ਦਾ ਨਵਾਂ ਸੰਸਕਰਣ ਤਿਆਰ ਹੈ। ਨਵੇਂ ਅੱਪਡੇਟ ਲਈ ਰਿਫ਼੍ਰੈਸ਼ ਕਰੋ।",
@@ -261,12 +296,55 @@
     "surchargesTitle": "ਸਰਚਾਰਜ",
     "surchargesHint": "ਉਡੀਕ ਸਮਾਂ ਅਤੇ ਭਾਰ ਸੰਬੰਧੀ ਖਰਚੇ",
     "accountTitle": "ਖਾਤਾ ਅਤੇ ਸੈਸ਼ਨ",
-    "accountHint": "ਸਾਈਨ-ਇਨ ਡਿਵਾਈਸ ਅਤੇ ਭੁਗਤਾਨ ਵੇਰਵਾ ਪ੍ਰਬੰਧਿਤ ਕਰੋ"
+    "accountHint": "ਸਾਈਨ-ਇਨ ਡਿਵਾਈਸ ਅਤੇ ਭੁਗਤਾਨ ਵੇਰਵਾ ਪ੍ਰਬੰਧਿਤ ਕਰੋ",
+    "carrierEarningsHint": "ਪੂਰੀਆਂ ਹੋਈਆਂ ਟ੍ਰਿਪਾਂ ਦੇ ਭੁਗਤਾਨ ਅਤੇ ਬੈਂਕ ਟ੍ਰਾਂਸਫ਼ਰ ਟ੍ਰੈਕ ਕਰੋ।",
+    "carrierFleetHint": "ਪ੍ਰਾਈਮ ਮੂਵਰ, ਟ੍ਰੇਲਰ, RWC/COI ਅਨੁਪਾਲਨ ਅਤੇ ਲਾਈਵ ਮੈਪ ਪ੍ਰਬੰਧਿਤ ਕਰੋ।",
+    "driverEwdHint": "ਕੰਮ/ਆਰਾਮ ਲੌਗ · ਥਕਾਵਟ ਕਾਊਂਟਡਾਊਨ · ਰੋਡਸਾਈਡ ਨਿਰੀਖਣ PIN",
+    "driverEwdTitle": "ਕੰਮ ਡਾਇਰੀ (EWD)",
+    "driverScheduleHint": "ਰੋਸਟਰ ਸ਼ਿਫ਼ਟਾਂ ਦੇਖੋ ਅਤੇ ਛੁੱਟੀ ਦੀਆਂ ਬੇਨਤੀਆਂ ਜਮ੍ਹਾਂ ਕਰੋ।",
+    "manyShipmentsInTransit": "${inTransitJobs.length} ਸ਼ਿਪਮੈਂਟ ਇਸ ਵੇਲੇ ਰਸਤੇ ਵਿੱਚ ਹਨ",
+    "oneShipmentInTransit": "1 ਸ਼ਿਪਮੈਂਟ ਇਸ ਵੇਲੇ ਰਸਤੇ ਵਿੱਚ ਹੈ",
+    "postJobReadyHint": "ਫ੍ਰੇਟ ਕੰਸਾਈਨਮੈਂਟ ਬਣਾਓ ਅਤੇ ਕੈਰੀਅਰ ਬੋਲੀਆਂ ਸੱਦੋ।",
+    "postJobTitle": "ਜੌਬ ਪੋਸਟ ਕਰੋ",
+    "senderSpendHint": "ਫ੍ਰੇਟ ਖਰਚੇ, GST ਟੈਕਸ ਕ੍ਰੈਡਿਟ ਅਤੇ ਭੁਗਤਾਨ ਸਥਿਤੀ ਦੀ ਸਮੀਖਿਆ ਕਰੋ।"
   },
   "ugc": {
     "translate": "ਅਨੁਵਾਦ ਕਰੋ",
     "translating": "ਅਨੁਵਾਦ ਹੋ ਰਿਹਾ ਹੈ…",
     "showOriginal": "ਮੂਲ ਦਿਖਾਓ",
     "translateFailed": "ਅਨੁਵਾਦ ਉਪਲਬਧ ਨਹੀਂ। ਮੂਲ ਦਿਖਾਇਆ ਜਾ ਰਿਹਾ ਹੈ।"
+  },
+  "alternateEmail": "ਵਿਕਲਪਿਕ ਈਮੇਲ",
+  "alternatePhone": "ਵਿਕਲਪਿਕ ਫ਼ੋਨ",
+  "cancel": "ਰੱਦ ਕਰੋ",
+  "close": "ਬੰਦ ਕਰੋ",
+  "common": {
+    "active": "ਸਰਗਰਮ",
+    "all": "ਸਾਰੇ",
+    "cancel": "ਰੱਦ ਕਰੋ"
+  },
+  "delete": "ਮਿਟਾਓ",
+  "dismiss": "ਖਾਰਜ ਕਰੋ",
+  "edit": "ਸੰਪਾਦਿਤ ਕਰੋ",
+  "errorGeneric": "ਕਾਰਵਾਈ ਅਸਫਲ ਰਹੀ",
+  "optional": "ਵਿਕਲਪਿਕ",
+  "retry": "ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ",
+  "save": "ਵਾਹਨ ਸ਼੍ਰੇਣੀ ਸੁਰੱਖਿਅਤ ਕਰੋ",
+  "selected": "ਚੁਣਿਆ ਗਿਆ",
+  "abnLookup": {
+    "enter11Digits": "ਖੋਜ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ 11 ਅੰਕਾਂ ਦਾ ABN ਦਰਜ ਕਰੋ।",
+    "invalidChecksum": "ਅਵੈਧ ਆਸਟ੍ਰੇਲੀਅਨ ਬਿਜ਼ਨਸ ਨੰਬਰ (ATO Mod-89 ਚੈੱਕਸਮ ਅਸਫਲ)।",
+    "checksumValidOffline": "ਵੈਧ 11 ਅੰਕਾਂ ਦਾ ABN ਚੈੱਕਸਮ। ABR_GUID ਸੈੱਟ ਹੋਣ ਤੇ ਲਾਈਵ ABR ਖੋਜ ਆਪਣੇ ਆਪ ਚਾਲੂ ਹੋ ਜਾਵੇਗੀ।",
+    "verified": "ABR ਤਸਦੀਕਸ਼ੁਦਾ: {{entityName}} ({{status}})",
+    "activeStatus": "ਸਰਗਰਮ",
+    "notActive": "ਆਸਟ੍ਰੇਲੀਅਨ ਬਿਜ਼ਨਸ ਰਜਿਸਟਰ ਉੱਤੇ ਇਹ ABN ਸਰਗਰਮ ਨਹੀਂ ਹੈ।",
+    "lookingUp": "ABN ਖੋਜਿਆ ਜਾ ਰਿਹਾ ਹੈ…",
+    "cta": "ABN ਖੋਜੋ (ABR)"
+  },
+  "localityPicker": {
+    "placeholder": "ਸਬਰਬ ਜਾਂ ਪੋਸਟਕੋਡ ਖੋਜੋ (ਜਿਵੇਂ Mildura ਜਾਂ 3500)…",
+    "searching": "ਆਸਟ੍ਰੇਲੀਆਈ ਇਲਾਕੇ ਖੋਜੇ ਜਾ ਰਹੇ ਹਨ…",
+    "loadError": "ਇਸ ਵੇਲੇ ਸਬਰਬ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੇ। ਹੇਠਾਂ ਸਬਰਬ ਅਤੇ ਪੋਸਟਕੋਡ ਖ਼ੁਦ ਦਰਜ ਕਰੋ।",
+    "empty": "ਕੋਈ ਮੇਲ ਖਾਂਦਾ ਸਬਰਬ ਜਾਂ ਪੋਸਟਕੋਡ ਨਹੀਂ ਮਿਲਿਆ।"
   }
 }

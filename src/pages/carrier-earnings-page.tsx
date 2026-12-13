@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import { LoadingBlock } from '@/components/status-blocks';
 import {
-  AnimatedNumber,
   Button,
   DataTable,
   InteractiveChart,
@@ -35,15 +34,17 @@ import {
 import { cn } from '@/lib/cn';
 import { CURRENCY_SYMBOL, formatDollars } from '@/lib/currency';
 import { formatDate } from '@/lib/datetime';
-import type { FinanceQuery } from '@/shared/types';
+import { AppRole, type FinanceQuery } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
 
-type PeriodOption = 'today' | 'week' | 'month' | '30d' | 'quarter' | 'year' | 'all';
+type PeriodOption = 'today' | 'week' | 'month' | 'quarter' | 'year' | 'all';
 
 export function CarrierEarningsPage() {
   const { t } = useTranslation();
   const toast = useToast();
+  const role = useAuthStore((s) => s.role);
   const displayName = useAuthStore((s) => s.displayName);
+  const isCarrier = role === AppRole.TRANSPORT_COMPANY;
 
   const [period, setPeriod] = useState<PeriodOption>('month');
   const [exportingCsv, setExportingCsv] = useState(false);
@@ -55,6 +56,7 @@ export function CarrierEarningsPage() {
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['carrier-finance', queryParams],
     queryFn: ({ signal }) => getCarrierFinance(queryParams, { signal }),
+    enabled: isCarrier,
   });
 
   const openBankManage = useMutation({
@@ -124,6 +126,8 @@ export function CarrierEarningsPage() {
     }));
   }, [data?.tripLedger]);
 
+  if (!isCarrier) return <Navigate to="/" replace />;
+
   return (
     <div className="space-y-6 pb-12">
       {/* ─── Top Header & Controls ─── */}
@@ -166,7 +170,6 @@ export function CarrierEarningsPage() {
                 ['today', t('finance.periods.today', { defaultValue: 'Today' })],
                 ['week', t('finance.periods.week', { defaultValue: 'Week' })],
                 ['month', t('finance.periods.month', { defaultValue: 'Month' })],
-                ['30d', t('finance.periods.30d', { defaultValue: '30D' })],
                 ['quarter', t('finance.periods.quarter', { defaultValue: 'Quarter' })],
                 ['year', t('finance.periods.year', { defaultValue: 'Year' })],
                 ['all', t('finance.periods.all', { defaultValue: 'All' })],
@@ -307,12 +310,17 @@ export function CarrierEarningsPage() {
               </div>
             </div>
             <div className="mt-3 font-display text-2xl font-bold text-clox-ink sm:text-3xl">
-              <AnimatedNumber
-                value={Math.round(data.summary.totalEarnedCents / 100)}
-                prefix={CURRENCY_SYMBOL}
-                formatter={(v) => v.toLocaleString()}
-              />
+              {formatDollars(data.summary.totalEarnedCents)}
             </div>
+            <p className="mt-1 text-[11px] text-clox-mute">
+              {t('finance.carrier.gstBreakdown', {
+                exGst: formatDollars(Math.round(data.summary.totalEarnedCents / 1.1)),
+                gst: formatDollars(
+                  data.summary.totalEarnedCents - Math.round(data.summary.totalEarnedCents / 1.1),
+                ),
+                defaultValue: `Ex-GST ${formatDollars(Math.round(data.summary.totalEarnedCents / 1.1))} + 10% GST ${formatDollars(data.summary.totalEarnedCents - Math.round(data.summary.totalEarnedCents / 1.1))}`,
+              })}
+            </p>
             <div className="mt-2 flex items-center justify-between text-xs text-clox-mute">
               <span>
                 {t('finance.carrier.netEarnedSub', {
@@ -345,11 +353,7 @@ export function CarrierEarningsPage() {
               </div>
             </div>
             <div className="mt-3 font-display text-2xl font-bold text-amber-800 sm:text-3xl">
-              <AnimatedNumber
-                value={Math.round(data.summary.clearingCents / 100)}
-                prefix={CURRENCY_SYMBOL}
-                formatter={(v) => v.toLocaleString()}
-              />
+              {formatDollars(data.summary.clearingCents)}
             </div>
             <div className="mt-2 flex items-center justify-between text-xs text-clox-mute">
               <span>{t('finance.carrier.clearingSub', { defaultValue: 'Cooling-off buffer' })}</span>
@@ -370,16 +374,12 @@ export function CarrierEarningsPage() {
               </div>
             </div>
             <div className="mt-3 font-display text-2xl font-bold text-emerald-800 sm:text-3xl">
-              <AnimatedNumber
-                value={Math.round(data.summary.paidOutCents / 100)}
-                prefix={CURRENCY_SYMBOL}
-                formatter={(v) => v.toLocaleString()}
-              />
+              {formatDollars(data.summary.paidOutCents)}
             </div>
             <div className="mt-2 flex items-center justify-between text-xs text-clox-mute">
               <span>{t('finance.carrier.paidOutSub', { defaultValue: 'Direct Stripe Payout' })}</span>
               <span className="font-semibold text-emerald-700">
-                {t('finance.carrier.finalized', { defaultValue: 'Finalized' })}
+                {t('finance.carrier.finalized', { defaultValue: 'Finalised' })}
               </span>
             </div>
           </div>
@@ -388,18 +388,14 @@ export function CarrierEarningsPage() {
           <div className="rounded-clox-md border border-clox-border bg-clox-surface p-5 shadow-clox-1 transition hover:shadow-clox-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-clox-mute">
-                {t('finance.carrier.inTransit', { defaultValue: 'In-Transit Escrow' })}
+                {t('finance.carrier.inTransit', { defaultValue: 'In-Transit Payment Hold' })}
               </span>
               <div className="rounded-full bg-sky-50 p-2 text-sky-600">
                 <Truck className="h-4 w-4" />
               </div>
             </div>
             <div className="mt-3 font-display text-2xl font-bold text-clox-ink sm:text-3xl">
-              <AnimatedNumber
-                value={Math.round(data.summary.inProgressCents / 100)}
-                prefix={CURRENCY_SYMBOL}
-                formatter={(v) => v.toLocaleString()}
-              />
+              {formatDollars(data.summary.inProgressCents)}
             </div>
             <div className="mt-2 flex items-center justify-between text-xs text-clox-mute">
               <span>

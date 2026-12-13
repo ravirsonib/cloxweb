@@ -133,6 +133,22 @@ export type ComplianceDocumentListItem = {
   driverEmail?: string | null;
 };
 
+export type AbrLookupResult = {
+  abn: string;
+  configured: boolean;
+  valid: boolean;
+  entityName: string | null;
+  abnStatus: string | null;
+  message: string;
+};
+
+export function lookupAbn(abn: string) {
+  const cleaned = abn.replace(/\s/g, '');
+  return http
+    .get<AbrLookupResult>('/compliance/abr', { params: { abn: cleaned } })
+    .then((r) => r.data);
+}
+
 export function listDocuments(params: { companyId: string; driverId?: string }) {
   return http
     .get<{ items: ComplianceDocumentListItem[] }>('/documents', { params })

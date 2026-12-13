@@ -262,6 +262,7 @@ export type JobCreateForm = {
   receiverAltPhone?: string;
   siteManeuverability: 'TIGHT_STREET' | 'STANDARD_INDUSTRIAL' | 'WIDE_YARD';
   siteFacility: 'RAISED_DOCK' | 'GROUND_LEVEL' | 'FORKLIFT_REQUIRED';
+  requiresSiteInduction?: boolean;
   siteInductionUrl?: string;
   dropoffInductionUrl?: string;
   siteInductionNotes?: string;
@@ -298,9 +299,9 @@ export function formatManeuverabilityLabel(val?: string | null): string {
 
 export function formatFacilityLabel(val?: string | null): string {
   if (!val) return '—';
-  if (val === 'RAISED_DOCK' || val === 'DOCK') return 'Raised Loading Dock (48-52 inches)';
+  if (val === 'RAISED_DOCK' || val === 'DOCK') return 'Raised Loading Dock (1.2–1.3 m)';
   if (val === 'GROUND_LEVEL' || val === 'GROUND') return 'Ground Level';
-  if (val === 'FORKLIFT_REQUIRED' || val === 'FORKLIFT') return 'Forklift Required';
+  if (val === 'FORKLIFT_REQUIRED' || val === 'FORKLIFT') return 'Forklift available on site';
   return val;
 }
 
@@ -474,7 +475,7 @@ export function buildJobTitle(
       : dropoffs.length === 1
         ? dropoffs[0]!
         : dropoffs.join(' / ');
-  return `${origin} → ${destination} · ${values.pricingModel} · ${values.deadWeightKg}kg`;
+  return `${origin} → ${destination} · ${values.deadWeightKg.toLocaleString()} kg`;
 }
 
 export function buildJobPayload(values: JobCreateForm, coordsMap?: StopCoordsMap) {
@@ -533,6 +534,11 @@ export function buildJobPayload(values: JobCreateForm, coordsMap?: StopCoordsMap
     loadTypeSubtypes,
     siteManeuverability: values.siteManeuverability,
     siteFacility: values.siteFacility,
+    requiresSiteInduction: Boolean(
+      values.requiresSiteInduction ||
+        values.siteInductionUrl?.trim() ||
+        values.dropoffInductionUrl?.trim(),
+    ),
     siteInductionUrl: values.siteInductionUrl?.trim() || null,
     siteInductionNotes: values.siteInductionNotes?.trim() || null,
     siteInductionMode: values.siteInductionMode ?? 'REQUIRED_AFTER_AWARD',

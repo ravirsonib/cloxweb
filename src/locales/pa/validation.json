@@ -70,6 +70,12 @@
     "heightLabel": "ਉਚਾਈ (cm)",
     "licenceClassLabel": "ਲਾਇਸੰਸ ਸ਼੍ਰੇਣੀ",
     "licenceExpiryLabel": "ਲਾਇਸੰਸ ਦੀ ਮਿਆਦ ਪੁੱਗਣ ਦੀ ਮਿਤੀ",
-    "vehicleClassLabel": "ਵਾਹਨ ਸ਼੍ਰੇਣੀ"
+    "vehicleClassLabel": "ਵਾਹਨ ਸ਼੍ਰੇਣੀ",
+    "dateInvalid": "ਵੈਧ ਮਿਆਦ ਪੁੱਗਣ ਦੀ ਤਾਰੀਖ਼ ਦਰਜ ਕਰੋ।",
+    "dgDocumentRequired": "ਕਿਰਪਾ ਕਰਕੇ ਇਸ ਲੋਡ ਲਈ ਖਤਰਨਾਕ ਸਮਾਨ (DG) ਦਸਤਾਵੇਜ਼ ਅੱਪਲੋਡ ਕਰੋ",
+    "dropoffAddressRequired": "ਡ੍ਰੌਪ-ਆਫ਼ ਸਟ੍ਰੀਟ ਪਤਾ ਦਰਜ ਕਰੋ",
+    "dropoffSuburbRequired": "ਡ੍ਰੌਪ-ਆਫ਼ ਸਬਰਬ ਦਰਜ ਕਰੋ",
+    "pickupAddressRequired": "ਪਿਕਅੱਪ ਸਟ੍ਰੀਟ ਪਤਾ ਦਰਜ ਕਰੋ",
+    "pickupSuburbRequired": "ਪਿਕਅੱਪ ਸਬਰਬ ਦਰਜ ਕਰੋ"
   }
 }

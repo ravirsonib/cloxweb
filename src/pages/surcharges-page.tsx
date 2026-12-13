@@ -35,7 +35,7 @@ function kindLabel(kind: SurchargeRow['kind'], t: (k: string) => string) {
 function statusBadge(status: SurchargeRow['status'], t: (k: string) => string) {
   if (status === 'PAID') return <StatusPill tone="ok">{t('surcharges.paid')}</StatusPill>;
   if (status === 'WAIVED') return <StatusPill tone="neutral">{t('surcharges.waived')}</StatusPill>;
-  if (status === 'DISPUTED') return <StatusPill tone="info">Disputed</StatusPill>;
+  if (status === 'DISPUTED') return <StatusPill tone="info">{t('surcharges.disputed')}</StatusPill>;
   return <StatusPill tone="warn">{t('surcharges.pending')}</StatusPill>;
 }
 
@@ -57,9 +57,22 @@ export function SurchargesPage() {
 
   const pay = useMutation({
     mutationFn: (id: string) => paySurcharge(id),
-    onSuccess: async () => {
-      toast.success(t('surcharges.paySuccess'));
+    onSuccess: async (res: { stripeStatus?: string; status?: string } | undefined) => {
       await qc.invalidateQueries({ queryKey: ['payments', 'surcharges'] });
+      const needsAction =
+        res?.stripeStatus === 'requires_action' ||
+        res?.stripeStatus === 'requires_payment_method' ||
+        res?.status === 'PENDING_PAYMENT';
+      if (needsAction) {
+        toast.error(
+          t('surcharges.payActionRequired', {
+            defaultValue:
+              'Card authentication (3DS) or an updated payment method is required. Check Billing & Cards and try again.',
+          }),
+        );
+        return;
+      }
+      toast.success(t('surcharges.paySuccess'));
     },
     onError: (err) => toast.error(getErrorDetail(err)),
   });
@@ -265,19 +278,23 @@ export function SurchargesPage() {
       >
         <div className="space-y-3">
           <Field
-            label="Reason for Dispute"
+            label={t('surcharges.disputeReasonLabel', { defaultValue: 'Reason for Dispute' })}
             required
             value={disputeReason}
             onChange={(e) => setDisputeReason(e.target.value)}
-            placeholder="e.g. Site was accessible, driver arrived early"
+            placeholder={t('surcharges.disputeReasonPlaceholder', {
+              defaultValue: 'e.g. Site was accessible, driver arrived early',
+            })}
           />
           <TextArea
-            label="Detailed Explanation"
+            label={t('surcharges.disputeDetailsLabel', { defaultValue: 'Detailed Explanation' })}
             required
             rows={4}
             value={disputeDescription}
             onChange={(e) => setDisputeDescription(e.target.value)}
-            placeholder="Provide timestamps, dock evidence or explanation..."
+            placeholder={t('surcharges.disputeDetailsPlaceholder', {
+              defaultValue: 'Provide timestamps, dock evidence or explanation...',
+            })}
           />
         </div>
       </Modal>

@@ -243,14 +243,24 @@ export function CarrierFleetMapPage() {
               {trips.map((trip) => {
                 const pt = resolveLivePoint(trip, socket.locationsByTrip[trip.tripId]);
                 const isSelected = trip.tripId === selectedTripId;
+                const isStaleGps = Boolean(
+                  pt && Date.now() - new Date(pt.recordedAt).getTime() > 15 * 60 * 1000,
+                );
                 return (
                   <li key={trip.tripId}>
-                    <button
-                      type="button"
+                    <div
+                      role="button"
+                      tabIndex={0}
                       onClick={() =>
                         setSelectedTripId((prev) => (prev === trip.tripId ? null : trip.tripId))
                       }
-                      className={`w-full rounded-clox-md border px-3 py-2.5 text-left transition-colors ${
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedTripId((prev) => (prev === trip.tripId ? null : trip.tripId));
+                        }
+                      }}
+                      className={`w-full cursor-pointer rounded-clox-md border px-3 py-2.5 text-left transition-colors ${
                         isSelected
                           ? 'border-clox-orange bg-orange-50/50'
                           : 'border-clox-border bg-clox-surface hover:border-clox-ink/30'
@@ -286,10 +296,10 @@ export function CarrierFleetMapPage() {
                       ) : null}
                       <p className="mt-1 font-mono text-[11px] text-clox-faint">
                         {pt
-                          ? `${pt.lat.toFixed(4)}, ${pt.lng.toFixed(4)} · ${new Date(pt.recordedAt).toLocaleTimeString()}`
+                          ? `${pt.lat.toFixed(4)}, ${pt.lng.toFixed(4)} · ${new Date(pt.recordedAt).toLocaleTimeString('en-AU')}${isStaleGps ? ' · Stale GPS (>15m)' : ''}`
                           : t('track.noPingsYet')}
                       </p>
-                    </button>
+                    </div>
                   </li>
                 );
               })}

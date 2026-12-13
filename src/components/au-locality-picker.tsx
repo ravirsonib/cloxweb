@@ -1,9 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { MapPin } from 'lucide-react';
 import { searchAuLocalities, type AuLocality } from '@/lib/api';
 
 type Props = {
   state?: string;
+  /** Optional set of active AU state codes (e.g. from regionsMeta). Filters out inactive states. */
+  allowedStates?: Set<string> | null;
   placeholder?: string;
   onSelect: (locality: AuLocality) => void;
 };
@@ -13,7 +16,8 @@ type Props = {
  * AU locality index (`/geolocation/localities`). Selecting a result populates
  * suburb, state, postcode, and accurate locality coordinates in one click.
  */
-export function AuLocalityPicker({ state, placeholder, onSelect }: Props) {
+export function AuLocalityPicker({ state, allowedStates, placeholder, onSelect }: Props) {
+  const { t } = useTranslation();
   const listboxId = useId();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<AuLocality[]>([]);
@@ -42,7 +46,11 @@ export function AuLocalityPicker({ state, placeholder, onSelect }: Props) {
       })
         .then((items) => {
           if (cancelled) return;
-          setResults(items);
+          const filtered =
+            allowedStates && allowedStates.size > 0
+              ? items.filter((it) => allowedStates.has(it.state.trim().toUpperCase()))
+              : items;
+          setResults(filtered);
           setActiveIndex(0);
           setOpen(true);
         })
@@ -127,7 +135,12 @@ export function AuLocalityPicker({ state, placeholder, onSelect }: Props) {
               setOpen(false);
             }
           }}
-          placeholder={placeholder ?? 'Quick-fill suburb or postcode (e.g. Mildura or 3500)…'}
+          placeholder={
+            placeholder ??
+            t('localityPicker.placeholder', {
+              defaultValue: 'Quick-fill suburb or postcode (e.g. Mildura or 3500)…',
+            })
+          }
           className="w-full rounded-clox-sm border border-clox-border bg-clox-surface py-1.5 pl-8 pr-3 text-base sm:text-xs text-clox-ink placeholder:text-clox-faint focus:border-clox-orange focus:outline-none"
         />
       </div>
@@ -138,13 +151,20 @@ export function AuLocalityPicker({ state, placeholder, onSelect }: Props) {
           className="absolute z-30 mt-1 max-h-52 w-full overflow-y-auto rounded-clox-sm border border-clox-border bg-clox-surface shadow-clox-2"
         >
           {loading ? (
-            <div className="px-3 py-2 text-xs text-clox-mute">Searching AU localities…</div>
+            <div className="px-3 py-2 text-xs text-clox-mute">
+              {t('localityPicker.searching', { defaultValue: 'Searching AU localities…' })}
+            </div>
           ) : loadError ? (
             <div className="px-3 py-2 text-xs text-red-600">
-              Could not load suburbs right now. Enter suburb and postcode manually below.
+              {t('localityPicker.loadError', {
+                defaultValue:
+                  'Could not load suburbs right now. Enter suburb and postcode manually below.',
+              })}
             </div>
           ) : results.length === 0 ? (
-            <div className="px-3 py-2 text-xs text-clox-mute">No matching suburb or postcode.</div>
+            <div className="px-3 py-2 text-xs text-clox-mute">
+              {t('localityPicker.empty', { defaultValue: 'No matching suburb or postcode.' })}
+            </div>
           ) : (
             results.map((item, idx) => (
               <button

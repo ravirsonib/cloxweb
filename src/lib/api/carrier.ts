@@ -218,6 +218,10 @@ export type CarrierVehicleListItem = {
   /** Latest DG_LICENCE document id for this vehicle (auto-attached on DG bids). */
   dgDocumentId?: string | null;
   dgDocumentFilename?: string | null;
+  hasRego?: boolean;
+  regoDocumentId?: string | null;
+  regoDocumentFilename?: string | null;
+  regoDocumentStatus?: string | null;
   committedJob?: FleetCommittedJob | null;
   currentTrip?: {
     id: string;
@@ -279,6 +283,10 @@ export type CarrierDriverListItem = {
   /** Latest DG_LICENCE document id for this vehicle (auto-attached on DG bids). */
   dgDocumentId?: string | null;
   dgDocumentFilename?: string | null;
+  hasRego?: boolean;
+  regoDocumentId?: string | null;
+  regoDocumentFilename?: string | null;
+  regoDocumentStatus?: string | null;
   committedJob?: FleetCommittedJob | null;
   currentTrip?: {
     id: string;

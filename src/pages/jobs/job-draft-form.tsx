@@ -120,6 +120,7 @@ import {
 import { AppRole } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
 import { JobReceiverForm } from './job-receiver-form';
+import { PostJobWizard } from './guest-post-job-wizard';
 import {
   AU_CARGO_PRESETS,
   DEFAULT_STOP_WEIGHT_KG,
@@ -145,7 +146,15 @@ import {
 } from './job-helpers';
 
 export function JobCreatePage() {
-  return <JobDraftForm mode="create" />;
+  const [searchParams] = useSearchParams();
+  const useClassicForm =
+    searchParams.get(GUEST_CLAIM_QUERY) === '1' ||
+    Boolean(searchParams.get('cloneFrom')) ||
+    searchParams.get('classic') === '1';
+  if (useClassicForm) {
+    return <JobDraftForm mode="create" />;
+  }
+  return <PostJobWizard mode="sender" />;
 }
 
 export function JobEditPage() {
@@ -514,6 +523,7 @@ export function JobDraftForm({
       ),
       siteManeuverability: z.enum(['TIGHT_STREET', 'STANDARD_INDUSTRIAL', 'WIDE_YARD']),
       siteFacility: z.enum(['RAISED_DOCK', 'GROUND_LEVEL', 'FORKLIFT_REQUIRED']),
+      requiresSiteInduction: z.boolean().optional(),
       siteInductionUrl: z
         .string()
         .trim()
@@ -3243,7 +3253,7 @@ export function JobDraftForm({
                     <p className="mt-0.5 text-xs text-clox-mute">
                       {t('jobs.induction.sectionHint', {
                         defaultValue:
-                          'Share your third-party site induction link (e.g. Rapid Induct, Sitepass, Pegasus). Saved automatically per site for future jobs.',
+                          'Share your site induction link. Saved automatically per site for future jobs.',
                       })}
                     </p>
                   </div>
@@ -3536,27 +3546,44 @@ export function JobDraftForm({
 
               {loadTypes.includes('OVERSIZE') ? (
                 <Notice tone="warn" className="mt-3 text-xs">
-                  <strong>Oversize Alert:</strong> Flatbed trailer or extendable vehicle required. Permits or pilot escort may apply.
+                  <strong>{t('jobs.alerts.oversizeTitle', { defaultValue: 'Oversize Alert:' })}</strong>{' '}
+                  {t('jobs.alerts.oversizeBody', {
+                    defaultValue:
+                      'Flatbed trailer or extendable vehicle required. Permits or pilot escort may apply.',
+                  })}
                 </Notice>
               ) : null}
               {loadTypes.includes('STEEL') ? (
                 <Notice tone="info" className="mt-3 text-xs">
-                  <strong>Steel Restraint:</strong> Heavy transport chains and compliant load restraints (Load Restraint Guide) required.
+                  <strong>{t('jobs.alerts.steelTitle', { defaultValue: 'Steel Restraint:' })}</strong>{' '}
+                  {t('jobs.alerts.steelBody', {
+                    defaultValue:
+                      'Heavy transport chains and compliant load restraints (Load Restraint Guide) required.',
+                  })}
                 </Notice>
               ) : null}
               {loadTypes.includes('REEFER') ? (
                 <Notice tone="info" className="mt-3 text-xs">
-                  <strong>Refrigeration:</strong> Carrier must provide continuous temperature-controlled vehicle.
+                  <strong>{t('jobs.alerts.reeferTitle', { defaultValue: 'Refrigeration:' })}</strong>{' '}
+                  {t('jobs.alerts.reeferBody', {
+                    defaultValue: 'Carrier must provide continuous temperature-controlled vehicle.',
+                  })}
                 </Notice>
               ) : null}
               {loadTypes.includes('LIQUID') ? (
                 <Notice tone="warn" className="mt-3 text-xs">
-                  <strong>Liquid Freight:</strong> Spill containment and certified bunding equipment required.
+                  <strong>{t('jobs.alerts.liquidTitle', { defaultValue: 'Liquid Freight:' })}</strong>{' '}
+                  {t('jobs.alerts.liquidBody', {
+                    defaultValue: 'Spill containment and certified bunding equipment required.',
+                  })}
                 </Notice>
               ) : null}
               {loadTypes.includes('CONTAINERS') ? (
                 <Notice tone="info" className="mt-3 text-xs">
-                  <strong>Wharf Access:</strong> Port terminal access and 1-Stop vehicle booking slot required.
+                  <strong>{t('jobs.alerts.wharfTitle', { defaultValue: 'Wharf Access:' })}</strong>{' '}
+                  {t('jobs.alerts.wharfBody', {
+                    defaultValue: 'Port terminal access and 1-Stop vehicle booking slot required.',
+                  })}
                 </Notice>
               ) : null}
             </div>

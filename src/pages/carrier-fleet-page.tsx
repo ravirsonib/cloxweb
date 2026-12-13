@@ -84,6 +84,7 @@ import {
 import {
   defaultCombinationConfigForClass,
   requiredUnitsForVehicle,
+  supportsDgVehicleLicence,
   unitRwcNeedsUpload,
   VEHICLE_UNIT_ROLE_LABELS,
   type CombinationConfigCode,
@@ -384,6 +385,7 @@ export function CarrierFleetPage() {
   const [unitRwcFiles, setUnitRwcFiles] = useState<
     Partial<Record<VehicleUnitRoleCode, File | null>>
   >({});
+  const [useSingleCombinedDoc, setUseSingleCombinedDoc] = useState(false);
   const [replaceUnitCoi, setReplaceUnitCoi] = useState<
     Partial<Record<VehicleUnitRoleCode, boolean>>
   >({});
@@ -509,7 +511,12 @@ export function CarrierFleetPage() {
     setValue('combinationConfig', defaultCombinationConfigForClass(watchedClass));
     setUnitRegs({});
     setUnitRwcFiles({});
+    setUseSingleCombinedDoc(false);
     setReplaceUnitCoi({});
+    if (!supportsDgVehicleLicence(watchedClass)) {
+      setHasDgForm(false);
+      setDgFile(null);
+    }
   }, [watchedClass, setValue, vehicleClassesQuery.data]);
 
   const formRequiredRoles = requiredUnitsForVehicle(
@@ -555,6 +562,7 @@ export function CarrierFleetPage() {
     setEditingVehicle(null);
     setRwcFile(null);
     setUnitRwcFiles({});
+    setUseSingleCombinedDoc(false);
     setReplaceUnitCoi({});
     setUnitRegs({});
     setHasDgForm(false);
@@ -575,6 +583,7 @@ export function CarrierFleetPage() {
     form.reset(defaultVehicleFormValues());
     setRwcFile(null);
     setUnitRwcFiles({});
+    setUseSingleCombinedDoc(false);
     setReplaceUnitCoi({});
     setUnitRegs({});
     setHasDgForm(false);
@@ -613,6 +622,7 @@ export function CarrierFleetPage() {
     setUnitRegs(nextRegs);
     setRwcFile(null);
     setUnitRwcFiles({});
+    setUseSingleCombinedDoc(false);
     setReplaceUnitCoi({});
     setHasDgForm(false);
     setDgFile(null);
@@ -694,14 +704,15 @@ export function CarrierFleetPage() {
         const unit = unitsSnap.find((u) => u.role === role);
         const already = unit?.rwc?.state && unit.rwc.state !== 'MISSING';
         if (already) continue;
-        const file = role === 'POWERED' ? rwcUpload : unitFilesSnap[role];
+        const file =
+          role === 'POWERED' || useSingleCombinedDoc ? rwcUpload : unitFilesSnap[role];
         if (!file) continue;
         await uploadVehicleRwc(companyId, vehicleId, file, {
           vehicleUnitId: unit?.id ?? undefined,
           vehicleUnitRole: role,
         });
       }
-      if (wantsDg && dgUpload && !existingRow?.hasDg) {
+      if (supportsDgVehicleLicence(values.vehicleClass) && wantsDg && dgUpload && !existingRow?.hasDg) {
         await uploadVehicleDgDoc(companyId, vehicleId, dgUpload);
       }
 
@@ -758,7 +769,8 @@ export function CarrierFleetPage() {
           existing?.rwc?.state ??
           (role === 'POWERED' ? editingVehicle.compliance?.rwc?.state : null) ??
           null;
-        const file = role === 'POWERED' ? rwcUpload : unitFilesSnap[role];
+        const file =
+          role === 'POWERED' || useSingleCombinedDoc ? rwcUpload : unitFilesSnap[role];
         if (role !== 'POWERED' && !(unitRegsSnap[role] ?? '').trim()) {
           throw new Error(
             t('fleet.unitRegoRequired', { unit: VEHICLE_UNIT_ROLE_LABELS[role] }),
@@ -766,7 +778,7 @@ export function CarrierFleetPage() {
         }
         if (unitRwcNeedsUpload(state) && !file) {
           throw new Error(
-            role === 'POWERED'
+            role === 'POWERED' || useSingleCombinedDoc
               ? t('fleet.rwcRequiredOnEditError')
               : t('fleet.unitRwcRequired', { unit: VEHICLE_UNIT_ROLE_LABELS[role] }),
           );
@@ -776,7 +788,8 @@ export function CarrierFleetPage() {
       const updated = await updateCarrierVehicle(editingVehicle.id, payload);
       const unitsSnap = updated.compliance?.units ?? existingUnits;
       for (const role of roles) {
-        const file = role === 'POWERED' ? rwcUpload : unitFilesSnap[role];
+        const file =
+          role === 'POWERED' || useSingleCombinedDoc ? rwcUpload : unitFilesSnap[role];
         if (!file) continue;
         const unit = unitsSnap.find((u) => u.role === role);
         await uploadVehicleRwc(companyId, editingVehicle.id, file, {
@@ -1350,6 +1363,18 @@ export function CarrierFleetPage() {
             if (file) regoUploadMutation.mutate({ vehicleId: row.id, file });
           }}
         />
+        {row.hasRego && row.regoDocumentId ? (
+          <IconButton
+            icon={Eye}
+            label={t('fleet.viewRego', { defaultValue: 'View Rego' })}
+            showLabel
+            onClick={() =>
+              void openDocumentContent(row.regoDocumentId!).catch((err) =>
+                toast.error(getErrorDetail(err)),
+              )
+            }
+          />
+        ) : null}
 
         {canEdit ? (
           <IconButton
@@ -1793,7 +1818,7 @@ export function CarrierFleetPage() {
             </h2>
             <p className="mt-0.5 text-xs text-clox-mute">
               {t('fleet.capabilitiesSubtitle', {
-                defaultValue: 'Specialized equipment and certifications supported across your fleet.',
+                defaultValue: 'Specialised equipment and certifications supported across your fleet.',
               })}
             </p>
           </div>
@@ -2101,14 +2126,14 @@ export function CarrierFleetPage() {
                     );
                     return;
                   }
-                  if (!unitRwcFiles[role]) {
+                  if (!useSingleCombinedDoc && !unitRwcFiles[role]) {
                     setRwcFormError(
                       t('fleet.unitRwcRequired', { unit: VEHICLE_UNIT_ROLE_LABELS[role] }),
                     );
                     return;
                   }
                 }
-                if (hasDgForm && !dgFile) {
+                if (supportsDgVehicleLicence(watchedClass) && hasDgForm && !dgFile) {
                   setRwcFormError(t('fleet.dgDocRequiredError'));
                   return;
                 }
@@ -2211,7 +2236,7 @@ export function CarrierFleetPage() {
                       />
                       <Field
                         label={t('fleet.primeRegoLabel', {
-                          defaultValue: 'Prime Vehicle Registration',
+                          defaultValue: 'Vehicle Registration',
                         })}
                         error={form.formState.errors.registration?.message}
                         {...form.register('registration')}
@@ -2349,6 +2374,22 @@ export function CarrierFleetPage() {
                           </ChoiceCheck>
                         </div>
                       ) : null}
+                      <div className="rounded-clox-md border border-clox-border bg-clox-surface p-3.5">
+                        <ChoiceCheck
+                          checked={useSingleCombinedDoc}
+                          onChange={(e) => {
+                            setUseSingleCombinedDoc(e.target.checked);
+                            setRwcFormError(null);
+                          }}
+                        >
+                          <span className="text-xs font-semibold text-clox-ink">
+                            One combined document covers all units (e.g. NHVAS Maintenance Accreditation or fleet schedule)
+                          </span>
+                          <span className="block text-[11px] text-clox-mute">
+                            Each unit still needs its own Australian registration plate below, but your primary inspection/accreditation document will apply to all units.
+                          </span>
+                        </ChoiceCheck>
+                      </div>
                       {formTrailerRoles.map((role) => {
                         const existing = editingVehicle?.compliance?.units?.find(
                           (u) => u.role === role,
@@ -2356,7 +2397,7 @@ export function CarrierFleetPage() {
                         const state = existing?.rwc?.state ?? null;
                         const docId = existing?.rwc?.documentId ?? null;
                         const needs = !isEditing || unitRwcNeedsUpload(state);
-                        const showUpload = needs || Boolean(replaceUnitCoi[role]);
+                        const showUpload = !useSingleCombinedDoc && (needs || Boolean(replaceUnitCoi[role]));
                         return (
                           <div
                             key={role}
@@ -2439,31 +2480,33 @@ export function CarrierFleetPage() {
                   <div className="grid gap-3 sm:grid-cols-2">
                   {!isEditing ? (
                     <>
-                      <div className="sm:col-span-2">
-                        <ChoiceCheck
-                          checked={hasDgForm}
-                          onChange={(e) => {
-                            setHasDgForm(e.target.checked);
-                            if (!e.target.checked) setDgFile(null);
-                            setRwcFormError(null);
-                          }}
-                        >
-                          {t('fleet.vehicleHasDg')}
-                        </ChoiceCheck>
-                        {hasDgForm ? (
-                          <FileInput
-                            className="mt-2 mb-0"
-                            label={t('fleet.dgDocLabel')}
-                            hint={t('fleet.dgDocHint')}
-                            accept=".pdf,image/jpeg,image/png,image/webp"
-                            fileName={dgFile?.name ?? null}
-                            onChange={(event) => {
-                              setDgFile(event.target.files?.[0] ?? null);
+                      {supportsDgVehicleLicence(watchedClass) ? (
+                        <div className="sm:col-span-2">
+                          <ChoiceCheck
+                            checked={hasDgForm}
+                            onChange={(e) => {
+                              setHasDgForm(e.target.checked);
+                              if (!e.target.checked) setDgFile(null);
                               setRwcFormError(null);
                             }}
-                          />
-                        ) : null}
-                      </div>
+                          >
+                            {t('fleet.vehicleHasDg')}
+                          </ChoiceCheck>
+                          {hasDgForm ? (
+                            <FileInput
+                              className="mt-2 mb-0"
+                              label={t('fleet.dgDocLabel')}
+                              hint={t('fleet.dgDocHint')}
+                              accept=".pdf,image/jpeg,image/png,image/webp"
+                              fileName={dgFile?.name ?? null}
+                              onChange={(event) => {
+                                setDgFile(event.target.files?.[0] ?? null);
+                                setRwcFormError(null);
+                              }}
+                            />
+                          ) : null}
+                        </div>
+                      ) : null}
                       <div className="border-t border-clox-border-soft pt-3 sm:col-span-2">
                         <span className="mb-1 block text-xs font-semibold text-clox-ink">
                           {t('fleet.vehicleCapabilities')}

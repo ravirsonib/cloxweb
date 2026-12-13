@@ -2,8 +2,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { AppRole } from '@/shared/types';
+import { useAuthStore } from '@/stores/auth-store';
 import { Ban, FileText, RotateCcw, Search, Send, Trash2 } from 'lucide-react';
 import { z } from 'zod';
 import { EmptyBlock, LoadingBlock } from '@/components/status-blocks';
@@ -157,6 +159,12 @@ function driverSummaryBucket(row: CarrierDriverListItem): DriverSummaryBucket {
 }
 
 export function CarrierDriversPage() {
+  const role = useAuthStore((s) => s.role);
+  if (role !== AppRole.TRANSPORT_COMPANY) return <Navigate to="/" replace />;
+  return <CarrierDriversContent />;
+}
+
+function CarrierDriversContent() {
   const { t } = useTranslation('common');
   const toast = useToast();
   const confirm = useConfirm();
@@ -844,7 +852,7 @@ export function CarrierDriversPage() {
               disabled={busy}
               onClick={() => setShowForm((open) => !open)}
             >
-              {showForm ? t('cancel') : t('drivers.inviteDriver')}
+              {showForm ? t('drivers.closeInvite', { defaultValue: 'Cancel' }) : t('drivers.inviteDriver')}
             </Button>
           ) : (
             <Button
@@ -1122,6 +1130,13 @@ export function CarrierDriversPage() {
                             {row.user.name ?? t('dash')}
                           </p>
                           <EmailLink email={row.user.email} maxWidthClassName="max-w-[200px]" />
+                          {(row.licenceClass || row.licenceNo) ? (
+                            <p className="mt-1 font-mono text-[11px] text-clox-mute">
+                              {row.licenceClass ? `Class ${row.licenceClass}` : ''}
+                              {row.licenceClass && row.licenceNo ? ' · ' : ''}
+                              {row.licenceNo ? `Lic #${row.licenceNo}` : ''}
+                            </p>
+                          ) : null}
                         </div>
                         <div className="shrink-0">{renderLicenceExpiry(row)}</div>
                       </div>
@@ -1320,16 +1335,24 @@ export function CarrierDriversPage() {
                         </div>
                         <div className="mt-2 text-xs">
                           <p className="font-medium text-clox-ink">
-                            <span className="text-clox-mute">Window:</span> {formatDateTime(row.startAt)} → {formatDateTime(row.endAt)}
+                            <span className="text-clox-mute">
+                              {t('drivers.windowLabel', { defaultValue: 'Window:' })}
+                            </span>{' '}
+                            {formatDateTime(row.startAt)} → {formatDateTime(row.endAt)}
                           </p>
                           <p className="mt-1 text-clox-mute">
-                            <span className="font-semibold text-clox-ink">Type:</span> {row.type.replace(/_/g, ' ')}
+                            <span className="font-semibold text-clox-ink">
+                              {t('drivers.typeLabel', { defaultValue: 'Type:' })}
+                            </span>{' '}
+                            {t(`drivers.scheduleType.${row.type}`, {
+                              defaultValue: row.type.replace(/_/g, ' '),
+                            })}
                             {row.reason ? ` · ${row.reason}` : ''}
                           </p>
                         </div>
                         {row.rejectionReason ? (
                           <p className="mt-1 text-xs text-clox-danger font-medium">
-                            Note: {row.rejectionReason}
+                            {t('drivers.noteLabel', { defaultValue: 'Note:' })} {row.rejectionReason}
                           </p>
                         ) : null}
                         {row.supportingDocumentId || row.status === 'PENDING' ? (
@@ -1685,11 +1708,23 @@ export function CarrierDriversPage() {
                 value={schedType}
                 onChange={(e) => setSchedType(e.target.value)}
               >
-                <option value="ANNUAL_LEAVE">Annual Leave</option>
-                <option value="MEDICAL_LEAVE">Medical / Sick Leave</option>
-                <option value="ROSTERED_OFF">Rostered Day Off (RDO)</option>
-                <option value="PERSONAL">Personal / Emergency</option>
-                <option value="OVERTIME_AVAILABLE">Overtime / Priority Shift</option>
+                <option value="ANNUAL_LEAVE">
+                  {t('drivers.scheduleType.ANNUAL_LEAVE', { defaultValue: 'Annual Leave' })}
+                </option>
+                <option value="MEDICAL_LEAVE">
+                  {t('drivers.scheduleType.MEDICAL_LEAVE', { defaultValue: 'Medical / Sick Leave' })}
+                </option>
+                <option value="ROSTERED_OFF">
+                  {t('drivers.scheduleType.ROSTERED_OFF', { defaultValue: 'Rostered Day Off (RDO)' })}
+                </option>
+                <option value="PERSONAL">
+                  {t('drivers.scheduleType.PERSONAL', { defaultValue: 'Personal / Emergency' })}
+                </option>
+                <option value="OVERTIME_AVAILABLE">
+                  {t('drivers.scheduleType.OVERTIME_AVAILABLE', {
+                    defaultValue: 'Overtime / Priority Shift',
+                  })}
+                </option>
               </Select>
 
               <Field

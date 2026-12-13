@@ -178,19 +178,30 @@ export function FinancePage() {
       setLastRunResult(res);
       if (!res.dryRun) {
         toast.success(
-          `Disbursement completed: $${((res.totalDisbursedCents ?? 0) / 100).toFixed(2)} AUD across ${res.lineCount} lines.`,
-          'Cycle Disbursed',
+          t('finance.cycles.disbursementCompleted', {
+            amount: ((res.totalDisbursedCents ?? 0) / 100).toFixed(2),
+            count: res.lineCount,
+            defaultValue: 'Disbursement completed: ${{amount}} AUD across {{count}} lines.',
+          }),
+          t('finance.cycles.cycleDisbursed', { defaultValue: 'Cycle Disbursed' }),
         );
         void queryClient.invalidateQueries({ queryKey: ['settlements'] });
       } else {
         toast.info(
-          `Dry run preview: $${(res.totalAccruedCents / 100).toFixed(2)} AUD eligible across ${res.lineCount} lines.`,
-          'Dry Run Simulated',
+          t('finance.cycles.dryRunPreview', {
+            amount: (res.totalAccruedCents / 100).toFixed(2),
+            count: res.lineCount,
+            defaultValue: 'Dry run preview: ${{amount}} AUD eligible across {{count}} lines.',
+          }),
+          t('finance.cycles.dryRunSimulated', { defaultValue: 'Dry Run Simulated' }),
         );
       }
     },
     onError: (err) => {
-      toast.error(getErrorDetail(err), 'Disbursement Failed');
+      toast.error(
+        getErrorDetail(err),
+        t('finance.cycles.disbursementFailed', { defaultValue: 'Disbursement Failed' }),
+      );
     },
   });
 
@@ -277,20 +288,32 @@ export function FinancePage() {
   });
   const resolveCycleLineRecipient = (l: (typeof cycleLineRows)[number]) => {
     if (l.recipientType === 'CARRIER' || l.recipientType === 'CARRIER_COMPANY') {
-      return l.carrierName ?? l.job?.assignment?.carrierCompany?.legalName ?? 'Carrier Company';
+      return (
+        l.carrierName ??
+        l.job?.assignment?.carrierCompany?.legalName ??
+        t('finance.cycles.carrierCompanyFallback', { defaultValue: 'Carrier Company' })
+      );
     }
     if (
       l.recipientType === 'STATE_MASTER' ||
       l.recipientType === 'LOCAL_BDE' ||
       l.recipientType === 'ADMIN_PARTNER'
     ) {
-      return l.adminName ?? l.adminUser?.name ?? l.adminUser?.email ?? 'Admin Partner';
+      return (
+        l.adminName ??
+        l.adminUser?.name ??
+        l.adminUser?.email ??
+        t('finance.cycles.adminPartnerFallback', { defaultValue: 'Admin Partner' })
+      );
     }
-    return 'Clox HQ Platform Holding';
+    return t('finance.cycles.hqHoldingFallback', { defaultValue: 'Clox HQ Platform Holding' });
   };
 
   const cycleLinesSort = useTableSort(cycleLineRows, {
-    jobTitle: (l) => l.job?.title ?? l.jobTitle ?? 'Shipment',
+    jobTitle: (l) =>
+      l.job?.title ??
+      l.jobTitle ??
+      t('finance.cycles.shipmentFallback', { defaultValue: 'Shipment' }),
     recipientType: (l) => l.recipientType,
     recipientName: (l) => resolveCycleLineRecipient(l),
     gross: (l) => l.grossFareCents ?? null,
@@ -1207,7 +1230,11 @@ export function FinancePage() {
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-clox-orange uppercase">Active Rolling Cycle</span>
+                      <span className="font-mono text-xs font-bold text-clox-orange uppercase">
+                        {t('finance.cycles.activeRollingCycle', {
+                          defaultValue: 'Active Rolling Cycle',
+                        })}
+                      </span>
                       <StatusPill tone="info">{activeCycleQuery.data.status}</StatusPill>
                     </div>
                     <h2 className="font-display text-xl font-bold text-clox-ink">
@@ -1228,7 +1255,11 @@ export function FinancePage() {
                     className="inline-flex items-center gap-2"
                   >
                     <Play className="h-4 w-4" />
-                    <span>Run Disbursement Engine</span>
+                    <span>
+                      {t('finance.cycles.runDisbursementEngine', {
+                        defaultValue: 'Run Disbursement Engine',
+                      })}
+                    </span>
                   </Button>
                 </div>
               </div>
@@ -1236,25 +1267,33 @@ export function FinancePage() {
               {/* Cycle Metrics Grid */}
               <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
                 <div className="rounded-clox-sm bg-clox-surface-alt/50 p-3">
-                  <span className="text-xs text-clox-mute">Cycle Window</span>
+                  <span className="text-xs text-clox-mute">
+                    {t('finance.cycles.cycleWindow', { defaultValue: 'Cycle Window' })}
+                  </span>
                   <div className="mt-1 font-semibold text-clox-ink text-xs">
                     {formatDate(activeCycleQuery.data.periodStart)} – {formatDate(activeCycleQuery.data.periodEnd)}
                   </div>
                 </div>
                 <div className="rounded-clox-sm bg-clox-surface-alt/50 p-3">
-                  <span className="text-xs text-clox-mute">Scheduled 4th Night</span>
+                  <span className="text-xs text-clox-mute">
+                    {t('finance.cycles.scheduled4thNight', { defaultValue: 'Scheduled 4th Night' })}
+                  </span>
                   <div className="mt-1 font-semibold text-sky-900 text-xs">
                     {formatDateTime(activeCycleQuery.data.scheduledDisburseAt)}
                   </div>
                 </div>
                 <div className="rounded-clox-sm bg-clox-surface-alt/50 p-3">
-                  <span className="text-xs text-clox-mute">Total Accrued</span>
+                  <span className="text-xs text-clox-mute">
+                    {t('finance.cycles.totalAccrued', { defaultValue: 'Total Accrued' })}
+                  </span>
                   <div className="mt-1 font-display text-base font-bold text-clox-ink">
                     {formatDollars(activeCycleQuery.data.totalAccruedCents)}
                   </div>
                 </div>
                 <div className="rounded-clox-sm bg-clox-surface-alt/50 p-3">
-                  <span className="text-xs text-clox-mute">Carrier payout</span>
+                  <span className="text-xs text-clox-mute">
+                    {t('finance.cycles.carrierPayout', { defaultValue: 'Carrier payout' })}
+                  </span>
                   <div className="mt-1 font-display text-base font-bold text-blue-700">
                     {formatDollars(activeCycleQuery.data.carrierPayoutCents)}
                   </div>
@@ -1263,14 +1302,33 @@ export function FinancePage() {
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-clox-mute border-t border-clox-border-soft pt-3">
                 <div className="flex items-center gap-4">
-                  <span>State/Local Admin Commissions: <strong className="text-clox-ink">{formatDollars(activeCycleQuery.data.adminPayoutCents)}</strong></span>
-                  <span>Vacant Holding Ledger: <strong className="text-clox-orange">{formatDollars(activeCycleQuery.data.hqHoldingCents)}</strong></span>
+                  <span>
+                    {t('finance.cycles.adminCommissionsLabel', {
+                      defaultValue: 'State/Local Admin Commissions:',
+                    })}{' '}
+                    <strong className="text-clox-ink">{formatDollars(activeCycleQuery.data.adminPayoutCents)}</strong>
+                  </span>
+                  <span>
+                    {t('finance.cycles.vacantHoldingLedgerLabel', {
+                      defaultValue: 'Vacant Holding Ledger:',
+                    })}{' '}
+                    <strong className="text-clox-orange">{formatDollars(activeCycleQuery.data.hqHoldingCents)}</strong>
+                  </span>
                 </div>
-                <span>Lines ready for clearing: <strong>{activeCycleQuery.data.lineCount}</strong></span>
+                <span>
+                  {t('finance.cycles.linesReadyLabel', {
+                    defaultValue: 'Lines ready for clearing:',
+                  })}{' '}
+                  <strong>{activeCycleQuery.data.lineCount}</strong>
+                </span>
               </div>
             </div>
           ) : activeCycleQuery.isLoading ? (
-            <LoadingBlock label="Finding active rolling cycle…" />
+            <LoadingBlock
+              label={t('finance.cycles.findingActive', {
+                defaultValue: 'Finding active rolling cycle…',
+              })}
+            />
           ) : null}
 
           {/* Historical Settlement Cycles Table */}
@@ -1278,10 +1336,15 @@ export function FinancePage() {
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-clox-border-soft pb-4">
               <div>
                 <h3 className="font-display text-lg font-bold text-clox-ink">
-                  Fortnightly Settlement Cycles History
+                  {t('finance.cycles.historyTitle', {
+                    defaultValue: 'Fortnightly Settlement Cycles History',
+                  })}
                 </h3>
                 <p className="mt-0.5 text-xs text-clox-mute">
-                  All 14-day rolling disbursement runs, aggregate line items, and Stripe transfer outcomes.
+                  {t('finance.cycles.historySubtitle', {
+                    defaultValue:
+                      'All 14-day rolling disbursement runs, aggregate line items, and Stripe transfer outcomes.',
+                  })}
                 </p>
               </div>
 
@@ -1300,15 +1363,15 @@ export function FinancePage() {
               <DataTable
                 minWidthClassName="min-w-[56rem]"
                 headers={[
-                  'Cycle Number',
-                  'Period Window',
-                  'Scheduled Payout',
-                  'Accrued / Disbursed',
-                  'Carrier share',
-                  'Partner / admin',
-                  'HQ Holding',
-                  'Status',
-                  'Actions',
+                  t('finance.cycles.colCycleNumber', { defaultValue: 'Cycle Number' }),
+                  t('finance.cycles.colPeriodWindow', { defaultValue: 'Period Window' }),
+                  t('finance.cycles.colScheduledPayout', { defaultValue: 'Scheduled Payout' }),
+                  t('finance.cycles.colAccruedDisbursed', { defaultValue: 'Accrued / Disbursed' }),
+                  t('finance.cycles.colCarrierShare', { defaultValue: 'Carrier share' }),
+                  t('finance.cycles.colPartnerAdmin', { defaultValue: 'Partner / admin' }),
+                  t('finance.cycles.colHqHolding', { defaultValue: 'HQ Holding' }),
+                  t('finance.cycles.colStatus', { defaultValue: 'Status' }),
+                  t('finance.cycles.colActions', { defaultValue: 'Actions' }),
                 ]}
                 headerClassNames={[
                   undefined,
@@ -1374,7 +1437,7 @@ export function FinancePage() {
                           className="inline-flex items-center gap-1 text-xs"
                         >
                           <Eye className="h-3 w-3" />
-                          <span>Lines</span>
+                          <span>{t('finance.cycles.viewLines', { defaultValue: 'Lines' })}</span>
                         </Button>
                       </td>
                     </tr>
@@ -1383,8 +1446,8 @@ export function FinancePage() {
                   <tr>
                     <td colSpan={9} className="px-4 py-8 text-center text-sm text-clox-faint">
                       {cyclesQuery.isLoading
-                        ? 'Loading settlement cycles…'
-                        : 'No settlement cycles found.'}
+                        ? t('finance.cycles.loading', { defaultValue: 'Loading settlement cycles…' })
+                        : t('finance.cycles.empty', { defaultValue: 'No settlement cycles found.' })}
                     </td>
                   </tr>
                 )}
@@ -1395,7 +1458,12 @@ export function FinancePage() {
             {cyclesQuery.data && cyclesQuery.data.totalPages > 1 ? (
               <div className="mt-4 flex items-center justify-between border-t border-clox-border-soft pt-3">
                 <span className="text-xs text-clox-mute">
-                  Page {cyclesQuery.data.page} of {cyclesQuery.data.totalPages} ({cyclesQuery.data.total} total)
+                  {t('finance.cycles.pagination', {
+                    page: cyclesQuery.data.page,
+                    totalPages: cyclesQuery.data.totalPages,
+                    total: cyclesQuery.data.total,
+                    defaultValue: 'Page {{page}} of {{totalPages}} ({{total}} total)',
+                  })}
                 </span>
                 <div className="flex items-center gap-2">
                   <Button
@@ -1405,7 +1473,7 @@ export function FinancePage() {
                     disabled={cyclesPage <= 1}
                     onClick={() => setCyclesPage((p) => Math.max(1, p - 1))}
                   >
-                    Previous
+                    {t('finance.cycles.previous', { defaultValue: 'Previous' })}
                   </Button>
                   <Button
                     type="button"
@@ -1414,7 +1482,7 @@ export function FinancePage() {
                     disabled={cyclesPage >= cyclesQuery.data.totalPages}
                     onClick={() => setCyclesPage((p) => p + 1)}
                   >
-                    Next
+                    {t('finance.cycles.next', { defaultValue: 'Next' })}
                   </Button>
                 </div>
               </div>
@@ -1463,7 +1531,9 @@ export function FinancePage() {
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs font-bold uppercase tracking-wider">
-                        Reconciliation Status
+                        {t('finance.reconciliation.statusLabel', {
+                          defaultValue: 'Reconciliation Status',
+                        })}
                       </span>
                       <StatusPill
                         tone={
@@ -1479,14 +1549,24 @@ export function FinancePage() {
                     </div>
                     <h2 className="mt-1 font-display text-xl font-bold">
                       {reconcileQuery.data.status === 'HEALTHY'
-                        ? 'Stripe Escrow & Internal Ledger in 100% Balance'
+                        ? t('finance.reconciliation.healthyHeadline', {
+                            defaultValue: 'Stripe Escrow & Internal Ledger in 100% Balance',
+                          })
                         : reconcileQuery.data.status === 'WARNING'
-                        ? 'Ledger Warnings or Delayed Transfers Detected'
-                        : 'Critical Discrepancies Detected Across Settlement Lines'}
+                        ? t('finance.reconciliation.warningHeadline', {
+                            defaultValue: 'Ledger Warnings or Delayed Transfers Detected',
+                          })
+                        : t('finance.reconciliation.criticalHeadline', {
+                            defaultValue: 'Critical Discrepancies Detected Across Settlement Lines',
+                          })}
                     </h2>
                     <p className="mt-1 text-xs opacity-80">
-                      Generated at {formatDateTime(reconcileQuery.data.generatedAt)} across period{' '}
-                      {formatDate(reconcileQuery.data.period.from)} to {formatDate(reconcileQuery.data.period.to)}.
+                      {t('finance.reconciliation.generatedPeriod', {
+                        generatedAt: formatDateTime(reconcileQuery.data.generatedAt),
+                        from: formatDate(reconcileQuery.data.period.from),
+                        to: formatDate(reconcileQuery.data.period.to),
+                        defaultValue: 'Generated at {{generatedAt}} across period {{from}} to {{to}}.',
+                      })}
                     </p>
                   </div>
                 </div>
@@ -1505,39 +1585,66 @@ export function FinancePage() {
               {/* Metric Breakdown Cards */}
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
                 <div className="rounded-clox-md border border-clox-border bg-clox-surface p-4 shadow-clox-1">
-                  <span className="text-xs font-medium text-clox-mute">Marketplace GMV</span>
+                  <span className="text-xs font-medium text-clox-mute">
+                    {t('finance.reconciliation.marketplaceGmv', {
+                      defaultValue: 'Marketplace GMV',
+                    })}
+                  </span>
                   <div className="mt-1 font-display text-lg font-bold text-clox-ink">
                     {formatDollars(reconcileQuery.data.metrics.totalGmvCents)}
                   </div>
                 </div>
                 <div className="rounded-clox-md border border-clox-border bg-clox-surface p-4 shadow-clox-1">
-                  <span className="text-xs font-medium text-clox-mute">Stripe Collected</span>
+                  <span className="text-xs font-medium text-clox-mute">
+                    {t('finance.reconciliation.stripeCollected', {
+                      defaultValue: 'Stripe Collected',
+                    })}
+                  </span>
                   <div className="mt-1 font-display text-lg font-bold text-emerald-800">
                     {formatDollars(reconcileQuery.data.metrics.totalCollectedCents)}
                   </div>
                 </div>
                 <div className="rounded-clox-md border border-clox-border bg-clox-surface p-4 shadow-clox-1">
-                  <span className="text-xs font-medium text-clox-mute">Disbursed Funds</span>
+                  <span className="text-xs font-medium text-clox-mute">
+                    {t('finance.reconciliation.disbursedFunds', {
+                      defaultValue: 'Disbursed Funds',
+                    })}
+                  </span>
                   <div className="mt-1 font-display text-lg font-bold text-sky-900">
                     {formatDollars(reconcileQuery.data.metrics.totalDisbursedCents)}
                   </div>
                 </div>
                 <div className="rounded-clox-md border border-clox-border bg-clox-surface p-4 shadow-clox-1">
                   <span className="text-xs font-medium text-clox-mute">
-                    {clearingDays === 0 ? 'Immediate Settlement' : `${clearingDays}-Day Clearing Hold`}
+                    {clearingDays === 0
+                      ? t('finance.reconciliation.immediateSettlement', {
+                          defaultValue: 'Immediate Settlement',
+                        })
+                      : t('finance.reconciliation.clearingHoldDays', {
+                          days: clearingDays,
+                          defaultValue: '{{days}}-Day Clearing Hold',
+                        })}
                   </span>
                   <div className="mt-1 font-display text-lg font-bold text-amber-700">
                     {formatDollars(reconcileQuery.data.metrics.totalPendingClearingCents)}
                   </div>
                 </div>
                 <div className="rounded-clox-md border border-clox-border bg-clox-surface p-4 shadow-clox-1">
-                  <span className="text-xs font-medium text-clox-mute">HQ Vacant Holding</span>
+                  <span className="text-xs font-medium text-clox-mute">
+                    {t('finance.reconciliation.hqVacantHolding', {
+                      defaultValue: 'HQ Vacant Holding',
+                    })}
+                  </span>
                   <div className="mt-1 font-display text-lg font-bold text-clox-orange">
                     {formatDollars(reconcileQuery.data.metrics.totalHqHoldingCents)}
                   </div>
                 </div>
                 <div className="rounded-clox-md border border-clox-border bg-clox-surface p-4 shadow-clox-1">
-                  <span className="text-xs font-medium text-clox-mute">Audit Discrepancies</span>
+                  <span className="text-xs font-medium text-clox-mute">
+                    {t('finance.reconciliation.auditDiscrepancies', {
+                      defaultValue: 'Audit Discrepancies',
+                    })}
+                  </span>
                   <div className="mt-1 font-display text-lg font-bold text-rose-700">
                     {reconcileQuery.data.metrics.discrepancyCount}
                   </div>
@@ -1549,15 +1656,22 @@ export function FinancePage() {
                 <div className="flex items-center justify-between border-b border-clox-border-soft pb-4">
                   <div>
                     <h3 className="font-display text-lg font-bold text-clox-ink">
-                      Audit Discrepancies & Ledger Anomalies
+                      {t('finance.reconciliation.discrepanciesTitle', {
+                        defaultValue: 'Audit Discrepancies & Ledger Anomalies',
+                      })}
                     </h3>
                     <p className="mt-0.5 text-xs text-clox-mute">
-                      Automated 3-pillar checks: Stripe charges vs Job fares, clearing period limits, and surcharge spike volatility (&gt;20%).
+                      {t('finance.reconciliation.discrepanciesSubtitle', {
+                        defaultValue:
+                          'Automated 3-pillar checks: Stripe charges vs Job fares, clearing period limits, and surcharge spike volatility (>20%).',
+                      })}
                     </p>
                   </div>
                   <span className="shrink-0 whitespace-nowrap rounded-full bg-clox-surface-alt px-3 py-1 text-xs font-bold text-clox-ink">
                     {reconcileQuery.data.discrepancies.length}{' '}
-                    {reconcileQuery.data.discrepancies.length === 1 ? 'issue' : 'issues'}
+                    {reconcileQuery.data.discrepancies.length === 1
+                      ? t('finance.reconciliation.issueSingular', { defaultValue: 'issue' })
+                      : t('finance.reconciliation.issuePlural', { defaultValue: 'issues' })}
                   </span>
                 </div>
 
@@ -1566,12 +1680,12 @@ export function FinancePage() {
                     <DataTable
                       minWidthClassName="min-w-[46rem]"
                       headers={[
-                        'Severity',
-                        'Anomaly Kind',
-                        'Entity Type',
-                        'Entity ID',
-                        'Variance (AUD)',
-                        'Description',
+                        t('finance.reconciliation.colSeverity', { defaultValue: 'Severity' }),
+                        t('finance.reconciliation.colKind', { defaultValue: 'Anomaly Kind' }),
+                        t('finance.reconciliation.colEntityType', { defaultValue: 'Entity Type' }),
+                        t('finance.reconciliation.colEntityId', { defaultValue: 'Entity ID' }),
+                        t('finance.reconciliation.colVariance', { defaultValue: 'Variance (AUD)' }),
+                        t('finance.reconciliation.colDescription', { defaultValue: 'Description' }),
                       ]}
                       sortKeys={['severity', 'kind', 'entityType', 'entityId', 'variance', 'message']}
                       sort={discrepanciesSort}
@@ -1593,8 +1707,18 @@ export function FinancePage() {
                           <td className="px-4 py-3 text-xs font-mono tabular-nums">
                             {d.expectedCents !== undefined && d.actualCents !== undefined ? (
                               <div className="space-y-0.5">
-                                <div>Exp: {formatDollars(d.expectedCents)}</div>
-                                <div className="font-bold text-rose-700">Act: {formatDollars(d.actualCents)}</div>
+                                <div>
+                                  {t('finance.reconciliation.expectedShort', {
+                                    amount: formatDollars(d.expectedCents),
+                                    defaultValue: 'Exp: {{amount}}',
+                                  })}
+                                </div>
+                                <div className="font-bold text-rose-700">
+                                  {t('finance.reconciliation.actualShort', {
+                                    amount: formatDollars(d.actualCents),
+                                    defaultValue: 'Act: {{amount}}',
+                                  })}
+                                </div>
                               </div>
                             ) : (
                               '—'
@@ -1610,10 +1734,15 @@ export function FinancePage() {
                         <CheckCircle2 className="h-6 w-6" />
                       </div>
                       <h4 className="mt-3 text-sm font-bold text-clox-ink">
-                        Zero Discrepancies Detected
+                        {t('finance.reconciliation.zeroDiscrepanciesTitle', {
+                          defaultValue: 'Zero Discrepancies Detected',
+                        })}
                       </h4>
                       <p className="mt-1 text-xs text-clox-mute">
-                        All platform gross volume, carrier accruals, partner shares, and Stripe payment transfers reconcile perfectly.
+                        {t('finance.reconciliation.zeroDiscrepanciesBody', {
+                          defaultValue:
+                            'All platform gross volume, carrier accruals, partner shares, and Stripe payment transfers reconcile perfectly.',
+                        })}
                       </p>
                     </div>
                   )}
@@ -1621,7 +1750,11 @@ export function FinancePage() {
               </div>
             </>
           ) : reconcileQuery.isLoading ? (
-            <LoadingBlock label="Executing automated ledger reconciliation cross-checks…" />
+            <LoadingBlock
+              label={t('finance.reconciliation.loading', {
+                defaultValue: 'Executing automated ledger reconciliation cross-checks…',
+              })}
+            />
           ) : reconcileQuery.isError ? (
             <Notice tone="error">{getErrorDetail(reconcileQuery.error)}</Notice>
           ) : null}
@@ -1642,7 +1775,9 @@ export function FinancePage() {
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Fortnightly Settlement Disbursement Engine"
+            aria-label={t('finance.disburseModal.title', {
+              defaultValue: 'Fortnightly Settlement Disbursement Engine',
+            })}
             className="w-full max-w-xl rounded-clox-lg border border-clox-border bg-clox-surface p-6 shadow-clox-3"
           >
             <div className="flex items-center justify-between border-b border-clox-border-soft pb-3">
@@ -1652,10 +1787,15 @@ export function FinancePage() {
                 </div>
                 <div>
                   <h3 className="font-display text-lg font-bold text-clox-ink">
-                    Fortnightly Settlement Disbursement Engine
+                    {t('finance.disburseModal.title', {
+                      defaultValue: 'Fortnightly Settlement Disbursement Engine',
+                    })}
                   </h3>
                   <p className="text-xs text-clox-mute">
-                    Executes automated sweeps of eligible accrued carrier and partner lines.
+                    {t('finance.disburseModal.subtitle', {
+                      defaultValue:
+                        'Executes automated sweeps of eligible accrued carrier and partner lines.',
+                    })}
                   </p>
                 </div>
               </div>
@@ -1679,9 +1819,16 @@ export function FinancePage() {
                   className="mt-1 h-4 w-4 rounded border-clox-border text-clox-orange focus:ring-clox-orange"
                 />
                 <label htmlFor="dryRunCheck" className="text-xs text-clox-ink cursor-pointer">
-                  <strong className="block font-semibold">Dry Run Mode (Simulate Only)</strong>
+                  <strong className="block font-semibold">
+                    {t('finance.disburseModal.dryRunTitle', {
+                      defaultValue: 'Dry Run Mode (Simulate Only)',
+                    })}
+                  </strong>
                   <span className="text-clox-mute">
-                    Calculate eligible amounts, line counts, and allocations without calling Stripe Transfers or mutating ledger statuses.
+                    {t('finance.disburseModal.dryRunDesc', {
+                      defaultValue:
+                        'Calculate eligible amounts, line counts, and allocations without calling Stripe Transfers or mutating ledger statuses.',
+                    })}
                   </span>
                 </label>
               </div>
@@ -1689,13 +1836,17 @@ export function FinancePage() {
               {/* Notes */}
               <div>
                 <label className="block text-xs font-semibold text-clox-ink mb-1">
-                  Disbursement Run Notes (Optional)
+                  {t('finance.disburseModal.notesLabel', {
+                    defaultValue: 'Disbursement Run Notes (Optional)',
+                  })}
                 </label>
                 <textarea
                   rows={2}
                   value={runNotes}
                   onChange={(e) => setRunNotes(e.target.value)}
-                  placeholder="e.g. Fortnightly cycle 2026-11 run after 4th night"
+                  placeholder={t('finance.disburseModal.notesPlaceholder', {
+                    defaultValue: 'e.g. Fortnightly cycle 2026-11 run after 4th night',
+                  })}
                   className="clox-field-control w-full text-xs"
                 />
               </div>
@@ -1712,30 +1863,57 @@ export function FinancePage() {
                 >
                   <div className="flex items-center justify-between font-bold">
                     <span>
-                      {lastRunResult.dryRun ? 'Dry Run Simulation Result' : 'Disbursement Run Succeeded'}
+                      {lastRunResult.dryRun
+                        ? t('finance.disburseModal.resultSimulatedTitle', {
+                            defaultValue: 'Dry Run Simulation Result',
+                          })
+                        : t('finance.disburseModal.resultExecutedTitle', {
+                            defaultValue: 'Disbursement Run Succeeded',
+                          })}
                     </span>
                     <StatusPill tone={lastRunResult.dryRun ? 'info' : 'ok'}>
-                      {lastRunResult.dryRun ? 'SIMULATED' : 'LIVE EXECUTED'}
+                      {lastRunResult.dryRun
+                        ? t('finance.disburseModal.badgeSimulated', { defaultValue: 'SIMULATED' })
+                        : t('finance.disburseModal.badgeExecuted', { defaultValue: 'LIVE EXECUTED' })}
                     </StatusPill>
                   </div>
                   <div className="grid grid-cols-2 gap-2 pt-2 border-t border-clox-border-soft">
                     <div>
-                      Cycle: <strong>{lastRunResult.cycleNumber}</strong>
+                      {t('finance.disburseModal.resultCycle', { defaultValue: 'Cycle:' })}{' '}
+                      <strong>{lastRunResult.cycleNumber}</strong>
                     </div>
                     <div>
-                      Lines Matched: <strong>{lastRunResult.lineCount}</strong>
+                      {t('finance.disburseModal.resultLinesMatched', {
+                        defaultValue: 'Lines Matched:',
+                      })}{' '}
+                      <strong>{lastRunResult.lineCount}</strong>
                     </div>
                     <div>
-                      Carrier payout: <strong>{formatDollars(lastRunResult.carrierPayoutCents)}</strong>
+                      {t('finance.disburseModal.resultCarrierPayout', {
+                        defaultValue: 'Carrier payout:',
+                      })}{' '}
+                      <strong>{formatDollars(lastRunResult.carrierPayoutCents)}</strong>
                     </div>
                     <div>
-                      Admin / partner payout: <strong>{formatDollars(lastRunResult.adminPayoutCents)}</strong>
+                      {t('finance.disburseModal.resultAdminPayout', {
+                        defaultValue: 'Admin / partner payout:',
+                      })}{' '}
+                      <strong>{formatDollars(lastRunResult.adminPayoutCents)}</strong>
                     </div>
                     <div>
-                      HQ Holding Ledger: <strong>{formatDollars(lastRunResult.hqHoldingCents)}</strong>
+                      {t('finance.disburseModal.resultHqHolding', {
+                        defaultValue: 'HQ Holding Ledger:',
+                      })}{' '}
+                      <strong>{formatDollars(lastRunResult.hqHoldingCents)}</strong>
                     </div>
                     <div>
-                      Total {lastRunResult.dryRun ? 'Eligible' : 'Disbursed'}:{' '}
+                      {lastRunResult.dryRun
+                        ? t('finance.disburseModal.resultTotalEligible', {
+                            defaultValue: 'Total Eligible:',
+                          })
+                        : t('finance.disburseModal.resultTotalDisbursed', {
+                            defaultValue: 'Total Disbursed:',
+                          })}{' '}
                       <strong className="font-bold">
                         {formatDollars(
                           lastRunResult.dryRun
@@ -1760,7 +1938,7 @@ export function FinancePage() {
                 size="sm"
                 onClick={() => setRunModalOpen(false)}
               >
-                Close
+                {t('finance.disburseModal.close', { defaultValue: 'Close' })}
               </Button>
               {isDryRun ? (
                 <Button
@@ -1770,7 +1948,11 @@ export function FinancePage() {
                   onClick={() => runMutation.mutate({ dryRun: true, notes: runNotes })}
                   disabled={runMutation.isPending}
                 >
-                  {runMutation.isPending ? 'Simulating…' : 'Simulate Dry Run'}
+                  {runMutation.isPending
+                    ? t('finance.disburseModal.simulating', { defaultValue: 'Simulating…' })
+                    : t('finance.disburseModal.simulateDryRun', {
+                        defaultValue: 'Simulate Dry Run',
+                      })}
                 </Button>
               ) : (
                 <Button
@@ -1780,10 +1962,16 @@ export function FinancePage() {
                   onClick={() => {
                     void (async () => {
                       const ok = await confirm({
-                        title: 'Execute live settlement disbursement?',
-                        description:
-                          'This will execute real Stripe transfers to carriers and partners for all payable lines in this cycle. Run a Dry Run first if you have not verified the figures.',
-                        confirmLabel: 'Execute Live Disbursement',
+                        title: t('finance.disburseModal.confirmLiveTitle', {
+                          defaultValue: 'Execute live settlement disbursement?',
+                        }),
+                        description: t('finance.disburseModal.confirmLiveDesc', {
+                          defaultValue:
+                            'This will execute real Stripe transfers to carriers and partners for all payable lines in this cycle. Run a Dry Run first if you have not verified the figures.',
+                        }),
+                        confirmLabel: t('finance.disburseModal.confirmLiveButton', {
+                          defaultValue: 'Execute Live Disbursement',
+                        }),
                         tone: 'destructive',
                       });
                       if (ok) runMutation.mutate({ dryRun: false, notes: runNotes });
@@ -1792,7 +1980,13 @@ export function FinancePage() {
                   disabled={runMutation.isPending}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white"
                 >
-                  {runMutation.isPending ? 'Executing Transfers…' : 'Confirm & Execute Live Disbursement'}
+                  {runMutation.isPending
+                    ? t('finance.disburseModal.executingTransfers', {
+                        defaultValue: 'Executing Transfers…',
+                      })
+                    : t('finance.disburseModal.executeLiveButton', {
+                        defaultValue: 'Confirm & Execute Live Disbursement',
+                      })}
                 </Button>
               )}
             </div>
@@ -1814,17 +2008,25 @@ export function FinancePage() {
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Cycle Details and Settlement Lines"
+            aria-label={t('finance.cycleDetailModal.ariaLabel', {
+              defaultValue: 'Cycle Details and Settlement Lines',
+            })}
             className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-clox-lg border border-clox-border bg-clox-surface p-6 shadow-clox-3"
           >
             <div className="flex items-center justify-between border-b border-clox-border-soft pb-3">
               <div>
                 <h3 className="font-display text-lg font-bold text-clox-ink">
-                  Cycle Details & Settlement Lines
+                  {t('finance.cycleDetailModal.title', {
+                    defaultValue: 'Cycle Details & Settlement Lines',
+                  })}
                 </h3>
                 {cycleDetailQuery.data ? (
                   <p className="text-xs text-clox-mute">
-                    {cycleDetailQuery.data.cycleNumber} ({cycleLineRows.length} lines)
+                    {t('finance.cycleDetailModal.subtitle', {
+                      cycleNumber: cycleDetailQuery.data.cycleNumber,
+                      count: cycleLineRows.length,
+                      defaultValue: '{{cycleNumber}} ({{count}} lines)',
+                    })}
                   </p>
                 ) : null}
               </div>
@@ -1839,7 +2041,11 @@ export function FinancePage() {
 
             <div className="mt-4 flex-1 overflow-y-auto space-y-4 pr-1">
               {cycleDetailQuery.isLoading ? (
-                <LoadingBlock label="Loading cycle lines…" />
+                <LoadingBlock
+                  label={t('finance.cycleDetailModal.loading', {
+                    defaultValue: 'Loading cycle lines…',
+                  })}
+                />
               ) : cycleDetailQuery.isError ? (
                 <Notice tone="error">{getErrorDetail(cycleDetailQuery.error)}</Notice>
               ) : cycleDetailQuery.data ? (
@@ -1847,21 +2053,35 @@ export function FinancePage() {
                   {/* Summary row */}
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 rounded-clox-sm bg-clox-surface-alt/40 p-3 text-xs">
                     <div>
-                      <span className="text-clox-mute">Status:</span>{' '}
+                      <span className="text-clox-mute">
+                        {t('finance.cycleDetailModal.statusLabel', { defaultValue: 'Status:' })}
+                      </span>{' '}
                       <StatusPill tone={getCycleStatusTone(cycleDetailQuery.data.status)}>
                         {cycleDetailQuery.data.status}
                       </StatusPill>
                     </div>
                     <div>
-                      <span className="text-clox-mute">Carrier Payout:</span>{' '}
+                      <span className="text-clox-mute">
+                        {t('finance.cycleDetailModal.carrierPayoutLabel', {
+                          defaultValue: 'Carrier Payout:',
+                        })}
+                      </span>{' '}
                       <strong>{formatDollars(cycleDetailQuery.data.carrierPayoutCents)}</strong>
                     </div>
                     <div>
-                      <span className="text-clox-mute">Admin Partners:</span>{' '}
+                      <span className="text-clox-mute">
+                        {t('finance.cycleDetailModal.adminPartnersLabel', {
+                          defaultValue: 'Admin Partners:',
+                        })}
+                      </span>{' '}
                       <strong>{formatDollars(cycleDetailQuery.data.adminPayoutCents)}</strong>
                     </div>
                     <div>
-                      <span className="text-clox-mute">HQ Holding:</span>{' '}
+                      <span className="text-clox-mute">
+                        {t('finance.cycleDetailModal.hqHoldingLabel', {
+                          defaultValue: 'HQ Holding:',
+                        })}
+                      </span>{' '}
                       <strong className="text-clox-orange">{formatDollars(cycleDetailQuery.data.hqHoldingCents)}</strong>
                     </div>
                   </div>
@@ -1870,13 +2090,19 @@ export function FinancePage() {
                   <DataTable
                     minWidthClassName="min-w-[44rem]"
                     headers={[
-                      'Job Title',
-                      'Recipient Type',
-                      'Recipient Name',
-                      'Gross Fare',
-                      'Share %',
-                      'Disbursed Amount',
-                      'Status',
+                      t('finance.cycleDetailModal.colJobTitle', { defaultValue: 'Job Title' }),
+                      t('finance.cycleDetailModal.colRecipientType', {
+                        defaultValue: 'Recipient Type',
+                      }),
+                      t('finance.cycleDetailModal.colRecipientName', {
+                        defaultValue: 'Recipient Name',
+                      }),
+                      t('finance.cycleDetailModal.colGrossFare', { defaultValue: 'Gross Fare' }),
+                      t('finance.cycleDetailModal.colSharePercent', { defaultValue: 'Share %' }),
+                      t('finance.cycleDetailModal.colDisbursedAmount', {
+                        defaultValue: 'Disbursed Amount',
+                      }),
+                      t('finance.cycleDetailModal.colStatus', { defaultValue: 'Status' }),
                     ]}
                     headerClassNames={[
                       undefined,
@@ -1901,7 +2127,10 @@ export function FinancePage() {
                     {cycleLinesSort.sortedRows.length > 0 ? (
                       cycleLinesSort.sortedRows.map((line) => {
                         const recipientName = resolveCycleLineRecipient(line);
-                        const jobTitle = line.job?.title ?? line.jobTitle ?? 'Shipment';
+                        const jobTitle =
+                          line.job?.title ??
+                          line.jobTitle ??
+                          t('finance.cycles.shipmentFallback', { defaultValue: 'Shipment' });
 
                         return (
                           <tr key={line.id} className="border-t border-clox-border-soft text-xs hover:bg-clox-surface-alt/40 transition">
@@ -1942,7 +2171,9 @@ export function FinancePage() {
                     ) : (
                       <tr>
                         <td colSpan={7} className="px-4 py-6 text-center text-xs text-clox-faint">
-                          No settlement lines recorded for this cycle yet.
+                          {t('finance.cycleDetailModal.empty', {
+                            defaultValue: 'No settlement lines recorded for this cycle yet.',
+                          })}
                         </td>
                       </tr>
                     )}
@@ -1958,7 +2189,7 @@ export function FinancePage() {
                 size="sm"
                 onClick={() => setSelectedCycleId(null)}
               >
-                Close
+                {t('finance.cycleDetailModal.close', { defaultValue: 'Close' })}
               </Button>
             </div>
           </div>

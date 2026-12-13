@@ -70,6 +70,12 @@
     "heightLabel": "ऊँचाई (cm)",
     "licenceClassLabel": "लाइसेंस वर्ग",
     "licenceExpiryLabel": "लाइसेंस समाप्ति",
-    "vehicleClassLabel": "वाहन वर्ग"
+    "vehicleClassLabel": "वाहन वर्ग",
+    "dateInvalid": "मान्य समाप्ति तिथि दर्ज करें।",
+    "dgDocumentRequired": "कृपया इस लोड के लिए खतरनाक माल (DG) दस्तावेज़ अपलोड करें",
+    "dropoffAddressRequired": "ड्रॉप-ऑफ़ सड़क का पता दर्ज करें",
+    "dropoffSuburbRequired": "ड्रॉप-ऑफ़ सबर्ब दर्ज करें",
+    "pickupAddressRequired": "पिकअप सड़क का पता दर्ज करें",
+    "pickupSuburbRequired": "पिकअप सबर्ब दर्ज करें"
   }
 }

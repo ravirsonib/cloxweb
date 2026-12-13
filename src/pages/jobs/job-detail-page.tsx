@@ -200,6 +200,11 @@ export function JobDetailPage() {
       setAcceptMsg(
         `${res.mock ? t('jobs.paidAndLockedMock') : t('jobs.paidAndLocked')}${res.idempotentReplay ? ` · ${t('jobs.idempotentReplay')}` : ''}`,
       );
+      if (job.data?.requiresSiteInduction && !job.data?.siteInductionUrl) {
+        setEditInductionUrl('');
+        setEditInductionNotes(job.data.siteInductionNotes ?? '');
+        setEditInductionOpen(true);
+      }
     } else if (res.clientSecret && res.publishableKey) {
       // Always open pay sheet on accept (saved/default card or new card) — never silent lock.
       setAcceptMsg(
@@ -762,6 +767,63 @@ export function JobDetailPage() {
                   </Button>
                 ) : null}
               </div>
+              {j.assignment &&
+              j.requiresSiteInduction &&
+              !j.siteInductionUrl &&
+              j.status !== 'COMPLETED' &&
+              j.status !== 'CANCELLED' ? (
+                <div className="mt-3 rounded-clox-md border border-amber-300/70 bg-amber-50/70 p-3.5 dark:border-amber-800/60 dark:bg-amber-950/30">
+                  <p className="text-xs font-semibold text-clox-ink">
+                    {t('jobs.induction.postAcceptTitle', {
+                      defaultValue: 'Site induction required — share a link (optional)',
+                    })}
+                  </p>
+                  <p className="mt-0.5 text-xs text-clox-mute">
+                    {t('jobs.induction.postAcceptHint', {
+                      defaultValue:
+                        'If your site uses an online induction portal, paste the link below for the assigned driver. If induction is completed at the gate without a link, the driver can still mark induction done on their trip screen.',
+                    })}
+                  </p>
+                  <div className="mt-2.5 space-y-2">
+                    <Field
+                      className="mb-0"
+                      type="url"
+                      label={t('jobs.induction.urlOptionalLabel', {
+                        defaultValue: 'Site induction URL (optional, https://)',
+                      })}
+                      placeholder="https://site-induction.example.com.au/..."
+                      value={editInductionUrl}
+                      onChange={(e) => setEditInductionUrl(e.target.value)}
+                    />
+                    <Field
+                      className="mb-0"
+                      label={t('jobs.induction.notesLabel', {
+                        defaultValue: 'Site instructions / PPE (optional)',
+                      })}
+                      placeholder={t('jobs.induction.notesPlaceholder', {
+                        defaultValue: 'e.g. Bring hi-vis vest and steel-cap boots',
+                      })}
+                      value={editInductionNotes}
+                      onChange={(e) => setEditInductionNotes(e.target.value)}
+                    />
+                    <div className="flex justify-end">
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        disabled={updateInductionMutation.isPending || !editInductionUrl.trim()}
+                        onClick={() => updateInductionMutation.mutate()}
+                      >
+                        {updateInductionMutation.isPending
+                          ? t('saving', { defaultValue: 'Saving…' })
+                          : t('jobs.induction.sendLinkCta', {
+                              defaultValue: 'Send induction link to driver',
+                            })}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
               <dl className="mt-3 space-y-2">
                 {j.assignment
                   ? detailRow(
@@ -1201,8 +1263,10 @@ export function JobDetailPage() {
                           void (async () => {
                             try {
                               let feeLine = '';
+                              let totalChargeCents = p.amountIncGstCents;
                               try {
                                 const preview = await previewProposalCharge(id, p.id);
+                                totalChargeCents = preview.chargeIncGstCents;
                                 if (preview.feePercent > 0) {
                                   feeLine =
                                     preview.mode === 'EXCLUSIVE'
@@ -1233,9 +1297,12 @@ export function JobDetailPage() {
                                   amount: formatDollars(p.amountIncGstCents),
                                 })}`;
                               }
+                              const exGstCents = Math.round(totalChargeCents / 1.1);
+                              const gstCents = totalChargeCents - exGstCents;
+                              const gstSummary = `\nTax breakdown: ${formatDollars(exGstCents)} ex-GST + ${formatDollars(gstCents)} GST (10%) = ${formatDollars(totalChargeCents)} inc. GST`;
                               const ok = await confirm({
                                 title: t('confirm.acceptProposalTitle'),
-                                description: `${t('confirm.acceptProposalBody')}${feeLine}`,
+                                description: `${t('confirm.acceptProposalBody')}${feeLine}${gstSummary}`,
                                 confirmLabel: t('jobs.acceptAndCharge'),
                               });
                               if (ok) accept.mutate(p.id);
@@ -1403,7 +1470,9 @@ export function JobDetailPage() {
                 t('jobs.siteAccess.facilityLabel'),
                 formatFacilityLabel(j.siteFacility),
               )}
-              {j.siteInductionUrl || (j.stops ?? []).some((s) => Boolean(s.siteInductionUrl))
+              {j.requiresSiteInduction ||
+              j.siteInductionUrl ||
+              (j.stops ?? []).some((s) => Boolean(s.siteInductionUrl))
                 ? detailRow(
                     t('jobs.induction.detailLabel', { defaultValue: 'Site induction' }),
                     <div className="space-y-2">
@@ -1433,7 +1502,28 @@ export function JobDetailPage() {
                             </button>
                           ) : null}
                         </div>
-                      ) : null}
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <StatusPill tone="warn">
+                            {j.status === 'ASSIGNED' || j.status === 'IN_TRANSIT'
+                              ? 'Induction link needed for driver'
+                              : 'Required — share link after bid accept'}
+                          </StatusPill>
+                          {j.status !== 'COMPLETED' && j.status !== 'CANCELLED' ? (
+                            <button
+                              type="button"
+                              className="text-xs font-semibold text-clox-orange underline"
+                              onClick={() => {
+                                setEditInductionUrl('');
+                                setEditInductionNotes(j.siteInductionNotes ?? '');
+                                setEditInductionOpen((v) => !v);
+                              }}
+                            >
+                              {editInductionOpen ? t('cancel') : 'Add induction link'}
+                            </button>
+                          ) : null}
+                        </div>
+                      )}
                       {j.siteInductionNotes && !editInductionOpen ? (
                         <p className="text-xs text-clox-mute">{j.siteInductionNotes}</p>
                       ) : null}

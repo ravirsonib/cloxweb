@@ -66,7 +66,35 @@
     "breakTitle": "Change break status?",
     "breakBody": "This updates whether the driver is currently on break.",
     "submitComplianceTitle": "Submit for compliance review?",
-    "submitComplianceBody": "Ops will review your documents. You can update again only if they request more information."
+    "submitComplianceBody": "Ops will review your documents. You can update again only if they request more information.",
+    "approve": "Approve Request",
+    "approveAllBody": "This will approve all remaining unreviewed documents and activate all pending assets.",
+    "approveAllTitle": "Approve all assets?",
+    "approveDriverTitle": "Approve Driver?",
+    "approveScheduleBody": "Approve time-off for ${item.driver?.user?.name || 'this driver'} from ${formatDateTime(item.startAt)} to ${formatDateTime(item.endAt)}? The driver will be marked unavailable for job matching during this window.",
+    "approveScheduleTitle": "Approve Time-Off Request",
+    "approveVehicleTitle": "Approve Vehicle?",
+    "breakBodyEwd": "This updates your tracking and logs the status change in your work diary.",
+    "cancelJobBody": "Are you sure you want to cancel this job? All pending carrier proposals will be closed and vehicles/drivers will be released.",
+    "cancelJobTitle": "Cancel Job",
+    "confirmBlockout": "Create Block-out",
+    "createScheduleBody": "Block out schedule for ${selectedDrv?.user?.name || selectedDrv?.user?.email || 'selected driver'} from ${formatDateTime(start)} to ${formatDateTime(end)}? This will auto-approve the block-out.",
+    "createScheduleTitle": "Confirm Schedule Block-out",
+    "infoReasonPrompt": "Details requested for ${itemReasonModal.itemType} (${itemReasonModal.itemName}):",
+    "publishJobBodyWaiting": "If verification is still pending, we will keep this draft private and send you to onboarding. Carriers only see the job after Ops approves you and publish succeeds.",
+    "reject": "Reject",
+    "rejectAllBody": "This will reject all unreviewed documents in this case.",
+    "rejectAllTitle": "Reject all assets?",
+    "rejectDriverTitle": "Reject Driver?",
+    "rejectReasonPrompt": "Reason for rejecting ${itemReasonModal.itemType} (${itemReasonModal.itemName}):",
+    "rejectScheduleBody": "Reject time-off request for ${rejectTarget.driver?.user?.name || 'this driver'} with note: \"${rejectionReason.trim()}\"?",
+    "rejectScheduleTitle": "Reject Time-Off Request",
+    "rejectVehicleTitle": "Reject Vehicle?",
+    "requestInfoDriverTitle": "Request Info for Driver?",
+    "requestInfoVehicleTitle": "Request Info for Vehicle?",
+    "save": "Create Block-out",
+    "withdrawBidBody": "Are you sure you want to withdraw this bid? Your vehicle and driver reservation will be released immediately so they can be assigned to other jobs.",
+    "withdrawBidTitle": "Withdraw Bid"
   },
   "dash": "—",
   "errorTitle": "Something went wrong",
@@ -176,7 +204,11 @@
     "platformTitle": "CLOX Freight",
     "opsLiveApi": "Operations & Admin",
     "marketplaceLiveApi": "Freight Marketplace",
-    "signedIn": "Signed in"
+    "signedIn": "Signed in",
+    "bdeTeam": "Field Teams",
+    "disputes": "Disputes",
+    "fleetLiveMap": "Live Fleet Map",
+    "rateFloor": "Rate Floor"
   },
   "roles": {
     "SUPER_ADMIN": "Super Admin",
@@ -208,7 +240,10 @@
     "accountSuspendedTitle": "Account suspended",
     "accountDisabledTitle": "Account disabled",
     "accountSuspendedBody": "Your account was suspended. You have been signed out.",
-    "accountSuspendedReason": "Reason: {{reason}}"
+    "accountSuspendedReason": "Reason: {{reason}}",
+    "registerCarrierAria": "Register as a new carrier",
+    "registerSenderAria": "Register as a new sender",
+    "resendCode": "Resend code"
   },
   "pwa": {
     "updateReady": "A new version of CLOX is ready. Refresh to get the latest updates.",
@@ -261,12 +296,55 @@
     "surchargesTitle": "Surcharges",
     "surchargesHint": "Waiting time and mass-related charges",
     "accountTitle": "Account & sessions",
-    "accountHint": "Manage signed-in devices and payment details"
+    "accountHint": "Manage signed-in devices and payment details",
+    "carrierEarningsHint": "Track completed trip payouts and bank transfers.",
+    "carrierFleetHint": "Manage prime movers, trailers, RWC/COI compliance, and live map.",
+    "driverEwdHint": "WORK/REST log · fatigue countdown · roadside inspection PIN",
+    "driverEwdTitle": "Work diary",
+    "driverScheduleHint": "View rostered shifts and submit time-off requests.",
+    "manyShipmentsInTransit": "${inTransitJobs.length} shipments currently in transit",
+    "oneShipmentInTransit": "1 shipment currently in transit",
+    "postJobReadyHint": "Create a freight consignment and invite carrier bids.",
+    "postJobTitle": "Post a job",
+    "senderSpendHint": "Review freight outlay, GST tax credits, and payment status."
   },
   "ugc": {
     "translate": "Translate",
     "translating": "Translating…",
     "showOriginal": "Show original",
     "translateFailed": "Translation unavailable. Showing original."
+  },
+  "alternateEmail": "Alternate email",
+  "alternatePhone": "Alternate phone",
+  "cancel": "Cancel",
+  "close": "Close",
+  "common": {
+    "active": "Active",
+    "all": "All",
+    "cancel": "Cancel"
+  },
+  "delete": "Delete",
+  "dismiss": "Dismiss",
+  "edit": "Edit",
+  "errorGeneric": "Action failed",
+  "optional": "Optional",
+  "retry": "Retry",
+  "save": "Save Vehicle Class",
+  "selected": "selected",
+  "abnLookup": {
+    "enter11Digits": "Enter an 11-digit ABN before looking up.",
+    "invalidChecksum": "Invalid Australian Business Number (ATO Mod-89 checksum failed).",
+    "checksumValidOffline": "Valid 11-digit ABN checksum. Live ABR entity lookup activates automatically once ABR_GUID is configured.",
+    "verified": "ABR Verified: {{entityName}} ({{status}})",
+    "activeStatus": "Active",
+    "notActive": "ABN not active on the Australian Business Register.",
+    "lookingUp": "Looking up ABN…",
+    "cta": "Look up ABN (ABR)"
+  },
+  "localityPicker": {
+    "placeholder": "Quick-fill suburb or postcode (e.g. Mildura or 3500)…",
+    "searching": "Searching AU localities…",
+    "loadError": "Could not load suburbs right now. Enter suburb and postcode manually below.",
+    "empty": "No matching suburb or postcode."
   }
 }

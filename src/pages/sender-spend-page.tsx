@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import { LoadingBlock } from '@/components/status-blocks';
 import {
-  AnimatedNumber,
   Button,
   DataTable,
   InteractiveChart,
@@ -39,15 +38,17 @@ import {
 import { cn } from '@/lib/cn';
 import { CURRENCY_SYMBOL, formatDollars } from '@/lib/currency';
 import { formatDate } from '@/lib/datetime';
-import type { FinanceQuery } from '@/shared/types';
+import { AppRole, type FinanceQuery } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
 
-type PeriodOption = 'today' | 'week' | 'month' | '30d' | 'quarter' | 'year' | 'all';
+type PeriodOption = 'today' | 'week' | 'month' | 'quarter' | 'year' | 'all';
 
 export function SenderSpendPage() {
   const { t } = useTranslation();
   const toast = useToast();
+  const role = useAuthStore((s) => s.role);
   const displayName = useAuthStore((s) => s.displayName);
+  const isSender = role === AppRole.SENDER;
 
   const [period, setPeriod] = useState<PeriodOption>('month');
   const [exportingCsv, setExportingCsv] = useState(false);
@@ -74,6 +75,7 @@ export function SenderSpendPage() {
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['sender-finance', queryParams],
     queryFn: ({ signal }) => getSenderFinance(queryParams, { signal }),
+    enabled: isSender,
   });
 
   async function handleExportCsv() {
@@ -98,17 +100,19 @@ export function SenderSpendPage() {
     status: (r) => r.paymentStatus,
   });
 
-  // Chart data: Spend breakdown by shipment (never fabricate placeholder bars when empty)
+  // Chart data: Spend breakdown by shipment (chronological oldest -> newest left-to-right)
   const spendChartItems: ChartDataItem[] = useMemo(() => {
     if (!data?.jobSpendHistory || data.jobSpendHistory.length === 0) {
       return [];
     }
-    return data.jobSpendHistory.slice(0, 10).map((j, idx) => ({
+    return [...data.jobSpendHistory.slice(0, 10)].reverse().map((j, idx) => ({
       id: j.jobId || `job-${idx}`,
       label: j.jobTitle.length > 18 ? `${j.jobTitle.substring(0, 18)}…` : j.jobTitle,
       value: Math.round(j.totalPaidCents / 100),
     }));
   }, [data?.jobSpendHistory]);
+
+  if (!isSender) return <Navigate to="/" replace />;
 
   return (
     <div className="space-y-6 pb-12">
@@ -133,7 +137,7 @@ export function SenderSpendPage() {
           <p className="mt-0.5 text-xs text-clox-mute sm:text-sm">
             {t('finance.sender.subtitle', {
               defaultValue:
-                'Gross freight outlay, 10% Australian GST input tax credits, gate surcharges, and live escrow balances',
+                'Gross freight outlay, 10% Australian GST input tax credits, surcharges, and live payment holds',
             })}
           </p>
         </div>
@@ -146,7 +150,6 @@ export function SenderSpendPage() {
                 ['today', t('finance.periods.today', { defaultValue: 'Today' })],
                 ['week', t('finance.periods.week', { defaultValue: 'Week' })],
                 ['month', t('finance.periods.month', { defaultValue: 'Month' })],
-                ['30d', t('finance.periods.30d', { defaultValue: '30D' })],
                 ['quarter', t('finance.periods.quarter', { defaultValue: 'Quarter' })],
                 ['year', t('finance.periods.year', { defaultValue: 'Year' })],
                 ['all', t('finance.periods.all', { defaultValue: 'All' })],
@@ -235,11 +238,7 @@ export function SenderSpendPage() {
               </div>
             </div>
             <div className="mt-3 font-display text-2xl font-bold text-clox-ink sm:text-3xl">
-              <AnimatedNumber
-                value={Math.round(data.summary.totalSpendIncGstCents / 100)}
-                prefix={CURRENCY_SYMBOL}
-                formatter={(v) => v.toLocaleString()}
-              />
+              {formatDollars(data.summary.totalSpendIncGstCents)}
             </div>
             <div className="mt-2 flex items-center justify-between text-xs text-clox-mute">
               <span>
@@ -265,11 +264,7 @@ export function SenderSpendPage() {
               </div>
             </div>
             <div className="mt-3 font-display text-2xl font-bold text-clox-ink sm:text-3xl">
-              <AnimatedNumber
-                value={Math.round(data.summary.totalSpendExGstCents / 100)}
-                prefix={CURRENCY_SYMBOL}
-                formatter={(v) => v.toLocaleString()}
-              />
+              {formatDollars(data.summary.totalSpendExGstCents)}
             </div>
             <div className="mt-2 flex items-center justify-between text-xs text-clox-mute">
               <span>{t('finance.sender.netFreightSub', { defaultValue: 'Tax-exclusive base' })}</span>
@@ -290,36 +285,38 @@ export function SenderSpendPage() {
               </div>
             </div>
             <div className="mt-3 font-display text-2xl font-bold text-emerald-800 sm:text-3xl">
-              <AnimatedNumber
-                value={Math.round(data.summary.totalGstCents / 100)}
-                prefix={CURRENCY_SYMBOL}
-                formatter={(v) => v.toLocaleString()}
-              />
+              {formatDollars(data.summary.totalGstCents)}
             </div>
             <div className="mt-2 flex items-center justify-between text-xs text-clox-mute">
-              <span>{t('finance.sender.gstSub', { defaultValue: 'Claimable Input Credits' })}</span>
-              <span className="font-semibold text-emerald-700">
-                {t('finance.sender.atoCompliant', { defaultValue: 'ATO Compliant' })}
-              </span>
+              {data.gstRegistered ? (
+                <>
+                  <span>{t('finance.sender.gstSub', { defaultValue: 'Claimable Input Credits' })}</span>
+                  <span className="font-semibold text-emerald-700">
+                    {t('finance.sender.atoCompliant', { defaultValue: 'ATO Compliant' })}
+                  </span>
+                </>
+              ) : (
+                <span>
+                  {t('finance.sender.gstNotRegisteredNote', {
+                    defaultValue: '10% AU GST included (not GST-registered)',
+                  })}
+                </span>
+              )}
             </div>
           </div>
 
-          {/* 4. Active In-Escrow Funds */}
+          {/* 4. Active Payment Holds */}
           <div className="rounded-clox-md border border-clox-border bg-clox-surface p-5 shadow-clox-1 transition hover:shadow-clox-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-clox-mute">
-                {t('finance.sender.inEscrow', { defaultValue: 'In-Escrow (Live Transit)' })}
+                {t('finance.sender.inEscrow', { defaultValue: 'Protected Payment Hold (In Transit)' })}
               </span>
               <div className="rounded-full bg-sky-50 p-2 text-sky-600">
                 <Clock className="h-4 w-4" />
               </div>
             </div>
             <div className="mt-3 font-display text-2xl font-bold text-clox-ink sm:text-3xl">
-              <AnimatedNumber
-                value={Math.round(data.summary.inEscrowCents / 100)}
-                prefix={CURRENCY_SYMBOL}
-                formatter={(v) => v.toLocaleString()}
-              />
+              {formatDollars(data.summary.inEscrowCents)}
             </div>
             <div className="mt-2 flex items-center justify-between text-xs text-clox-mute">
               <span>
@@ -329,7 +326,7 @@ export function SenderSpendPage() {
                 })}
               </span>
               <span className="font-semibold text-sky-700">
-                {t('finance.sender.protectedEscrow', { defaultValue: 'Protected in escrow' })}
+                {t('finance.sender.protectedEscrow', { defaultValue: 'Protected payment hold' })}
               </span>
             </div>
           </div>
@@ -516,7 +513,7 @@ export function SenderSpendPage() {
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
                           <Clock className="h-3 w-3" />
-                          {t('finance.sender.inEscrowStatus', { defaultValue: 'In Escrow' })}
+                          {t('finance.sender.inEscrowStatus', { defaultValue: 'Payment Held' })}
                         </span>
                       )
                     ) : row.paymentStatus === 'FAILED' ? (

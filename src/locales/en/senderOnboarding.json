@@ -72,12 +72,17 @@
     "paymentStripeError": "Could not save the card. Check the details and try again.",
     "paymentMissingPm": "Stripe did not return a payment method. Try again.",
     "paymentMissingPublishable": "Stripe publishable key is missing on the server. Ask ops to set STRIPE_PUBLISHABLE_KEY.",
-    "confirmPaymentReady": "Save card & continue"
+    "confirmPaymentReady": "Save card & continue",
+    "localityQuickFillPlaceholder": "Quick-fill suburb or postcode (e.g. Melbourne or 3000)…",
+    "suspendedBody": "Your sender account is currently suspended and cannot publish live jobs. Please contact CLOX support or review your account status.",
+    "suspendedTitle": "Account suspended"
   },
   "senderRegister": {
     "title": "Sender registration",
     "subtitle": "Create a sender account to book loads.",
     "docsPrepHint": "Have handy for verification (PDF or clear photo): ABN & business/ID verification document (or Photo ID for personal accounts).",
-    "createAccount": "Create account"
+    "createAccount": "Create account",
+    "addAltContact": "Add alternate email or phone (optional)",
+    "signInExisting": "Sign in with this email instead →"
   }
 }

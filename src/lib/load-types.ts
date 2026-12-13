@@ -46,10 +46,11 @@ export const CLOX_LOAD_TYPES: readonly LoadTypeParentMeta[] = [
     defaultDesc: 'Cartons, pallets, retail stock, FMCG, general merchandise.',
     badgeTone: 'neutral',
     subtypes: [
-      sub('GENERAL', 'CARTONS', 'loadTypes.sub.general.cartons', 'Cartons'),
       sub('GENERAL', 'PALLETISED', 'loadTypes.sub.general.palletised', 'Palletised goods'),
-      sub('GENERAL', 'RETAIL_STOCK', 'loadTypes.sub.general.retailStock', 'Retail stock'),
-      sub('GENERAL', 'FMCG', 'loadTypes.sub.general.fmcg', 'FMCG'),
+      sub('GENERAL', 'CARTONS', 'loadTypes.sub.general.cartons', 'Loose cartons / boxes'),
+      sub('GENERAL', 'RETAIL_STOCK', 'loadTypes.sub.general.retailStock', 'Retail & warehouse stock'),
+      sub('GENERAL', 'FMCG', 'loadTypes.sub.general.fmcg', 'FMCG / dry grocery'),
+      sub('GENERAL', 'FURNITURE', 'loadTypes.sub.general.furniture', 'Furniture & bulky items'),
     ],
   },
   {

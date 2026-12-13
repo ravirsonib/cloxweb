@@ -651,7 +651,21 @@ export function isVehicleAdequateForJob(
   return isVehicleClassAdequate(offeredClass, weightMin, ranks);
 }
 
-/** Align with API carrier/sender ABN: strip spaces, then require 11 digits. */
+const ABN_MOD89_WEIGHTS = [10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19] as const;
+
+/** Official ATO Mod-89 ABN checksum validation. */
+export function isValidAbnChecksum(raw: string): boolean {
+  const digits = raw.replace(/\s/g, '');
+  if (!/^\d{11}$/.test(digits)) return false;
+  let sum = 0;
+  for (let i = 0; i < 11; i += 1) {
+    const d = Number(digits[i]) - (i === 0 ? 1 : 0);
+    sum += d * ABN_MOD89_WEIGHTS[i]!;
+  }
+  return sum % 89 === 0;
+}
+
+/** Align with API carrier/sender ABN: strip spaces, require 11 digits & valid ATO Mod-89 checksum. */
 export function abnSchema(requiredMessage: string, invalidMessage: string) {
   return z
     .string()
@@ -661,7 +675,11 @@ export function abnSchema(requiredMessage: string, invalidMessage: string) {
       z
         .string()
         .min(1, requiredMessage)
-        .regex(/^\d{11}$/, invalidMessage),
+        .regex(/^\d{11}$/, invalidMessage)
+        .refine(
+          isValidAbnChecksum,
+          'Enter a valid 11-digit Australian Business Number (ABN checksum invalid).',
+        ),
     );
 }
 

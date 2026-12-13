@@ -80,7 +80,11 @@
       "HR": "HR — Heavy Rigid",
       "HC": "HC — Heavy Combination (semi)",
       "MC": "MC — Multi Combination (B-double)"
-    }
+    },
+    "confirmFacePhoto": "Profile photo: {{file}}",
+    "facePhotoSkipped": "Not uploaded (optional)",
+    "facePhotoUploadHint": "Clear face photo so receivers can recognise you on delivery. Separate from your licence scan.",
+    "facePhotoUploadLabel": "Profile photo (optional)"
   },
   "driverInvite": {
     "missingToken": "Invalid or missing invite token.",
@@ -154,7 +158,9 @@
       "ROSTERED_OFF": "Rostered Day Off (RDO)",
       "PERSONAL": "Personal / Emergency",
       "OVERTIME_AVAILABLE": "Overtime / Priority Shift"
-    }
+    },
+    "confirmCancelBody": "Cancel your ${entry.type.replace(/_/g, ' ')} entry from ${formatDateTime(entry.startAt)} to ${formatDateTime(entry.endAt)}?",
+    "confirmRequestBody": "Request ${type.replace(/_/g, ' ')} from ${formatDateTime(start)} to ${formatDateTime(end)}? Your carrier must approve this before it takes effect."
   },
   "drivers": {
     "title": "Drivers",
@@ -232,7 +238,7 @@
     "reactivateSuccess": "Driver reactivated.",
     "reasonLabel": "Reason",
     "reasonPlaceholder": "e.g. Left company, licence issue",
-    "noteLabel": "Note (optional)",
+    "noteLabel": "Note:",
     "notePlaceholder": "Extra context for your records",
     "documents": "Documents",
     "documentsTitle": "Driver documents",
@@ -251,7 +257,7 @@
       "EN_ROUTE_PICKUP": "En route to pickup",
       "AT_PICKUP": "At pickup",
       "IN_TRANSIT": "In transit",
-      "AT_DROPOFF": "At dropoff",
+      "AT_DROPOFF": "At drop-off",
       "BREAKDOWN": "Breakdown"
     },
     "sectionsLabel": "Drivers sections",
@@ -271,6 +277,47 @@
     "moreActions": "More actions",
     "emptyFilteredTitle": "No drivers match your filters.",
     "emptyFilteredHint": "Try clearing the search or filter to see your full driver list.",
-    "clearFilters": "Clear filters"
+    "clearFilters": "Clear filters",
+    "btnAddSchedule": "+ Schedule Block-out",
+    "closeInvite": "Cancel",
+    "datesRequired": "Please provide both start and end date/time.",
+    "endAt": "End Date & Time",
+    "fleetScheduleSubtitle": "Review pending driver time-off requests or directly block out scheduled leave.",
+    "fleetScheduleTitle": "Fleet Driver Schedules & Time-Off",
+    "modalScheduleDesc": "Directly record planned leave or off-duty time for a driver. This will auto-approve the block-out.",
+    "modalScheduleTitle": "Schedule Driver Time-Off / Block-out",
+    "rejectionReasonLabel": "Rejection Reason",
+    "rejectionReasonPlaceholder": "e.g. Insufficient fleet coverage during this period",
+    "rejectionReasonRequired": "A rejection reason is required.",
+    "rejectModalDesc": "Provide a reason for rejecting ${rejectTarget.driver?.user?.name || 'this driver'}'s leave request:",
+    "rejectModalTitle": "Reject Time-Off Request",
+    "scheduleApprove": "Approve",
+    "scheduleApproved": "Time-off request approved",
+    "scheduleColActions": "Actions",
+    "scheduleColDates": "Time Window",
+    "scheduleColDriver": "Driver",
+    "scheduleColReason": "Reason / Note",
+    "scheduleColStatus": "Status",
+    "scheduleColType": "Type",
+    "scheduleCreated": "Schedule block-out created successfully",
+    "scheduleEmptyDesc": "No scheduled leaves, rostered off days, or time-off requests recorded for your fleet.",
+    "scheduleEmptyTitle": "No schedule entries found",
+    "scheduleReject": "Reject",
+    "scheduleRejected": "Time-off request rejected",
+    "selectDriver": "Driver",
+    "selectDriverPlaceholder": "Select a driver...",
+    "selectDriverRequired": "Please select a driver.",
+    "selectType": "Availability / Leave Type",
+    "startAt": "Start Date & Time",
+    "startBeforeEnd": "Start time must be before end time.",
+    "windowLabel": "Window:",
+    "typeLabel": "Type:",
+    "scheduleType": {
+      "ANNUAL_LEAVE": "Annual Leave",
+      "MEDICAL_LEAVE": "Medical / Sick Leave",
+      "ROSTERED_OFF": "Rostered Day Off (RDO)",
+      "PERSONAL": "Personal / Emergency",
+      "OVERTIME_AVAILABLE": "Overtime / Priority Shift"
+    }
   }
 }

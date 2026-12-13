@@ -1,9 +1,9 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { acceptDriverInvite, getErrorDetail, peekDriverInvite } from '@/lib/api';
 import { clearBrowserSession } from '@/lib/auth-session';
+import { formatEnumLabel } from '@/lib/status-tone';
 import { AppBootScreen } from '@/components/app-boot-screen';
 import { BrandLogo } from '@/components/brand-logo';
 import { Button, Notice } from '@/components/ui';
@@ -12,10 +12,6 @@ export function DriverInvitePage() {
   const { t } = useTranslation('common');
   const { token = '' } = useParams();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    void clearBrowserSession();
-  }, []);
 
   const peek = useQuery({
     queryKey: ['driver', 'invite', token],
@@ -85,7 +81,7 @@ export function DriverInvitePage() {
         <ul className="mt-6 space-y-1.5 text-sm text-clox-mute">
           <li>{t('driverInvite.emailLine', { email: data.email })}</li>
           <li>
-            {t('driverInvite.statusLabel')}: {data.status}
+            {t('driverInvite.statusLabel')}: {formatEnumLabel(data.status)}
             {data.expired ? ` · ${t('driverInvite.expired')}` : ''}
             {data.consumed ? ` · ${t('driverInvite.consumed')}` : ''}
           </li>

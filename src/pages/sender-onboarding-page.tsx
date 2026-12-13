@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
+import { AbnLookupButton } from '@/components/abn-lookup-button';
 import { AuLocalityPicker } from '@/components/au-locality-picker';
 import {
   getErrorDetail,
@@ -179,7 +180,7 @@ export function SenderOnboardingPage() {
         </Notice>
       ) : null}
 
-      {resumeJobHref && step !== 'active' ? (
+      {resumeJobHref && step !== 'complete' ? (
         <Notice tone="info" className="mt-4">
           {t('senderOnboarding.resumeJobHint', {
             defaultValue:
@@ -457,13 +458,23 @@ function AccountStep({
         {...form.register('legalName')}
       />
       {accountType === 'BUSINESS' ? (
-        <Field
-          label={t('abn')}
-          required
-          inputMode="numeric"
-          error={form.formState.errors.abn?.message}
-          {...form.register('abn')}
-        />
+        <>
+          <Field
+            label={t('abn')}
+            required
+            inputMode="numeric"
+            error={form.formState.errors.abn?.message}
+            {...form.register('abn')}
+          />
+          <AbnLookupButton
+            abn={form.watch('abn') ?? ''}
+            onResolved={(res) => {
+              if (res.valid && res.entityName) {
+                form.setValue('legalName', res.entityName, { shouldDirty: true, shouldValidate: true });
+              }
+            }}
+          />
+        </>
       ) : null}
       {mutation.isError ? (
         <Notice tone="error" className="mb-4">
@@ -744,7 +755,10 @@ function DocumentsStep({
     <div className="mt-8 space-y-4">
       <h2 className="text-lg font-semibold">{t('senderOnboarding.docsTitle')}</h2>
       <p className="text-sm text-clox-mute">
-        {t('senderOnboarding.docsRequired', { docType })}
+        {t('senderOnboarding.docsRequired', {
+          docType:
+            docType === 'GOVERNMENT_ID' ? 'Government Photo ID' : 'ABN Registration Extract',
+        })}
       </p>
       <FileInput
         className="mb-0"

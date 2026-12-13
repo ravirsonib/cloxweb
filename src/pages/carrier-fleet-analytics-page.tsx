@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { Navigate } from 'react-router-dom';
 import { BarChart3, Download, Gauge, ListTree, Receipt, Rocket, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
+import { AppRole } from '@/shared/types';
+import { useAuthStore } from '@/stores/auth-store';
 import { FleetCostBreakdownModal } from '@/components/fleet-cost-breakdown-modal';
 import {
   FleetLogCostModal,
@@ -65,6 +68,12 @@ function vehicleStatusTone(status: string): StatusPillTone {
 }
 
 export function CarrierFleetAnalyticsPage() {
+  const role = useAuthStore((s) => s.role);
+  if (role !== AppRole.TRANSPORT_COMPANY) return <Navigate to="/" replace />;
+  return <CarrierFleetAnalyticsContent />;
+}
+
+function CarrierFleetAnalyticsContent() {
   const { t } = useTranslation('common');
   const toast = useToast();
   const queryClient = useQueryClient();

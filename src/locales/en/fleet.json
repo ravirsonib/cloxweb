@@ -3,7 +3,7 @@
     "title": "Fleet",
     "subtitle": "Vehicles registered for marketplace matching and bids.",
     "capabilitiesTitle": "Fleet Capabilities & Load Types",
-    "capabilitiesSubtitle": "Specialized equipment and certifications supported across your fleet.",
+    "capabilitiesSubtitle": "Specialised equipment and certifications supported across your fleet.",
     "manageCapabilities": "Manage Capabilities",
     "saveCapabilities": "Save Capabilities",
     "capabilitiesSaved": "Fleet capabilities updated successfully.",
@@ -20,7 +20,7 @@
     "editCapacityLocked": "This vehicle is on an active trip. You can still update label and registration; change class or masses after reassign or complete.",
     "rwcLabel": "Certificate of Inspection (COI)",
     "rwcHint": "Official state heavy-vehicle safety certificate only (QLD COI / VIC RWC / NSW HVIS) — not a private mechanic report. One active certificate per unit.",
-    "editRwcHint": "Upload any incomplete unit COI certificates here (e.g. Trailer 2 on a B-double). Existing valid certificates stay locked unless replaced.",
+    "editRwcHint": "Upload any incomplete unit COI certificates here (e.g. Trailer B on a B-double). Existing valid certificates stay locked unless replaced.",
     "rwcRequiredError": "Select a COI certificate file before adding the vehicle.",
     "rwcRequiredOnEditError": "Select a COI certificate file for the prime vehicle — current upload is incomplete.",
     "rwcUpload": "Upload COI",
@@ -30,7 +30,7 @@
     "rwcMissingBanner": "One or more vehicles are missing a valid COI on every required unit. Upload per unit before bidding or reactivate.",
     "multiUnitHint": "Articulated combinations need a registration and COI certificate for the prime vehicle and each trailer.",
     "primeVehicleSectionTitle": "1. Prime Vehicle Details & COI",
-    "primeRegoLabel": "Prime Vehicle Registration",
+    "primeRegoLabel": "Vehicle Registration",
     "trailersSectionTitle": "2. Trailer Details & COI Certificates",
     "coiStateHelper": "Certificate of Inspection (COI) required — upload your official state heavy-vehicle certificate (QLD COI / VIC RWC / NSW HVIS). One active certificate per unit.",
     "coiOnFileStatus": "{{unit}} COI on file ({{state}})",
@@ -70,7 +70,7 @@
     "capTailLiftHint": "Hydraulic lift vehicles",
     "capCurtainsider": "Curtainsider / Tautliner",
     "capCurtainsiderHint": "Side-loading weather protection",
-    "noSpecialCaps": "No specialized equipment enabled yet.",
+    "noSpecialCaps": "No specialised equipment enabled yet.",
     "toggleCapsHint": "Turn on equipment and load types your fleet can handle:",
     "vehicleHasDg": "This vehicle is licensed for Dangerous Goods (DG)",
     "dgDocLabel": "Vehicle Dangerous Goods (DG) licence document",
@@ -164,7 +164,22 @@
       },
       "uploadRwcCta": "Upload RWC",
       "logServiceCta": "Log service"
-    }
+    },
+    "activeCount": "{{count}} active",
+    "activeVehiclesHeading": "Active trips",
+    "hasMezzanineFloorLabel": "Equipped with Mezzanine Floor (Mezz Decks)",
+    "liveMapSubtitle": "Real-time positions for your active trips. Click a truck to inspect its route and stops.",
+    "liveMapTitle": "Live Fleet Map",
+    "loadingLiveMap": "Loading live fleet map…",
+    "mezzanineFloorHint": "Internal second steel deck for double-stacked non-crushable pallets under 4.3 m.",
+    "mezzanineFloorLabel": "Mezzanine Floor (Mezz Decks)",
+    "noActiveTrips": "No active trips on the road right now. Once a driver starts a trip, their truck will appear here live.",
+    "trailerBodyStandard": "Standard / Any",
+    "trailerBodyTypeHint": "Required to bid on jobs specifying Tautliner, Pantech, or Drop-Deck.",
+    "trailerBodyTypeLabel": "Trailer Body Type (Semi / B-Double)",
+    "trailerBodyTypeNone": "Standard / Not specified",
+    "vehicleCreateLookupFailed": "Vehicle was saved but could not be matched for document upload. Refresh the fleet list and upload RWC from the row actions.",
+    "viewRego": "View Rego"
   },
   "fleetAnalytics": {
     "title": "Fleet+ Analytics",
@@ -283,7 +298,8 @@
       "leastIdle": "Least idle",
       "mostProfitable": "Most profitable",
       "hint": "Tap a suggestion to assign that vehicle."
-    }
+    },
+    "upgradeSuccess": "Fleet+ ${tier} activated."
   },
   "adminVehicleClasses": {
     "freightRatesTitle": "Freight rates (AUD, ex-GST guidance → Ops quote)",

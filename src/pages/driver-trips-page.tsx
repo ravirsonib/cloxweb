@@ -50,6 +50,7 @@ import { CurrentStopCard, RunSheetTimeline } from '@/features/trips/DriverRunShe
 import { cn } from '@/lib/cn';
 import { formatDollars } from '@/lib/currency';
 import { formatDateTime } from '@/lib/datetime';
+import { formatEnumLabel } from '@/lib/status-tone';
 import { inductionStatusLabel, inductionStatusTone } from '@/lib/site-induction';
 import { fileToCompressedJpegDataUrl } from '@/lib/image-data-url';
 import {
@@ -115,11 +116,15 @@ export function DriverTripsPage() {
     enabled: role === AppRole.DRIVER,
   });
 
-  const handleQuickRunSheet = async (tripId: string, jobId: string) => {
+  const handleQuickTripDoc = async (
+    tripId: string,
+    jobId: string,
+    kind: 'run-sheet' | 'ewd',
+  ) => {
     setDownloadingTripId(tripId);
     try {
-      const blob = await fetchTripDocumentBlob(tripId, 'run-sheet');
-      downloadBlob(blob, `CLOX-run-sheet-${jobId.slice(0, 8)}.pdf`);
+      const blob = await fetchTripDocumentBlob(tripId, kind);
+      downloadBlob(blob, `CLOX-${kind}-${jobId.slice(0, 8)}.pdf`);
     } catch (err) {
       toast.error(getErrorDetail(err));
     } finally {
@@ -161,7 +166,7 @@ export function DriverTripsPage() {
                   {tripItem.job?.title ?? tripItem.jobId.slice(0, 8)}
                 </p>
                 <p className="mt-1 font-mono text-xs text-clox-mute">
-                  {tripItem.status}
+                  {formatEnumLabel(tripItem.status)}
                   {tripItem.startedAt &&
                   tripItem.status !== 'COMPLETED' &&
                   tripItem.status !== 'CANCELLED'
@@ -191,22 +196,41 @@ export function DriverTripsPage() {
                     </StatusPill>
                   </div>
                 ) : null}
-                {tripItem.status === 'COMPLETED' && tripItem.runSheetStorageKey ? (
-                  <div className="mt-3 border-t border-clox-border-soft pt-2">
-                    <button
-                      type="button"
-                      disabled={downloadingTripId === tripItem.id}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        void handleQuickRunSheet(tripItem.id, tripItem.jobId);
-                      }}
-                      className="text-xs font-semibold text-clox-orange hover:underline disabled:opacity-50"
-                    >
-                      {downloadingTripId === tripItem.id
-                        ? t('loading')
-                        : `📄 ${t('trips.downloadRunSheetShort', { defaultValue: 'Download Run Sheet (PDF)' })}`}
-                    </button>
+                {tripItem.status === 'COMPLETED' &&
+                (tripItem.runSheetStorageKey || tripItem.ewdStorageKey) ? (
+                  <div className="mt-3 flex flex-wrap gap-3 border-t border-clox-border-soft pt-2">
+                    {tripItem.runSheetStorageKey ? (
+                      <button
+                        type="button"
+                        disabled={downloadingTripId === tripItem.id}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          void handleQuickTripDoc(tripItem.id, tripItem.jobId, 'run-sheet');
+                        }}
+                        className="text-xs font-semibold text-clox-orange hover:underline disabled:opacity-50"
+                      >
+                        {downloadingTripId === tripItem.id
+                          ? t('loading')
+                          : `📄 ${t('trips.downloadRunSheetShort', { defaultValue: 'Download Run Sheet (PDF)' })}`}
+                      </button>
+                    ) : null}
+                    {tripItem.ewdStorageKey ? (
+                      <button
+                        type="button"
+                        disabled={downloadingTripId === tripItem.id}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          void handleQuickTripDoc(tripItem.id, tripItem.jobId, 'ewd');
+                        }}
+                        className="text-xs font-semibold text-clox-orange hover:underline disabled:opacity-50"
+                      >
+                        {downloadingTripId === tripItem.id
+                          ? t('loading')
+                          : `📄 ${t('trips.downloadEwdShort', { defaultValue: 'Download EWD Log (PDF)' })}`}
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
               </Link>
@@ -404,8 +428,10 @@ export function DriverTripDetailPage() {
         lastWatchPingRef.current = { atMs: now, lat, lng };
         void tripLocation(tripId, lat, lng)
           .then((res) => {
-            const gf = (res as { geofence?: { entered?: boolean; inside?: boolean } })?.geofence;
-            if (gf?.entered || gf?.inside === false) {
+            const gf = (res as {
+              geofence?: { entered?: boolean; exited?: boolean; inside?: boolean };
+            })?.geofence;
+            if (gf?.entered || gf?.exited) {
               void qc.invalidateQueries({ queryKey: ['trips', tripId] });
               void qc.invalidateQueries({ queryKey: ['trips', 'mine'] });
             }
@@ -449,6 +475,10 @@ export function DriverTripDetailPage() {
     setLocalPhotoPreviews([]);
     setRemoteSignatureUrl(null);
     setRemotePhotoUrls([]);
+    setSignerName('');
+    setAttestPresent(false);
+    setOdometerEndKm('');
+    setHasSignatureStroke(false);
     for (const url of activeBlobUrlsRef.current) URL.revokeObjectURL(url);
     activeBlobUrlsRef.current = [];
   }, [tripId, previewStopId]);
@@ -1007,7 +1037,7 @@ export function DriverTripDetailPage() {
           defaultValue: 'Site induction marked as completed.',
         }),
       );
-      await qc.invalidateQueries({ queryKey: ['trips', 'driver', tripId] });
+      await qc.invalidateQueries({ queryKey: ['trips', tripId] });
       await qc.invalidateQueries({ queryKey: ['trips', 'mine'] });
     },
     onError: (e) => reportTripError(e),
@@ -1184,6 +1214,7 @@ export function DriverTripDetailPage() {
         pod: `CLOX-pod-${tripId.slice(0, 8)}.pdf`,
         'tax-invoice': `CLOX-tax-invoice-${tripId.slice(0, 8)}.pdf`,
         'run-sheet': `CLOX-run-sheet-${tripId.slice(0, 8)}.pdf`,
+        ewd: `CLOX-ewd-${tripId.slice(0, 8)}.pdf`,
       };
       downloadBlob(blob, names[kind]);
     },
@@ -1597,6 +1628,8 @@ export function DriverTripDetailPage() {
       </ul>
 
       {tripData.siteAccess?.inductionUrl ||
+      tripData.job?.requiresSiteInduction ||
+      Boolean(tripData.inductionStatus) ||
       (tripData.job?.stops ?? []).some((s) => Boolean(s.siteInductionUrl)) ? (
         <div className="mt-4 rounded-clox-md border border-clox-border bg-clox-surface p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1652,6 +1685,23 @@ export function DriverTripDetailPage() {
               </a>
               {tripData.driverInductionConfirmedAt && tripData.driverInductionReference ? (
                 <span className="font-mono text-xs text-clox-mute">
+                  {t('jobs.induction.refPrefix', { defaultValue: 'Ref:' })}{' '}
+                  {tripData.driverInductionReference}
+                </span>
+              ) : null}
+            </div>
+          ) : (tripData.job?.stops ?? []).every((s) => !s.siteInductionUrl) ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-clox-mute">
+              {!tripData.driverInductionConfirmedAt ? (
+                <span>
+                  {t('jobs.induction.gateOnlyHint', {
+                    defaultValue:
+                      'Complete site induction at the gate or as instructed, then mark it done below.',
+                  })}
+                </span>
+              ) : null}
+              {tripData.driverInductionConfirmedAt && tripData.driverInductionReference ? (
+                <span className="font-mono">
                   {t('jobs.induction.refPrefix', { defaultValue: 'Ref:' })}{' '}
                   {tripData.driverInductionReference}
                 </span>
@@ -2431,7 +2481,7 @@ export function DriverTripDetailPage() {
 
       <RunSheetTimeline stops={runSheet} tripStarted={Boolean(tripData.startedAt)} />
 
-      {tripData.runSheetStorageKey || tripData.podStorageKey ? (
+      {tripData.runSheetStorageKey || tripData.ewdStorageKey || tripData.podStorageKey ? (
         <Notice
           tone="info"
           className="mt-6"
@@ -2456,6 +2506,18 @@ export function DriverTripDetailPage() {
                 onClick={() => downloadDocMutation.mutate('run-sheet')}
               >
                 📄 {t('trips.downloadRunSheet', { defaultValue: 'Download Official Run Sheet (PDF)' })}
+              </Button>
+            ) : null}
+            {tripData.ewdStorageKey ? (
+              <Button
+                type="button"
+                variant="cta"
+                size="sm"
+                className="text-xs"
+                disabled={downloadDocMutation.isPending}
+                onClick={() => downloadDocMutation.mutate('ewd')}
+              >
+                📄 {t('trips.downloadEwd', { defaultValue: 'Download EWD Work Diary (PDF)' })}
               </Button>
             ) : null}
             {tripData.podStorageKey ? (

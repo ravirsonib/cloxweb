@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { FileText, ShieldCheck } from 'lucide-react';
+import { ChevronDown, ChevronUp, FileText, ShieldCheck } from 'lucide-react';
 import { z } from 'zod';
 import {
   checkFleetDriversBid,
@@ -168,10 +168,25 @@ export function MarketBoardPage() {
   const [inductionReference, setInductionReference] = useState('');
 
   const [statusFilter, setStatusFilter] = useState<MarketFilter>('all');
+  const [showNearMatches, setShowNearMatches] = useState(false);
+  const [expandedJobIds, setExpandedJobIds] = useState<Record<string, boolean>>({});
   const [viewMode, setViewMode] = useDataViewMode('market', 'list');
   const toast = useToast();
 
-  const marketJobs = useMemo(() => {
+  const toggleJobExpanded = (id: string) => {
+    setExpandedJobIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const formatVehicleClassName = (code: string | null | undefined) => {
+    if (!code) return 'Any suitable vehicle';
+    const hit = vehicleClassesMeta.data?.classes?.find(
+      (c) => c.code.toUpperCase() === code.toUpperCase(),
+    );
+    if (hit?.name) return hit.name;
+    return code.replace(/_/g, ' ');
+  };
+
+  const allBoardJobs = useMemo(() => {
     const seen = new Set<string>();
     const out: MarketBoardJob[] = [];
     for (const job of board.data?.jobs ?? []) {
@@ -181,6 +196,19 @@ export function MarketBoardPage() {
     }
     return out;
   }, [board.data?.jobs]);
+
+  const nearMatchCount = useMemo(
+    () => allBoardJobs.filter((j) => j.matchStatus === 'NEAR_MATCH').length,
+    [allBoardJobs],
+  );
+
+  const marketJobs = useMemo(
+    () =>
+      showNearMatches
+        ? allBoardJobs
+        : allBoardJobs.filter((j) => j.matchStatus !== 'NEAR_MATCH'),
+    [allBoardJobs, showNearMatches],
+  );
   const filterCounts = useMemo(
     () => countByBucket(marketJobs, marketBucket, MARKET_FILTERS),
     [marketJobs],
@@ -724,24 +752,57 @@ export function MarketBoardPage() {
         </Notice>
       ) : null}
 
-      {!marketJobs?.length ? (
+      {!allBoardJobs.length ? (
         <div className="mt-6">
           <EmptyBlock title={t('market.emptyTitle')} description={t('market.emptyHint')} />
         </div>
       ) : (
         <>
-          <StatusFilterChips
-            className="mt-4"
-            options={MARKET_FILTERS}
-            value={statusFilter}
-            counts={filterCounts}
-            onChange={setStatusFilter}
-            getLabel={(key) => t(`market.filter.${key}`)}
-            aria-label={t('market.filterLabel')}
-          />
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <StatusFilterChips
+              options={MARKET_FILTERS}
+              value={statusFilter}
+              counts={filterCounts}
+              onChange={setStatusFilter}
+              getLabel={(key) => t(`market.filter.${key}`)}
+              aria-label={t('market.filterLabel')}
+            />
+            {nearMatchCount > 0 ? (
+              <button
+                type="button"
+                aria-pressed={showNearMatches}
+                onClick={() => setShowNearMatches((v) => !v)}
+                className={cn(
+                  'rounded-full border px-3 py-1 text-xs font-semibold transition',
+                  showNearMatches
+                    ? 'border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200'
+                    : 'border-clox-border bg-clox-surface text-clox-mute hover:border-clox-orange hover:text-clox-ink',
+                )}
+              >
+                {showNearMatches
+                  ? `Showing near-match jobs (${nearMatchCount})`
+                  : `Show near-match jobs (${nearMatchCount})`}
+              </button>
+            ) : null}
+          </div>
 
           {filteredJobs.length === 0 ? (
-            <p className="mt-6 text-sm text-clox-faint">{t('market.emptyFilter')}</p>
+            <div className="mt-6 rounded-clox-md border border-clox-border bg-clox-surface p-5 text-sm text-clox-mute">
+              <p>
+                {!showNearMatches && nearMatchCount > 0
+                  ? `No bid-ready jobs match your current active fleet and drivers right now. ${nearMatchCount} near-match job(s) are available in your region.`
+                  : t('market.emptyFilter')}
+              </p>
+              {!showNearMatches && nearMatchCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setShowNearMatches(true)}
+                  className="mt-2 text-xs font-semibold text-clox-orange hover:underline"
+                >
+                  View near-match jobs ({nearMatchCount}) →
+                </button>
+              ) : null}
+            </div>
           ) : (
             <>
               <DataCardList
@@ -771,223 +832,393 @@ export function MarketBoardPage() {
                           j.billableHours > 0
                         ? `$${(netPayoutCents / 100 / j.billableHours).toFixed(2)}/hr`
                         : null;
+                  const isNearMatch = j.matchStatus === 'NEAR_MATCH';
+                  const isExpanded = Boolean(expandedJobIds[j.id]);
+                  const pickupStop = j.stops?.find((s) => s.stopType === 'PICKUP');
+                  const dropoffStop = [...(j.stops ?? [])].reverse().find((s) => s.stopType === 'DROPOFF');
+                  const originLabel = pickupStop?.suburb
+                    ? `${pickupStop.suburb}${pickupStop.state ? `, ${pickupStop.state}` : ''}`
+                    : (j.title?.split('→')[0]?.trim() || 'Origin');
+                  const destinationLabel = dropoffStop?.suburb
+                    ? `${dropoffStop.suburb}${dropoffStop.state ? `, ${dropoffStop.state}` : ''}`
+                    : (j.title?.split('→')[1]?.trim() || 'Destination');
+                  const toggleCardDetails = () => {
+                    setExpandedJobIds((prev) => ({ ...prev, [j.id]: !prev[j.id] }));
+                    if (!isNearMatch) setJobId(j.id);
+                  };
                   return (
                     <div className="space-y-3">
                     <div
                       role="button"
                       tabIndex={0}
                       className={cn(
-                        'h-full w-full cursor-pointer rounded-clox-md border p-4 text-left shadow-clox-1 transition',
-                        statusAccentClass(tone),
-                        selected
-                          ? 'border-clox-orange ring-2 ring-clox-orange/30'
-                          : 'hover:border-clox-orange',
+                        'h-full w-full rounded-clox-md border bg-clox-surface p-4 text-left shadow-clox-1 transition-all duration-150',
+                        statusAccentClass(isNearMatch ? 'neutral' : tone),
+                        isNearMatch
+                          ? 'opacity-90 border-dashed cursor-pointer hover:border-amber-400'
+                          : 'cursor-pointer hover:border-clox-orange hover:shadow-clox-2',
+                        selected && !isNearMatch
+                          ? 'border-clox-orange ring-2 ring-clox-orange/25'
+                          : 'border-clox-border',
                       )}
-                      onClick={() => setJobId(j.id)}
+                      onClick={toggleCardDetails}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
-                          setJobId(j.id);
+                          toggleCardDetails();
                         }
                       }}
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-semibold text-clox-ink">
-                            {j.title ?? j.id.slice(0, 8)}
+                      {/* Clean 4-field executive summary: Origin, Destination, Distance, Price */}
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] sm:items-center">
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-clox-faint">
+                            Origin
                           </p>
-                          <StatusPill tone={tone}>{t(`market.bucket.${bucket}`)}</StatusPill>
-                          {j.requiresDg ? (
-                            <StatusPill tone="warn">DG</StatusPill>
-                          ) : null}
-                          {j.requiredTrailerBodyType ? (
-                            <StatusPill tone="warn">
-                              {formatTrailerRequirementBadge(j.requiredTrailerBodyType)}
-                            </StatusPill>
-                          ) : null}
-                          {j.requiresMezzanineFloor ? (
-                            <StatusPill tone="warn">
-                              {t('market.mezzanineRequiredBadge', {
-                                defaultValue: 'Mezzanine required',
-                              })}
-                            </StatusPill>
-                          ) : null}
+                          <p className="mt-0.5 truncate font-display text-sm font-bold text-clox-ink sm:text-base">
+                            {originLabel}
+                          </p>
                         </div>
-                        {netPayoutCents != null ? (
-                          <div className="flex flex-wrap items-center gap-1.5 text-right font-mono text-xs">
-                            <span className="font-semibold text-clox-ink">
-                              {formatDollars(netExGstCents ?? netPayoutCents)} ex GST
-                            </span>
-                            <span className="text-clox-mute">
-                              ({formatDollars(netPayoutCents)} inc GST)
-                            </span>
-                            {unitRateLabel ? (
-                              <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-sans text-[11px] font-semibold text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
-                                {unitRateLabel}
+
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-clox-faint">
+                            Destination
+                          </p>
+                          <p className="mt-0.5 truncate font-display text-sm font-bold text-clox-ink sm:text-base">
+                            {destinationLabel}
+                          </p>
+                        </div>
+
+                        <div className="sm:px-3 sm:text-right">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-clox-faint">
+                            Distance
+                          </p>
+                          <p className="mt-0.5 font-mono text-sm font-semibold text-clox-ink">
+                            {j.routeDistanceKm != null && j.routeDistanceKm > 0
+                              ? `${Math.round(j.routeDistanceKm).toLocaleString()} km`
+                              : '—'}
+                          </p>
+                        </div>
+
+                        <div className="sm:min-w-[8.5rem] sm:text-right">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-clox-faint">
+                            {j.alreadyBid
+                              ? t('market.card.yourBid', { defaultValue: 'Your Bid' })
+                              : t('market.card.estPayout', { defaultValue: 'Est. Payout' })}
+                          </p>
+                          {netPayoutCents != null ? (
+                            <p className="mt-0.5 font-mono text-base font-bold text-clox-ink">
+                              {formatDollars(netPayoutCents)}{' '}
+                              <span className="text-[10px] font-normal text-clox-mute">
+                                {t('market.card.incGst', { defaultValue: 'inc GST' })}
+                              </span>
+                            </p>
+                          ) : (
+                            <p className="mt-0.5 font-mono text-sm text-clox-mute">—</p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Expanded job details — revealed on click */}
+                      {isExpanded ? (
+                        <div
+                          className="mt-4 space-y-3 border-t border-clox-border/80 pt-3.5 text-xs"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <StatusPill tone={isNearMatch ? 'warn' : tone}>
+                                {isNearMatch
+                                  ? t('market.card.nearMatch', { defaultValue: 'Near match' })
+                                  : t(`market.bucket.${bucket}`)}
+                              </StatusPill>
+                              {j.requiresDg ? <StatusPill tone="warn">DG</StatusPill> : null}
+                              {j.requiresReefer ? (
+                                <StatusPill tone="info">
+                                  {t('market.card.reefer', { defaultValue: 'Reefer' })}
+                                </StatusPill>
+                              ) : null}
+                              {j.requiredTrailerBodyType ? (
+                                <StatusPill tone="warn">
+                                  {formatTrailerRequirementBadge(j.requiredTrailerBodyType)}
+                                </StatusPill>
+                              ) : null}
+                              {j.requiresMezzanineFloor ? (
+                                <StatusPill tone="warn">
+                                  {t('market.mezzanineRequiredBadge', {
+                                    defaultValue: 'Mezzanine required',
+                                  })}
+                                </StatusPill>
+                              ) : null}
+                              {j.hasSiteInduction || j.siteInductionUrl ? (
+                                <StatusPill tone="info">
+                                  {t('market.card.siteInductionRequired', {
+                                    defaultValue: 'Site induction required',
+                                  })}
+                                </StatusPill>
+                              ) : null}
+                              {unitRateLabel ? (
+                                <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-sans text-[11px] font-semibold text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
+                                  {unitRateLabel}
+                                </span>
+                              ) : null}
+                            </div>
+                            {netExGstCents != null ? (
+                              <span className="font-mono text-[11px] text-clox-mute">
+                                {formatDollars(netExGstCents)}{' '}
+                                {t('market.card.exGst', { defaultValue: 'ex GST' })}
                               </span>
                             ) : null}
                           </div>
-                        ) : null}
-                      </div>
-                      <p className="mt-0.5 font-mono text-[11px] text-clox-faint">
-                        {t('market.jobRef', { id: j.id.slice(0, 8) })}
-                        {j.publishedAt
-                          ? ` · ${formatDateTime(j.publishedAt)}`
-                          : ''}
-                        {j.pickupAt
-                          ? ` · ${t('market.pickupAt', {
-                              when: formatLocationDateTime(
-                                j.pickupAt,
-                                j.stops?.find((s) => s.stopType === 'PICKUP')?.state,
-                              ),
-                            })}`
-                          : ''}
-                      </p>
-                      <p className="mt-1 font-mono text-xs text-clox-mute">
-                        {j.stopsSummary} · min {j.minVehicleClass}
-                        {j.deadWeightKg != null ? ` · ${j.deadWeightKg}kg` : ''}
-                        {j.lengthCm != null && j.widthCm != null && j.heightCm != null
-                          ? ` · ${j.lengthCm}×${j.widthCm}×${j.heightCm}cm`
-                          : ''}
-                        {j.chargeableWeightKg != null
-                          ? ` · ${t('market.weightKg', { kg: j.chargeableWeightKg })}`
-                          : ''}
-                        {j.loadProfile?.peakOnboardKg != null
-                          ? ` · ${t('market.peakOnboardKg', {
-                              defaultValue: 'peak {{kg}} kg onboard',
-                              kg: j.loadProfile.peakOnboardKg,
-                            })}`
-                          : ''}
-                        {j.requiresDg ? ` ${t('market.dgSuffix')}` : ''}
-                        {j.routeFatigueBreakMinutes > 0
-                          ? ` ${t('market.fatigueSuffix', { minutes: j.routeFatigueBreakMinutes })}`
-                          : ''}
-                        {j.alreadyBid && j.myNetToCarrierCents != null
-                          ? ` ${t('market.yourBidNetApprox', {
-                              amount: formatDollars(j.myNetToCarrierCents),
-                              defaultValue: '· your payout ~{{amount}}',
-                            })}`
-                          : j.displayNetToCarrierCents != null
-                            ? ` ${t('market.netApprox', {
-                                amount: formatDollars(j.displayNetToCarrierCents),
-                              })}`
-                            : j.estimateNetToCarrierCents != null
-                              ? ` ${t('market.netApprox', {
-                                  amount: formatDollars(j.estimateNetToCarrierCents),
-                                })}`
-                              : ''}
-                        {j.rescueDiscountPercent != null && j.rescueDiscountPercent > 0
-                          ? ` · ${t('market.rescueDiscount', { percent: j.rescueDiscountPercent })}`
-                          : ''}
-                        {j.minBidNetToCarrierCents != null
-                          ? ` · ${t('market.minBidHint', {
-                              amount: formatDollars(j.minBidNetToCarrierCents),
-                            })}`
-                          : ''}
-                      </p>
-                      {(j.siteManeuverability || j.siteFacility || j.dropoffWindowStart || j.dropoffWindowEnd) && (
-                        <p className="mt-1 text-xs text-clox-mute">
-                          {(j.siteManeuverability || j.siteFacility) ? (
-                            <>
-                              <span className="font-semibold text-clox-ink">
-                                {t('jobs.siteAccess.badge', { defaultValue: 'Site' })}:
-                              </span>{' '}
-                              {formatManeuverabilityLabel(j.siteManeuverability)} ·{' '}
-                              {formatFacilityLabel(j.siteFacility)}
-                            </>
+
+                          {isNearMatch && j.nearMatchReason ? (
+                            <div className="rounded-clox-sm border border-amber-300/70 bg-amber-50/70 px-3 py-2 text-xs font-medium text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
+                              {t('market.card.missingToBid', { defaultValue: 'Missing to bid:' })}{' '}
+                              {j.nearMatchReason}
+                            </div>
                           ) : null}
-                          {(j.dropoffWindowStart || j.dropoffWindowEnd) ? (
-                            <span className={cn((j.siteManeuverability || j.siteFacility) && 'ml-2')}>
+
+                          <div className="grid grid-cols-1 gap-2 rounded-clox-sm bg-clox-surface-alt/60 p-3 sm:grid-cols-2">
+                            <div>
                               <span className="font-semibold text-clox-ink">
-                                {t('jobs.receivingWindowBadge', { defaultValue: 'Receiving' })}:
+                                {t('market.card.vehicleClass', { defaultValue: 'Vehicle class:' })}
                               </span>{' '}
-                              {j.dropoffWindowStart || '—'}–{j.dropoffWindowEnd || '—'}
-                            </span>
-                          ) : null}
-                        </p>
-                      )}
-                      {j.hasSiteInduction || j.siteInductionUrl ? (
-                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-                          <StatusPill tone={j.isShortlisted ? 'ok' : 'info'}>
-                            {j.isShortlisted
-                              ? t('jobs.induction.shortlistedBadge', {
-                                  defaultValue: 'Shortlisted — induction link shared',
-                                })
-                              : j.siteInductionMode === 'SHORTLIST_FIRST'
-                                ? t('jobs.induction.shortlistFirstBoardBadge', {
-                                    defaultValue: 'Shortlist first — site induction',
-                                  })
-                                : t('jobs.induction.afterAwardBadge', {
-                                    defaultValue: 'Induction after award',
+                              <span className="text-clox-mute">
+                                {formatVehicleClassName(j.minVehicleClass)}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="font-semibold text-clox-ink">
+                                {t('market.card.pricing', { defaultValue: 'Pricing:' })}
+                              </span>{' '}
+                              <span className="text-clox-mute">
+                                {j.pricingModel === 'HOURLY'
+                                  ? j.billableHours
+                                    ? t('market.card.hourlyHours', {
+                                        hours: j.billableHours,
+                                        defaultValue: 'Hourly ({{hours}}h)',
+                                      })
+                                    : t('market.card.hourlyMin4h', { defaultValue: 'Hourly (min 4h)' })
+                                  : t('market.card.perKm', { defaultValue: 'Per-km' })}
+                              </span>
+                            </div>
+                            {j.deadWeightKg != null ? (
+                              <div>
+                                <span className="font-semibold text-clox-ink">
+                                  {t('market.card.weight', { defaultValue: 'Weight:' })}
+                                </span>{' '}
+                                <span className="text-clox-mute">
+                                  {j.deadWeightKg.toLocaleString()} kg
+                                  {j.chargeableWeightKg != null &&
+                                  j.chargeableWeightKg > j.deadWeightKg + 0.5
+                                    ? ` (${t('market.card.chargeableKg', {
+                                        kg: Math.round(j.chargeableWeightKg).toLocaleString(),
+                                        defaultValue: 'chargeable {{kg}} kg',
+                                      })})`
+                                    : ''}
+                                </span>
+                              </div>
+                            ) : null}
+                            {j.pickupAt ? (
+                              <div>
+                                <span className="font-semibold text-clox-ink">
+                                  {t('market.card.pickupTime', { defaultValue: 'Pickup time:' })}
+                                </span>{' '}
+                                <span className="text-clox-mute">
+                                  {formatLocationDateTime(j.pickupAt, pickupStop?.state)}
+                                </span>
+                              </div>
+                            ) : null}
+                            <div>
+                              <span className="font-semibold text-clox-ink">
+                                {t('market.card.jobRef', { defaultValue: 'Job reference:' })}
+                              </span>{' '}
+                              <span className="font-mono text-clox-mute">
+                                {t('market.jobRef', { id: j.id.slice(0, 8) })}
+                                {j.publishedAt
+                                  ? ` · ${t('market.card.postedAt', {
+                                      time: formatDateTime(j.publishedAt),
+                                      defaultValue: 'Posted {{time}}',
+                                    })}`
+                                  : ''}
+                              </span>
+                            </div>
+                            {j.lengthCm != null && j.widthCm != null && j.heightCm != null ? (
+                              <div>
+                                <span className="font-semibold text-clox-ink">
+                                  {t('market.card.dimensions', { defaultValue: 'Dimensions:' })}
+                                </span>{' '}
+                                <span className="text-clox-mute">
+                                  {j.lengthCm} × {j.widthCm} × {j.heightCm} cm
+                                </span>
+                              </div>
+                            ) : null}
+                            {j.stopsSummary ? (
+                              <div className="sm:col-span-2">
+                                <span className="font-semibold text-clox-ink">
+                                  {t('market.card.stops', { defaultValue: 'Stops:' })}
+                                </span>{' '}
+                                <span className="text-clox-mute">{j.stopsSummary}</span>
+                              </div>
+                            ) : null}
+                            {(j.siteManeuverability || j.siteFacility) ? (
+                              <div>
+                                <span className="font-semibold text-clox-ink">
+                                  {t('market.card.siteAccess', { defaultValue: 'Site access:' })}
+                                </span>{' '}
+                                <span className="text-clox-mute">
+                                  {formatManeuverabilityLabel(j.siteManeuverability)} ·{' '}
+                                  {formatFacilityLabel(j.siteFacility)}
+                                </span>
+                              </div>
+                            ) : null}
+                            {(j.dropoffWindowStart || j.dropoffWindowEnd) ? (
+                              <div>
+                                <span className="font-semibold text-clox-ink">
+                                  {t('market.card.receivingHours', {
+                                    defaultValue: 'Receiving hours:',
                                   })}
-                          </StatusPill>
-                          {j.isShortlisted && j.siteInductionUrl ? (
-                            <a
-                              href={j.siteInductionUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              className="font-semibold text-clox-orange hover:underline"
-                            >
-                              {t('jobs.induction.openLink', {
-                                defaultValue: 'Open induction link ↗',
-                              })}
-                            </a>
+                                </span>{' '}
+                                <span className="text-clox-mute">
+                                  {j.dropoffWindowStart || '—'} – {j.dropoffWindowEnd || '—'}
+                                </span>
+                              </div>
+                            ) : null}
+                            {j.loadProfile?.peakOnboardKg != null ? (
+                              <div>
+                                <span className="font-semibold text-clox-ink">
+                                  {t('market.card.peakOnboard', { defaultValue: 'Peak onboard:' })}
+                                </span>{' '}
+                                <span className="text-clox-mute">
+                                  {j.loadProfile.peakOnboardKg.toLocaleString()} kg
+                                </span>
+                              </div>
+                            ) : null}
+                            {j.routeFatigueBreakMinutes > 0 ? (
+                              <div>
+                                <span className="font-semibold text-clox-ink">
+                                  NHVR fatigue break:
+                                </span>{' '}
+                                <span className="text-clox-mute">
+                                  {j.routeFatigueBreakMinutes} mins scheduled
+                                </span>
+                              </div>
+                            ) : null}
+                            {j.minBidNetToCarrierCents != null ? (
+                              <div>
+                                <span className="font-semibold text-clox-ink">
+                                  Minimum net payout:
+                                </span>{' '}
+                                <span className="font-mono text-clox-mute">
+                                  {formatDollars(j.minBidNetToCarrierCents)} inc GST
+                                </span>
+                              </div>
+                            ) : null}
+                          </div>
+
+                          {j.requiresDg && j.dgDocumentId ? (
+                            <div className="flex items-center justify-between gap-2 rounded-md border border-clox-border bg-clox-surface p-2 text-xs">
+                              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                <FileText className="h-3.5 w-3.5 shrink-0 text-clox-orange" />
+                                <span
+                                  className="truncate font-medium text-clox-ink"
+                                  title={j.dgDocumentFilename || undefined}
+                                >
+                                  {j.dgDocumentFilename ||
+                                    t('market.senderDgDocLabel', {
+                                      defaultValue: 'Sender DG Document (SDS)',
+                                    })}
+                                </span>
+                              </div>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="shrink-0 px-2 py-0.5 text-xs font-semibold"
+                                onClick={() => {
+                                  void openDocumentContent(j.dgDocumentId!).catch((err) =>
+                                    toast.error(getErrorDetail(err)),
+                                  );
+                                }}
+                              >
+                                {t('market.viewDoc', { defaultValue: 'View' })}
+                              </Button>
+                            </div>
                           ) : null}
                         </div>
                       ) : null}
-                      {j.requiresDg && j.dgDocumentId ? (
-                        <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-clox-border bg-clox-surface p-2 text-xs">
-                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                            <FileText className="h-3.5 w-3.5 shrink-0 text-clox-orange" />
-                            <span
-                              className="truncate font-medium text-clox-ink"
-                              title={j.dgDocumentFilename || undefined}
+
+                      {/* Card footer: Show more + Bid / Near-match CTA */}
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-clox-border/60 pt-2.5 text-xs">
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleJobExpanded(j.id);
+                          }}
+                          className="inline-flex items-center gap-1 font-semibold text-clox-mute hover:text-clox-orange"
+                        >
+                          <span>{isExpanded ? 'Show less' : 'Show more'}</span>
+                          {isExpanded ? (
+                            <ChevronUp className="h-3.5 w-3.5" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+
+                        <div className="flex items-center gap-2">
+                          {isNearMatch ? (
+                            <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                              <Link
+                                to="/carrier/fleet"
+                                className="font-semibold text-clox-orange hover:underline"
+                              >
+                                Manage fleet
+                              </Link>
+                              <span className="text-clox-faint">·</span>
+                              <Link
+                                to="/carrier/drivers"
+                                className="font-semibold text-clox-orange hover:underline"
+                              >
+                                Manage drivers
+                              </Link>
+                            </div>
+                          ) : j.alreadyBid ? (
+                            <>
+                              <span className="font-medium text-[var(--status-ok)]">
+                                ✓ {t('market.bidPlaced', { defaultValue: 'Bid submitted' })}
+                              </span>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                className="text-xs text-clox-error border-clox-error/40 hover:bg-clox-error/5"
+                                disabled={withdraw.isPending}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleWithdrawBid(j.id);
+                                }}
+                              >
+                                {withdraw.isPending && withdraw.variables === j.id
+                                  ? t('loading')
+                                  : t('market.withdrawBid', { defaultValue: 'Withdraw bid' })}
+                              </Button>
+                            </>
+                          ) : (
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setJobId(j.id);
+                              }}
                             >
-                              {j.dgDocumentFilename ||
-                                t('market.senderDgDocLabel', {
-                                  defaultValue: 'Sender DG Document',
-                                })}
-                            </span>
-                          </div>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="shrink-0 px-2 py-0.5 text-xs font-semibold"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void openDocumentContent(j.dgDocumentId!).catch((err) =>
-                                toast.error(getErrorDetail(err)),
-                              );
-                            }}
-                          >
-                            {t('market.viewDoc', { defaultValue: 'View' })}
-                          </Button>
+                              {selected ? 'Bidding below ↓' : 'Place bid'}
+                            </Button>
+                          )}
                         </div>
-                      ) : null}
-                      {j.alreadyBid ? (
-                        <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-clox-border/60 pt-2 text-xs">
-                          <span className="font-medium text-[var(--status-ok)]">
-                            ✓ {t('market.bidPlaced', { defaultValue: 'Bid submitted' })}
-                          </span>
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            className="text-xs text-clox-error border-clox-error/40 hover:bg-clox-error/5"
-                            disabled={withdraw.isPending}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleWithdrawBid(j.id);
-                            }}
-                          >
-                            {withdraw.isPending && withdraw.variables === j.id
-                              ? t('loading')
-                              : t('market.withdrawBid', { defaultValue: 'Withdraw bid' })}
-                          </Button>
-                        </div>
-                      ) : null}
+                      </div>
                     </div>
                     {selected && !j.alreadyBid && selectedJob ? (
                       <div

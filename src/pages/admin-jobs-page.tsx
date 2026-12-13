@@ -15,6 +15,7 @@ import {
   User,
 } from 'lucide-react';
 import { EmptyBlock, LoadingBlock } from '@/components/status-blocks';
+import { formatEnumLabel } from '@/lib/status-tone';
 import { formatStopNumber, formatStopTypeLabel } from '@/lib/trip-stops';
 import {
   Button,
@@ -275,7 +276,7 @@ export function AdminJobsPage() {
           <option value="">{t('adminJobs.allStatuses')}</option>
           {JOB_STATUSES.map((s) => (
             <option key={s} value={s}>
-              {s}
+              {formatEnumLabel(s)}
             </option>
           ))}
         </Select>
@@ -311,21 +312,30 @@ export function AdminJobsPage() {
                 <div>
                   {/* Top Bar: Title & Status */}
                   <div className="flex items-start justify-between gap-2">
-                    <Link
-                      to={`/admin-jobs/${job.id}`}
-                      className="font-display font-semibold text-clox-ink transition-colors hover:text-clox-orange"
-                    >
-                      {jobTitle}
-                    </Link>
+                    <div className="min-w-0">
+                      <Link
+                        to={`/admin-jobs/${job.id}`}
+                        className="font-display font-semibold text-clox-ink transition-colors hover:text-clox-orange"
+                      >
+                        {jobTitle}
+                      </Link>
+                      {(job.refCode || job.poReference) ? (
+                        <p className="mt-0.5 font-mono text-[11px] text-clox-mute">
+                          {job.refCode ?? ''}
+                          {job.refCode && job.poReference ? ' · ' : ''}
+                          {job.poReference ? `PO ${job.poReference}` : ''}
+                        </p>
+                      ) : null}
+                    </div>
                     <StatusPill tone={jobStatusTone(job.status)}>
-                      {job.status}
+                      {formatEnumLabel(job.status)}
                     </StatusPill>
                   </div>
 
                   {/* Pricing Model & Class Badges */}
                   <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-clox-mute">
                     <span className="rounded bg-clox-surface-alt px-2 py-0.5 font-medium">
-                      {job.pricingModel}
+                      {formatEnumLabel(job.pricingModel)}
                     </span>
                     {job.proposalCount > 0 ? (
                       <span className="rounded bg-clox-surface-alt px-2 py-0.5 text-clox-mute">
@@ -350,7 +360,7 @@ export function AdminJobsPage() {
                         {job.assignment.carrierCompany?.legalName || t('adminJobs.colAssignment')}
                       </span>
                       <StatusPill tone={assignmentStatusTone(job.assignment.status)}>
-                        {job.assignment.status}
+                        {formatEnumLabel(job.assignment.status)}
                       </StatusPill>
                     </div>
                   ) : null}

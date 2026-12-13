@@ -145,16 +145,34 @@ const BASIS_DESCRIPTIONS: Record<string, string> = {
   D: 'Derived — validate with operators',
 };
 
-function formatVehicleClassLabel(code: string): string {
-  return VEHICLE_CLASS_LABELS[code] ?? code.replace(/_/g, ' ');
+type TranslateFn = (key: string, opts?: Record<string, unknown>) => string;
+
+function formatVehicleClassLabel(code: string, t: TranslateFn): string {
+  const defaultLabel = VEHICLE_CLASS_LABELS[code];
+  return defaultLabel
+    ? t(`adminRateFloor.vehicleClass.${code}`, { defaultValue: defaultLabel })
+    : code.replace(/_/g, ' ');
 }
 
-function formatBodyLabel(code: string): string {
-  return BODY_LABELS[code] ?? code.replace(/_/g, ' ');
+function formatBodyLabel(code: string, t: TranslateFn): string {
+  const defaultLabel = BODY_LABELS[code];
+  return defaultLabel
+    ? t(`adminRateFloor.body.${code}`, { defaultValue: defaultLabel })
+    : code.replace(/_/g, ' ');
 }
 
-function formatLabourPeriodLabel(code: string): string {
-  return LABOUR_PERIOD_LABELS[code] ?? code.replace(/_/g, ' ');
+function formatLabourPeriodLabel(code: string, t: TranslateFn): string {
+  const defaultLabel = LABOUR_PERIOD_LABELS[code];
+  return defaultLabel
+    ? t(`adminRateFloor.labourPeriod.${code}`, { defaultValue: defaultLabel })
+    : code.replace(/_/g, ' ');
+}
+
+function formatBasisDescription(code: string, t: TranslateFn): string {
+  const defaultDesc = BASIS_DESCRIPTIONS[code];
+  return defaultDesc
+    ? t(`adminRateFloor.basisDesc.${code}`, { defaultValue: defaultDesc })
+    : code;
 }
 
 function toLocalDateTimeInputValue(date: Date): string {
@@ -163,10 +181,15 @@ function toLocalDateTimeInputValue(date: Date): string {
 }
 
 function FuelHistoryChart({ rows }: { rows: FuelIndexDto[] }) {
+  const { t } = useTranslation('common');
   const points = [...rows].reverse();
   if (points.length < 2) {
     return (
-      <p className="text-xs text-clox-muted">Need at least two fuel weeks to chart history.</p>
+      <p className="text-xs text-clox-muted">
+        {t('adminRateFloor.fuelHistoryNeedTwo', {
+          defaultValue: 'Need at least two fuel weeks to chart history.',
+        })}
+      </p>
     );
   }
   const values = points.map((p) => p.dieselCpl);
@@ -186,13 +209,17 @@ function FuelHistoryChart({ rows }: { rows: FuelIndexDto[] }) {
   return (
     <div className="rounded-clox-md border border-clox-border bg-clox-surface-alt p-3">
       <p className="mb-2 text-xs font-semibold text-clox-ink">
-        Diesel c/L history ({min.toFixed(1)} – {max.toFixed(1)})
+        {t('adminRateFloor.fuelHistoryTitle', {
+          min: min.toFixed(1),
+          max: max.toFixed(1),
+          defaultValue: 'Diesel c/L history ({{min}} – {{max}})',
+        })}
       </p>
       <svg
         viewBox={`0 0 ${w} ${h}`}
         className="h-28 w-full"
         role="img"
-        aria-label="Fuel index chart"
+        aria-label={t('adminRateFloor.fuelChartAriaLabel', { defaultValue: 'Fuel index chart' })}
       >
         <polyline
           fill="none"
@@ -456,7 +483,7 @@ export function AdminRateFloorPage() {
   const fuelRows = useMemo(() => fuelListQuery.data ?? [], [fuelListQuery.data]);
 
   const linesSort = useTableSort(lines, {
-    vehicleClass: (r) => formatVehicleClassLabel(r.vehicleClassCode),
+    vehicleClass: (r) => formatVehicleClassLabel(r.vehicleClassCode, t),
     hourly: (r) => r.hourlyFloorCents,
     perKm: (r) => r.kmFloorCents,
     varKm: (r) => r.variableKmCents,
@@ -464,7 +491,7 @@ export function AdminRateFloorPage() {
     basis: (r) => r.basis,
   });
   const bodySort = useTableSort(bodyLoadings, {
-    body: (r) => formatBodyLabel(r.bodyCode),
+    body: (r) => formatBodyLabel(r.bodyCode, t),
     loadingPct: (r) => r.loadingPct,
     minHours: (r) => r.minHours,
   });
@@ -710,7 +737,7 @@ export function AdminRateFloorPage() {
                     )
                   }
                 >
-                  +24h
+                  {t('adminRateFloor.plus24h', { defaultValue: '+24h' })}
                 </Button>
                 <Button
                   type="button"
@@ -722,7 +749,7 @@ export function AdminRateFloorPage() {
                     )
                   }
                 >
-                  +7 days
+                  {t('adminRateFloor.plus7Days', { defaultValue: '+7 days' })}
                 </Button>
               </div>
             </div>
@@ -776,7 +803,14 @@ export function AdminRateFloorPage() {
           {overridesQuery.isLoading ? <LoadingBlock /> : null}
           <DataTable
             minWidthClassName="min-w-[44rem]"
-            headers={['Job', 'Floor ex GST', 'Expires', 'Approver', 'Reason', '']}
+            headers={[
+              t('adminRateFloor.colJob', { defaultValue: 'Job' }),
+              t('adminRateFloor.colFloorExGst', { defaultValue: 'Floor ex GST' }),
+              t('adminRateFloor.colExpires', { defaultValue: 'Expires' }),
+              t('adminRateFloor.colApprover', { defaultValue: 'Approver' }),
+              t('adminRateFloor.colReason', { defaultValue: 'Reason' }),
+              '',
+            ]}
             headerClassNames={[undefined, 'text-right', undefined, undefined, undefined, 'text-right']}
             sortKeys={['jobId', 'floor', 'expiresAt', 'approver', 'reason', null]}
             sort={overridesSort}
@@ -863,7 +897,9 @@ export function AdminRateFloorPage() {
               label={t('adminRateFloor.holidayName', { defaultValue: 'Name' })}
               value={holidayName}
               onChange={(e) => setHolidayName(e.target.value)}
-              placeholder="e.g. Melbourne Cup Day"
+              placeholder={t('adminRateFloor.holidayNamePlaceholder', {
+                defaultValue: 'e.g. Melbourne Cup Day',
+              })}
             />
             <div className="flex items-end">
               <Button
@@ -900,7 +936,7 @@ export function AdminRateFloorPage() {
               value={holidayFilter}
               onChange={(e) => setHolidayFilter(e.target.value)}
             >
-              <option value="">All states</option>
+              <option value="">{t('adminRateFloor.allStates', { defaultValue: 'All states' })}</option>
               {AU_HOLIDAY_STATES.map((st) => (
                 <option key={st} value={st}>
                   {st}
@@ -911,7 +947,12 @@ export function AdminRateFloorPage() {
           {holidaysQuery.isLoading ? <LoadingBlock /> : null}
           <DataTable
             minWidthClassName="min-w-[32rem]"
-            headers={['Date', 'State', 'Name', '']}
+            headers={[
+              t('adminRateFloor.colHolidayDate', { defaultValue: 'Date' }),
+              t('adminRateFloor.colHolidayState', { defaultValue: 'State' }),
+              t('adminRateFloor.colHolidayName', { defaultValue: 'Name' }),
+              '',
+            ]}
             headerClassNames={[undefined, undefined, undefined, 'text-right']}
             sortKeys={['date', 'state', 'name', null]}
             sort={holidaysSort}
@@ -938,16 +979,25 @@ export function AdminRateFloorPage() {
                     onClick={() => {
                       void (async () => {
                         const ok = await confirm({
-                          title: 'Delete public holiday?',
-                          description: `Remove "${row.name}" (${row.state}) from public holiday rate-floor surcharges?`,
-                          confirmLabel: 'Delete',
+                          title: t('adminRateFloor.deleteHolidayTitle', {
+                            defaultValue: 'Delete public holiday?',
+                          }),
+                          description: t('adminRateFloor.deleteHolidayBody', {
+                            name: row.name,
+                            state: row.state,
+                            defaultValue:
+                              'Remove "{{name}}" ({{state}}) from public holiday rate-floor surcharges?',
+                          }),
+                          confirmLabel: t('adminRateFloor.deleteHolidayConfirm', {
+                            defaultValue: 'Delete',
+                          }),
                           tone: 'destructive',
                         });
                         if (ok) holidayDeleteMutation.mutate(row.id);
                       })();
                     }}
                   >
-                    Delete
+                    {t('adminRateFloor.deleteHoliday', { defaultValue: 'Delete' })}
                   </Button>
                 </td>
               </tr>
@@ -975,7 +1025,7 @@ export function AdminRateFloorPage() {
                   setAuditResult(e.target.value as '' | 'PASS' | 'REJECT' | 'OVERRIDE')
                 }
               >
-                <option value="">All</option>
+                <option value="">{t('adminRateFloor.auditResultAll', { defaultValue: 'All' })}</option>
                 <option value="PASS">PASS</option>
                 <option value="REJECT">REJECT</option>
                 <option value="OVERRIDE">OVERRIDE</option>
@@ -1028,7 +1078,13 @@ export function AdminRateFloorPage() {
           {checksQuery.isLoading ? <LoadingBlock /> : null}
           <DataTable
             minWidthClassName="min-w-[40rem]"
-            headers={['When', 'Result', 'Job', 'Floor inc GST', 'Offered']}
+            headers={[
+              t('adminRateFloor.colWhen', { defaultValue: 'When' }),
+              t('adminRateFloor.colResult', { defaultValue: 'Result' }),
+              t('adminRateFloor.colJob', { defaultValue: 'Job' }),
+              t('adminRateFloor.colFloorIncGst', { defaultValue: 'Floor inc GST' }),
+              t('adminRateFloor.colOffered', { defaultValue: 'Offered' }),
+            ]}
             headerClassNames={[undefined, undefined, undefined, 'text-right', 'text-right']}
             sortKeys={['when', 'result', 'jobId', 'floor', 'offered']}
             sort={checksSort}
@@ -1077,8 +1133,17 @@ export function AdminRateFloorPage() {
           {fuelStatusQuery.isLoading ? <LoadingBlock /> : null}
           {fuelStatus?.latest ? (
             <p className="text-sm text-clox-muted">
-              Latest: {fuelStatus.latest.dieselCpl} c/L · week of {fuelStatus.latest.weekStart}
-              {fuelStatus.ageDays != null ? ` · ${fuelStatus.ageDays}d old` : ''}
+              {t('adminRateFloor.fuelLatest', {
+                dieselCpl: fuelStatus.latest.dieselCpl,
+                weekStart: fuelStatus.latest.weekStart,
+                defaultValue: 'Latest: {{dieselCpl}} c/L · week of {{weekStart}}',
+              })}
+              {fuelStatus.ageDays != null
+                ? ` · ${t('adminRateFloor.fuelAgeDays', {
+                    days: fuelStatus.ageDays,
+                    defaultValue: '{{days}}d old',
+                  })}`
+                : ''}
             </p>
           ) : null}
 
@@ -1105,7 +1170,9 @@ export function AdminRateFloorPage() {
               label={t('adminRateFloor.fuelNote', { defaultValue: 'Note (optional)' })}
               value={fuelNote}
               onChange={(e) => setFuelNote(e.target.value)}
-              placeholder="e.g. AIP Weekly Diesel Report"
+              placeholder={t('adminRateFloor.fuelNotePlaceholder', {
+                defaultValue: 'e.g. AIP Weekly Diesel Report',
+              })}
             />
             <div className="sm:col-span-3">
               <Button
@@ -1125,7 +1192,12 @@ export function AdminRateFloorPage() {
           ) : null}
           <DataTable
             minWidthClassName="min-w-[34rem]"
-            headers={['Week', 'Diesel c/L', 'Note', 'Entered']}
+            headers={[
+              t('adminRateFloor.colWeek', { defaultValue: 'Week' }),
+              t('adminRateFloor.colDieselCpl', { defaultValue: 'Diesel c/L' }),
+              t('adminRateFloor.colNote', { defaultValue: 'Note' }),
+              t('adminRateFloor.colEntered', { defaultValue: 'Entered' }),
+            ]}
             headerClassNames={[undefined, 'text-right', undefined, undefined]}
             sortKeys={['week', 'diesel', 'note', 'entered']}
             sort={fuelSort}
@@ -1225,19 +1297,31 @@ export function AdminRateFloorPage() {
 
                       <div className="flex flex-wrap gap-2 text-xs">
                         <span className="rounded-clox-sm border border-clox-border-soft bg-clox-surface-alt/60 px-2.5 py-1 text-clox-ink">
-                          <span className="text-clox-muted">Min engagement:</span>{' '}
+                          <span className="text-clox-muted">
+                            {t('adminRateFloor.minEngagementLabel', {
+                              defaultValue: 'Min engagement:',
+                            })}
+                          </span>{' '}
                           <strong className="font-mono">{detailQuery.data.minHours}h</strong>
                         </span>
                         <span className="rounded-clox-sm border border-clox-border-soft bg-clox-surface-alt/60 px-2.5 py-1 text-clox-ink">
-                          <span className="text-clox-muted">Min km charge:</span>{' '}
+                          <span className="text-clox-muted">
+                            {t('adminRateFloor.minKmChargeLabel', {
+                              defaultValue: 'Min km charge:',
+                            })}
+                          </span>{' '}
                           <strong className="font-mono">{detailQuery.data.minKmChargeKm} km</strong>
                         </span>
                         <span className="rounded-clox-sm border border-clox-border-soft bg-clox-surface-alt/60 px-2.5 py-1 text-clox-ink">
-                          <span className="text-clox-muted">Ref diesel:</span>{' '}
+                          <span className="text-clox-muted">
+                            {t('adminRateFloor.refDieselLabel', { defaultValue: 'Ref diesel:' })}
+                          </span>{' '}
                           <strong className="font-mono">{detailQuery.data.referenceDieselCpl} c/L</strong>
                         </span>
                         <span className="rounded-clox-sm border border-clox-border-soft bg-clox-surface-alt/60 px-2.5 py-1 text-clox-ink">
-                          <span className="text-clox-muted">Award labour:</span>{' '}
+                          <span className="text-clox-muted">
+                            {t('adminRateFloor.awardLabourLabel', { defaultValue: 'Award labour:' })}
+                          </span>{' '}
                           <strong className="font-mono">
                             ${(detailQuery.data.labourRateHrCents / 100).toFixed(2)}/hr
                           </strong>
@@ -1246,13 +1330,17 @@ export function AdminRateFloorPage() {
 
                       {detailQuery.data.labourMultipliers?.length ? (
                         <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                          <span className="text-clox-muted font-medium">Labour multipliers:</span>
+                          <span className="text-clox-muted font-medium">
+                            {t('adminRateFloor.labourMultipliersLabel', {
+                              defaultValue: 'Labour multipliers:',
+                            })}
+                          </span>
                           {detailQuery.data.labourMultipliers.map((m) => (
                             <span
                               key={m.id}
                               className="rounded-full border border-clox-border-soft bg-clox-surface-alt px-2 py-0.5 font-mono text-[11px] text-clox-ink"
                             >
-                              {formatLabourPeriodLabel(m.periodCode)} ×{m.multiplier}
+                              {formatLabourPeriodLabel(m.periodCode, t)} ×{m.multiplier}
                             </span>
                           ))}
                         </div>
@@ -1325,18 +1413,23 @@ export function AdminRateFloorPage() {
                         })}
                       </h3>
                       <p className="text-[11px] text-clox-muted">
-                        <strong className="text-clox-ink">Basis:</strong> V = VIC schedule · W = WA guideline · D = Derived
+                        <strong className="text-clox-ink">
+                          {t('adminRateFloor.basisLegendLabel', { defaultValue: 'Basis:' })}
+                        </strong>{' '}
+                        {t('adminRateFloor.basisLegendItems', {
+                          defaultValue: 'V = VIC schedule · W = WA guideline · D = Derived',
+                        })}
                       </p>
                     </div>
                     <DataTable
                       minWidthClassName="min-w-[44rem]"
                       headers={[
-                        'Vehicle class',
-                        'Hourly (ex GST)',
-                        'Per-km (ex GST)',
-                        'Var $/km',
-                        'L/km',
-                        'Basis',
+                        t('adminRateFloor.colVehicleClass', { defaultValue: 'Vehicle class' }),
+                        t('adminRateFloor.colHourlyExGst', { defaultValue: 'Hourly (ex GST)' }),
+                        t('adminRateFloor.colPerKmExGst', { defaultValue: 'Per-km (ex GST)' }),
+                        t('adminRateFloor.colVarPerKm', { defaultValue: 'Var $/km' }),
+                        t('adminRateFloor.colLitresPerKm', { defaultValue: 'L/km' }),
+                        t('adminRateFloor.colBasis', { defaultValue: 'Basis' }),
                         '',
                       ]}
                       headerClassNames={[
@@ -1358,7 +1451,7 @@ export function AdminRateFloorPage() {
                         >
                           <td className="px-4 py-2.5">
                             <div className="font-medium text-clox-ink">
-                              {formatVehicleClassLabel(line.vehicleClassCode)}
+                              {formatVehicleClassLabel(line.vehicleClassCode, t)}
                             </div>
                             <div className="font-mono text-[11px] text-clox-muted">
                               {line.vehicleClassCode}
@@ -1417,13 +1510,23 @@ export function AdminRateFloorPage() {
                                   setBasis(e.target.value as 'V' | 'W' | 'D')
                                 }
                               >
-                                <option value="V">V — VIC schedule</option>
-                                <option value="W">W — WA guideline</option>
-                                <option value="D">D — Derived</option>
+                                <option value="V">
+                                  {t('adminRateFloor.basisOptionV', {
+                                    defaultValue: 'V — VIC schedule',
+                                  })}
+                                </option>
+                                <option value="W">
+                                  {t('adminRateFloor.basisOptionW', {
+                                    defaultValue: 'W — WA guideline',
+                                  })}
+                                </option>
+                                <option value="D">
+                                  {t('adminRateFloor.basisOptionD', { defaultValue: 'D — Derived' })}
+                                </option>
                               </select>
                             ) : (
                               <span
-                                title={BASIS_DESCRIPTIONS[line.basis] ?? line.basis}
+                                title={formatBasisDescription(line.basis, t)}
                                 className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-clox-border bg-clox-surface-alt font-mono text-xs font-semibold text-clox-ink"
                               >
                                 {line.basis}
@@ -1435,7 +1538,7 @@ export function AdminRateFloorPage() {
                               editCode === line.vehicleClassCode ? (
                                 <div className="flex justify-end gap-2">
                                   <Button type="button" size="sm" onClick={() => void saveEdit()}>
-                                    Save
+                                    {t('adminRateFloor.save', { defaultValue: 'Save' })}
                                   </Button>
                                   <Button
                                     type="button"
@@ -1443,7 +1546,7 @@ export function AdminRateFloorPage() {
                                     variant="ghost"
                                     onClick={() => setEditCode(null)}
                                   >
-                                    Cancel
+                                    {t('adminRateFloor.cancel', { defaultValue: 'Cancel' })}
                                   </Button>
                                 </div>
                               ) : (
@@ -1453,7 +1556,7 @@ export function AdminRateFloorPage() {
                                   variant="ghost"
                                   onClick={() => startEdit(line)}
                                 >
-                                  Edit
+                                  {t('adminRateFloor.edit', { defaultValue: 'Edit' })}
                                 </Button>
                               )
                             ) : null}
@@ -1471,7 +1574,12 @@ export function AdminRateFloorPage() {
                     </h3>
                     <DataTable
                       minWidthClassName="min-w-[28rem]"
-                      headers={['Body type', 'Loading %', 'Min hours', '']}
+                      headers={[
+                        t('adminRateFloor.colBodyType', { defaultValue: 'Body type' }),
+                        t('adminRateFloor.colLoadingPct', { defaultValue: 'Loading %' }),
+                        t('adminRateFloor.colMinHours', { defaultValue: 'Min hours' }),
+                        '',
+                      ]}
                       headerClassNames={[undefined, 'text-right', 'text-right', 'text-right']}
                       sortKeys={['body', 'loadingPct', 'minHours', null]}
                       sort={bodySort}
@@ -1483,7 +1591,7 @@ export function AdminRateFloorPage() {
                         >
                           <td className="px-4 py-2.5">
                             <div className="font-medium text-clox-ink">
-                              {formatBodyLabel(row.bodyCode)}
+                              {formatBodyLabel(row.bodyCode, t)}
                             </div>
                             <div className="font-mono text-[11px] text-clox-muted">
                               {row.bodyCode}
@@ -1506,7 +1614,9 @@ export function AdminRateFloorPage() {
                                 label=""
                                 value={bodyMinHours}
                                 onChange={(e) => setBodyMinHours(e.target.value)}
-                                placeholder="blank = none"
+                                placeholder={t('adminRateFloor.bodyMinHoursPlaceholder', {
+                                  defaultValue: 'blank = none',
+                                })}
                               />
                             ) : (
                               row.minHours != null ? `${row.minHours}h` : '—'
@@ -1521,7 +1631,7 @@ export function AdminRateFloorPage() {
                                     size="sm"
                                     onClick={() => void saveBodyEdit()}
                                   >
-                                    Save
+                                    {t('adminRateFloor.save', { defaultValue: 'Save' })}
                                   </Button>
                                   <Button
                                     type="button"
@@ -1529,7 +1639,7 @@ export function AdminRateFloorPage() {
                                     variant="ghost"
                                     onClick={() => setEditBodyCode(null)}
                                   >
-                                    Cancel
+                                    {t('adminRateFloor.cancel', { defaultValue: 'Cancel' })}
                                   </Button>
                                 </div>
                               ) : (
@@ -1539,7 +1649,7 @@ export function AdminRateFloorPage() {
                                   variant="ghost"
                                   onClick={() => startBodyEdit(row)}
                                 >
-                                  Edit
+                                  {t('adminRateFloor.edit', { defaultValue: 'Edit' })}
                                 </Button>
                               )
                             ) : null}

@@ -49,7 +49,8 @@
       "REJECTED": "Rejected",
       "EXPIRED": "Expired",
       "PENDING": "Pending"
-    }
+    },
+    "localityQuickFillPlaceholder": "Quick-fill suburb or postcode (e.g. Melbourne or 3000)…"
   },
   "partnerPerformance": {
     "title": "Partner performance",

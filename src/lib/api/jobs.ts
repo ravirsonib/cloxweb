@@ -7,6 +7,8 @@ export type JobSummary = {
   id: string;
   refCode?: string | null;
   status: string;
+  matchStatus?: 'READY' | 'NEAR_MATCH';
+  nearMatchReason?: string | null;
   pricingModel: string;
   title: string | null;
   poReference?: string | null;
@@ -29,6 +31,7 @@ export type JobSummary = {
   siteManeuverability?: string | null;
   siteFacility?: string | null;
   hasSiteInduction?: boolean;
+  requiresSiteInduction?: boolean;
   siteInductionUrl?: string | null;
   siteInductionNotes?: string | null;
   siteInductionMode?: SiteInductionMode;
@@ -274,6 +277,8 @@ export type MarketBoardJob = {
   id: string;
   title: string | null;
   status: string;
+  matchStatus?: 'READY' | 'NEAR_MATCH';
+  nearMatchReason?: string | null;
   pricingModel: string;
   minVehicleClass: string | null;
   requiresDg: boolean;
@@ -591,6 +596,13 @@ export function previewJobRoute(
     stops: Array<Record<string, unknown>>;
     vehicleClass?: string;
     requiresDg?: boolean;
+    pickupAt?: string | null;
+    bodyCode?: string | null;
+    requiresReefer?: boolean;
+    requiresMezzanineFloor?: boolean;
+    isBackhaul?: boolean;
+    loadingMinutes?: number;
+    unloadingMinutes?: number;
   },
   options?: { guest?: boolean },
 ) {

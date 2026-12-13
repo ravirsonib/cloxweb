@@ -153,7 +153,12 @@
       "TRIP_EXCEPTION_ESCALATED": "Exception escalated",
       "FLEET_RWC_REVIEW_OPENED": "RWC review",
       "DRIVER_LICENCE_REVIEW_OPENED": "Licence review"
-    }
+    },
+    "browserAlertsOn": "Browser alerts enabled",
+    "browserAlertsPrompt": "Get desktop & mobile browser alerts",
+    "browserBlocked": "Browser alerts blocked in site settings",
+    "disableBrowserAlerts": "Disable",
+    "enableBrowserAlerts": "Enable"
   },
   "documentsUpload": {
     "title": "Upload & submit",

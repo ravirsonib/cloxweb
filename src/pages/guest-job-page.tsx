@@ -6,7 +6,7 @@ import { Notice } from '@/components/ui';
 import { GUEST_CLAIM_QUERY } from '@/lib/guest-job-draft';
 import { AppRole } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
-import { JobDraftForm } from '@/pages/jobs-pages';
+import { GuestPostJobWizard } from '@/pages/jobs/guest-post-job-wizard';
 
 /**
  * Public "post a job" entry for brand-new senders: compose the load, route,
@@ -42,7 +42,10 @@ export function GuestJobPage() {
               to={signInHref}
               className="whitespace-nowrap text-sm font-semibold text-clox-orange hover:underline"
             >
-              {t('jobs.guestSignIn', { defaultValue: 'Already have an account? Sign in' })}
+              <span className="sm:hidden">{t('signIn', { defaultValue: 'Sign in' })}</span>
+              <span className="hidden sm:inline">
+                {t('jobs.guestSignIn', { defaultValue: 'Already have an account? Sign in' })}
+              </span>
             </Link>
           </div>
         </div>
@@ -56,7 +59,7 @@ export function GuestJobPage() {
             })}
           </Notice>
         ) : null}
-        <JobDraftForm mode="create" guest />
+        <GuestPostJobWizard />
       </main>
     </div>
   );

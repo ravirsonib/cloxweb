@@ -105,13 +105,38 @@ export function DashboardPage() {
     if (!analytics?.breakdowns.byKind) return [];
     const b = analytics.breakdowns.byKind;
     return [
-      { id: 'breakdown', label: 'Vehicle Breakdown', value: b.breakdown, color: '#f97316' }, // Clox Orange
-      { id: 'accident', label: 'Accident', value: b.accident, color: '#ea580c' }, // Deep Orange
-      { id: 'traffic', label: 'Traffic Delay', value: b.traffic, color: '#0284c7' }, // Sky Blue
-      { id: 'driver', label: 'Driver Unavailable', value: b.driverUnavailable, color: '#1d4ed8' }, // Navy Blue
-      { id: 'other', label: 'Other', value: b.other, color: '#38bdf8' }, // Light Blue
+      {
+        id: 'breakdown',
+        label: t('admin.breakdownKindVehicle', { defaultValue: 'Vehicle Breakdown' }),
+        value: b.breakdown,
+        color: '#f97316',
+      }, // Clox Orange
+      {
+        id: 'accident',
+        label: t('admin.breakdownKindAccident', { defaultValue: 'Accident' }),
+        value: b.accident,
+        color: '#ea580c',
+      }, // Deep Orange
+      {
+        id: 'traffic',
+        label: t('admin.breakdownKindTraffic', { defaultValue: 'Traffic Delay' }),
+        value: b.traffic,
+        color: '#0284c7',
+      }, // Sky Blue
+      {
+        id: 'driver',
+        label: t('admin.breakdownKindDriver', { defaultValue: 'Driver Unavailable' }),
+        value: b.driverUnavailable,
+        color: '#1d4ed8',
+      }, // Navy Blue
+      {
+        id: 'other',
+        label: t('admin.breakdownKindOther', { defaultValue: 'Other' }),
+        value: b.other,
+        color: '#38bdf8',
+      }, // Light Blue
     ];
-  }, [analytics?.breakdowns.byKind]);
+  }, [analytics?.breakdowns.byKind, t]);
 
   // Fleet by class chart data (Orange & Blue palette)
   const fleetByClassData: ChartDataItem[] = useMemo(() => {
@@ -175,7 +200,7 @@ export function DashboardPage() {
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 inline-flex items-center gap-1.5 text-xs font-semibold text-clox-mute">
             <Calendar className="h-3.5 w-3.5 text-clox-orange" />
-            Filter Period:
+            {t('admin.filterPeriod', { defaultValue: 'Filter Period:' })}
           </span>
           {periods.map((p) => {
             const isActive = !isCustomDate && period === p.id;
@@ -221,7 +246,7 @@ export function DashboardPage() {
               onChange={(e) => setCustomFrom(e.target.value)}
               className="h-8 rounded border border-clox-border bg-clox-surface px-2 text-xs text-clox-ink focus:border-clox-orange focus:outline-none"
             />
-            <span className="text-clox-mute">to</span>
+            <span className="text-clox-mute">{t('admin.dateRangeTo', { defaultValue: 'to' })}</span>
             <input
               type="date"
               value={customTo}
@@ -232,9 +257,11 @@ export function DashboardPage() {
         ) : (
           <div className="text-xs text-clox-mute">
             {query.isFetching ? (
-              <span className="animate-pulse font-medium text-clox-orange">Updating data…</span>
+              <span className="animate-pulse font-medium text-clox-orange">
+                {t('admin.updatingData', { defaultValue: 'Updating data…' })}
+              </span>
             ) : (
-              <span>Live Synced</span>
+              <span>{t('admin.liveSynced', { defaultValue: 'Live Synced' })}</span>
             )}
           </div>
         )}
@@ -274,7 +301,12 @@ export function DashboardPage() {
                     {analytics.senders.active} {t('admin.active')}
                   </span>
                   <span>·</span>
-                  <span>+{analytics.senders.inPeriod} in period</span>
+                  <span>
+                    {t('admin.inPeriodDelta', {
+                      count: analytics.senders.inPeriod,
+                      defaultValue: '+{{count}} in period',
+                    })}
+                  </span>
                 </div>
               </div>
             </div>
@@ -299,7 +331,12 @@ export function DashboardPage() {
                     {analytics.carriers.active} {t('admin.active')}
                   </span>
                   <span>·</span>
-                  <span>+{analytics.carriers.inPeriod} in period</span>
+                  <span>
+                    {t('admin.inPeriodDelta', {
+                      count: analytics.carriers.inPeriod,
+                      defaultValue: '+{{count}} in period',
+                    })}
+                  </span>
                 </div>
               </div>
             </div>
@@ -323,7 +360,12 @@ export function DashboardPage() {
                     {analytics.trucks.inTransit} {t('admin.inTransit')}
                   </span>
                   <span>·</span>
-                  <span>{analytics.trucks.active} active fleet</span>
+                  <span>
+                    {t('admin.activeFleetCount', {
+                      count: analytics.trucks.active,
+                      defaultValue: '{{count}} active fleet',
+                    })}
+                  </span>
                 </div>
               </div>
             </div>
@@ -347,7 +389,12 @@ export function DashboardPage() {
                     {analytics.drivers.onTrip} {t('admin.onTrip')}
                   </span>
                   <span>·</span>
-                  <span>{analytics.drivers.active} verified</span>
+                  <span>
+                    {t('admin.verifiedDriversCount', {
+                      count: analytics.drivers.active,
+                      defaultValue: '{{count}} verified',
+                    })}
+                  </span>
                 </div>
               </div>
             </div>
@@ -368,10 +415,18 @@ export function DashboardPage() {
                 </div>
                 <div className="mt-2 flex items-center gap-2 text-xs text-clox-mute">
                   <span className="font-semibold text-clox-orange">
-                    {analytics.jobs.active} bidding / active
+                    {t('admin.biddingActiveJobsCount', {
+                      count: analytics.jobs.active,
+                      defaultValue: '{{count}} bidding / active',
+                    })}
                   </span>
                   <span>·</span>
-                  <span>{analytics.jobs.completed} delivered</span>
+                  <span>
+                    {t('admin.deliveredJobsCount', {
+                      count: analytics.jobs.completed,
+                      defaultValue: '{{count}} delivered',
+                    })}
+                  </span>
                 </div>
               </div>
             </div>
@@ -392,10 +447,18 @@ export function DashboardPage() {
                 </div>
                 <div className="mt-2 flex items-center gap-2 text-xs text-clox-mute">
                   <span className="font-semibold text-emerald-600">
-                    {analytics.trips.completed} completed
+                    {t('admin.completedTripsCount', {
+                      count: analytics.trips.completed,
+                      defaultValue: '{{count}} completed',
+                    })}
                   </span>
                   <span>·</span>
-                  <span>{analytics.trips.active} active now</span>
+                  <span>
+                    {t('admin.activeTripsNowCount', {
+                      count: analytics.trips.active,
+                      defaultValue: '{{count}} active now',
+                    })}
+                  </span>
                 </div>
               </div>
             </div>
@@ -421,10 +484,18 @@ export function DashboardPage() {
                       analytics.breakdowns.open > 0 ? 'text-red-600' : 'text-emerald-600',
                     )}
                   >
-                    {analytics.breakdowns.open} open incidents
+                    {t('admin.openIncidentsCount', {
+                      count: analytics.breakdowns.open,
+                      defaultValue: '{{count}} open incidents',
+                    })}
                   </span>
                   <span>·</span>
-                  <span>{analytics.breakdowns.byKind.breakdown} vehicle breakdowns</span>
+                  <span>
+                    {t('admin.vehicleBreakdownsCount', {
+                      count: analytics.breakdowns.byKind.breakdown,
+                      defaultValue: '{{count}} vehicle breakdowns',
+                    })}
+                  </span>
                 </div>
               </div>
             </div>
@@ -448,7 +519,12 @@ export function DashboardPage() {
                 </div>
                 <div className="mt-2 flex items-center gap-2 text-xs text-clox-mute">
                   <MapPin className="h-3.5 w-3.5 text-clox-orange" />
-                  <span>{analytics.receivers.total} destination receivers</span>
+                  <span>
+                    {t('admin.destinationReceiversCount', {
+                      count: analytics.receivers.total,
+                      defaultValue: '{{count}} destination receivers',
+                    })}
+                  </span>
                 </div>
               </div>
             </div>
@@ -479,8 +555,12 @@ export function DashboardPage() {
           {fleetByClassData.length > 0 ? (
             <div className="grid gap-6 lg:grid-cols-1">
               <InteractiveChart
-                title="Fleet Distribution by Vehicle Class"
-                subtitle="Composition of active and registered fleet classes across carriers"
+                title={t('admin.fleetByClassTitle', {
+                  defaultValue: 'Fleet Distribution by Vehicle Class',
+                })}
+                subtitle={t('admin.fleetByClassSubtitle', {
+                  defaultValue: 'Composition of active and registered fleet classes across carriers',
+                })}
                 items={fleetByClassData}
                 defaultVisual="bar"
                 allowedVisuals={['bar', 'pie', 'line', 'area']}
@@ -498,22 +578,29 @@ export function DashboardPage() {
                     {t('admin.breakdownsTitle')}
                   </h2>
                   <p className="mt-0.5 text-xs text-clox-mute">
-                    Live roadside breakdowns, accidents, and route exceptions
+                    {t('admin.breakdownsSubtitle', {
+                      defaultValue: 'Live roadside breakdowns, accidents, and route exceptions',
+                    })}
                   </p>
                 </div>
                 <Link
                   to="/ops/exceptions"
                   className="inline-flex items-center gap-1 text-xs font-semibold text-clox-orange hover:underline"
                 >
-                  View All <ExternalLink className="h-3 w-3" />
+                  {t('admin.viewAll', { defaultValue: 'View All' })} <ExternalLink className="h-3 w-3" />
                 </Link>
               </div>
 
               {analytics.breakdowns.recent.length === 0 ? (
                 <div className="mt-6">
                   <EmptyBlock
-                    title="No open incidents"
-                    description="All trips are proceeding safely without reported breakdown or accidents."
+                    title={t('admin.noOpenIncidentsTitle', {
+                      defaultValue: 'No open incidents',
+                    })}
+                    description={t('admin.noOpenIncidentsDesc', {
+                      defaultValue:
+                        'All trips are proceeding safely without reported breakdown or accidents.',
+                    })}
                   />
                 </div>
               ) : (
@@ -559,22 +646,29 @@ export function DashboardPage() {
                     {t('admin.recentJobsTitle')}
                   </h2>
                   <p className="mt-0.5 text-xs text-clox-mute">
-                    Recently published, bidding, or completed loads
+                    {t('admin.recentJobsSubtitle', {
+                      defaultValue: 'Recently published, bidding, or completed loads',
+                    })}
                   </p>
                 </div>
                 <Link
                   to="/admin-jobs"
                   className="inline-flex items-center gap-1 text-xs font-semibold text-clox-orange hover:underline"
                 >
-                  View All <ExternalLink className="h-3 w-3" />
+                  {t('admin.viewAll', { defaultValue: 'View All' })} <ExternalLink className="h-3 w-3" />
                 </Link>
               </div>
 
               {analytics.jobs.recent.length === 0 ? (
                 <div className="mt-6">
                   <EmptyBlock
-                    title="No jobs published yet"
-                    description="New freight shipments created by senders will appear here in real-time."
+                    title={t('admin.noJobsPublishedTitle', {
+                      defaultValue: 'No jobs published yet',
+                    })}
+                    description={t('admin.noJobsPublishedDesc', {
+                      defaultValue:
+                        'New freight shipments created by senders will appear here in real-time.',
+                    })}
                   />
                 </div>
               ) : (
@@ -625,7 +719,10 @@ export function DashboardPage() {
                 {t('admin.receiversTitle')}
               </h2>
               <p className="mt-0.5 text-xs text-clox-mute">
-                Recipient contacts verified across completed and active delivery consignments
+                {t('admin.receiversSubtitle', {
+                  defaultValue:
+                    'Recipient contacts verified across completed and active delivery consignments',
+                })}
               </p>
               <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {analytics.receivers.recent.map((rcv, idx) => (
@@ -638,7 +735,7 @@ export function DashboardPage() {
                     </span>
                     <div className="min-w-0">
                       <div className="font-semibold text-clox-ink truncate">
-                        {rcv.name || 'Unnamed Recipient'}
+                        {rcv.name || t('admin.unnamedRecipient', { defaultValue: 'Unnamed Recipient' })}
                       </div>
                       {rcv.email ? (
                         <div className="text-[11px] text-clox-mute truncate">{rcv.email}</div>

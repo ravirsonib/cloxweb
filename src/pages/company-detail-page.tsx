@@ -299,7 +299,9 @@ export function CompanyDetailPage() {
                 </span>
               ) : null}
               {company.abn ? (
-                <span className="font-mono text-clox-mute">ABN {company.abn}</span>
+                <span className="font-mono text-clox-mute">
+                  {t('companies.abnBadge', { abn: company.abn, defaultValue: 'ABN {{abn}}' })}
+                </span>
               ) : null}
             </div>
 
@@ -514,7 +516,9 @@ export function CompanyDetailPage() {
           {/* Operational & Payment Details */}
           <div className="clox-card p-5">
             <h2 className="font-display text-base font-semibold text-clox-ink">
-              Platform & Finance Details
+              {t('companies.platformFinanceDetails', {
+                defaultValue: 'Platform & Finance Details',
+              })}
             </h2>
             <dl className="mt-4 text-sm">
               <DetailRow label={t('companies.colReliability')}>
@@ -545,7 +549,7 @@ export function CompanyDetailPage() {
                     <span className="text-xs text-clox-mute">({company.referredByAdminUser.role})</span>
                   </span>
                 ) : (
-                  'HQ / Organic'
+                  t('companies.referredByHqOrganic', { defaultValue: 'HQ / Organic' })
                 )}
               </DetailRow>
               {company.referredAt ? (
@@ -556,7 +560,7 @@ export function CompanyDetailPage() {
               <DetailRow label={t('companies.colCreated')}>
                 <span className="text-clox-mute">{formatDateTime(company.createdAt)}</span>
               </DetailRow>
-              <DetailRow label="Last Updated">
+              <DetailRow label={t('companies.lastUpdated', { defaultValue: 'Last Updated' })}>
                 <span className="text-clox-mute">{formatDateTime(company.updatedAt)}</span>
               </DetailRow>
             </dl>
@@ -564,28 +568,42 @@ export function CompanyDetailPage() {
             {/* Quick Summary Counts */}
             <div className="mt-6 border-t border-clox-border-soft pt-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-clox-mute">
-                Fleet & Document Summary
+                {t('companies.fleetDocSummary', { defaultValue: 'Fleet & Document Summary' })}
               </h3>
               <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 text-center">
                 <div className="rounded bg-clox-surface-alt p-2.5">
                   <div className="text-lg font-bold text-clox-ink">{detail.documents?.length ?? 0}</div>
-                  <div className="text-[11px] text-clox-mute">Company Docs</div>
+                  <div className="text-[11px] text-clox-mute">
+                    {t('companies.summaryCompanyDocs', { defaultValue: 'Company Docs' })}
+                  </div>
                 </div>
                 {isCarrier ? (
                   <>
                     <div className="rounded bg-clox-surface-alt p-2.5">
                       <div className="text-lg font-bold text-clox-ink">{detail.vehicles?.length ?? 0}</div>
-                      <div className="text-[11px] text-clox-mute">Vehicles ({totalVehicleDocs} docs)</div>
+                      <div className="text-[11px] text-clox-mute">
+                        {t('companies.summaryVehiclesDocs', {
+                          count: totalVehicleDocs,
+                          defaultValue: 'Vehicles ({{count}} docs)',
+                        })}
+                      </div>
                     </div>
                     <div className="rounded bg-clox-surface-alt p-2.5">
                       <div className="text-lg font-bold text-clox-ink">{detail.drivers?.length ?? 0}</div>
-                      <div className="text-[11px] text-clox-mute">Drivers ({totalDriverDocs} docs)</div>
+                      <div className="text-[11px] text-clox-mute">
+                        {t('companies.summaryDriversDocs', {
+                          count: totalDriverDocs,
+                          defaultValue: 'Drivers ({{count}} docs)',
+                        })}
+                      </div>
                     </div>
                   </>
                 ) : null}
                 <div className="rounded bg-clox-surface-alt p-2.5">
                   <div className="text-lg font-bold text-clox-ink">{detail.users?.length ?? 0}</div>
-                  <div className="text-[11px] text-clox-mute">Team Users</div>
+                  <div className="text-[11px] text-clox-mute">
+                    {t('companies.summaryTeamUsers', { defaultValue: 'Team Users' })}
+                  </div>
                 </div>
               </div>
             </div>
@@ -615,7 +633,10 @@ export function CompanyDetailPage() {
             <div className="mt-4">
               <EmptyBlock
                 title={t('companies.noDocuments')}
-                description="No organization-level compliance documents (COI, Public Liability, etc.) have been uploaded."
+                description={t('companies.noDocumentsDesc', {
+                  defaultValue:
+                    'No organization-level compliance documents (COI, Public Liability, etc.) have been uploaded.',
+                })}
               />
             </div>
           ) : (
@@ -688,7 +709,9 @@ export function CompanyDetailPage() {
             <div className="clox-card p-5">
               <EmptyBlock
                 title={t('companies.noVehicles')}
-                description="This carrier has not registered any vehicles yet."
+                description={t('companies.noVehiclesDesc', {
+                  defaultValue: 'This carrier has not registered any vehicles yet.',
+                })}
               />
             </div>
           ) : (
@@ -730,7 +753,9 @@ export function CompanyDetailPage() {
             <div className="clox-card p-5">
               <EmptyBlock
                 title={t('companies.noDrivers')}
-                description="This carrier has not added any drivers yet."
+                description={t('companies.noDriversDesc', {
+                  defaultValue: 'This carrier has not added any drivers yet.',
+                })}
               />
             </div>
           ) : (
@@ -757,7 +782,10 @@ export function CompanyDetailPage() {
 
           {!detail.users || detail.users.length === 0 ? (
             <div className="mt-4">
-              <EmptyBlock title={t('companies.noTeam')} description="No users assigned." />
+              <EmptyBlock
+                title={t('companies.noTeam')}
+                description={t('companies.noTeamDesc', { defaultValue: 'No users assigned.' })}
+              />
             </div>
           ) : (
             <div className="mt-4 overflow-x-auto">
@@ -811,17 +839,19 @@ export function CompanyDetailPage() {
             <div className="mt-4">
               <EmptyBlock
                 title={t('companies.noCases')}
-                description="No compliance audits or review cases on record for this company."
+                description={t('companies.noCasesDesc', {
+                  defaultValue: 'No compliance audits or review cases on record for this company.',
+                })}
               />
             </div>
           ) : (
             <div className="mt-4 overflow-x-auto">
               <DataTable
                 headers={[
-                  'Case ID',
-                  'Type',
+                  t('companies.colCaseId', { defaultValue: 'Case ID' }),
+                  t('companies.colCaseType', { defaultValue: 'Type' }),
                   t('companies.colStatus'),
-                  'Decision Note',
+                  t('companies.colDecisionNote', { defaultValue: 'Decision Note' }),
                   t('companies.colCreated'),
                   t('companies.colActions'),
                 ]}
@@ -849,7 +879,7 @@ export function CompanyDetailPage() {
                         to={`/compliance/${c.id}`}
                         className="clox-btn clox-btn-secondary inline-flex items-center text-xs"
                       >
-                        Open Case &rarr;
+                        {t('companies.openCase', { defaultValue: 'Open Case' })} &rarr;
                       </Link>
                     </td>
                   </tr>
@@ -992,14 +1022,17 @@ function VehicleCard({
               <strong>{t('companies.vehicleClass')}:</strong> {vehicle.vehicleClass}
             </span>
             <span>
-              <strong>Tare:</strong> {vehicle.tareKg.toLocaleString()} kg
+              <strong>{t('companies.vehicleTare', { defaultValue: 'Tare:' })}</strong>{' '}
+              {vehicle.tareKg.toLocaleString()} kg
             </span>
             <span>
-              <strong>GVM:</strong> {vehicle.gvmKg.toLocaleString()} kg
+              <strong>{t('companies.vehicleGvm', { defaultValue: 'GVM:' })}</strong>{' '}
+              {vehicle.gvmKg.toLocaleString()} kg
             </span>
             {vehicle.gcmKg ? (
               <span>
-                <strong>GCM:</strong> {vehicle.gcmKg.toLocaleString()} kg
+                <strong>{t('companies.vehicleGcm', { defaultValue: 'GCM:' })}</strong>{' '}
+                {vehicle.gcmKg.toLocaleString()} kg
               </span>
             ) : null}
           </div>
@@ -1020,7 +1053,10 @@ function VehicleCard({
             </Button>
           ) : null}
           <div className="text-xs text-clox-mute font-mono">
-            Registered: {formatDateTime(vehicle.createdAt)}
+            {t('companies.vehicleRegistered', {
+              date: formatDateTime(vehicle.createdAt),
+              defaultValue: 'Registered: {{date}}',
+            })}
           </div>
         </div>
       </div>
@@ -1028,11 +1064,18 @@ function VehicleCard({
       {/* Vehicle Documents Table */}
       <div className="mt-3">
         <h4 className="text-xs font-semibold uppercase tracking-wider text-clox-mute mb-2">
-          Vehicle Documents ({vehicle.documents?.length ?? 0})
+          {t('companies.vehicleDocumentsHeading', {
+            count: vehicle.documents?.length ?? 0,
+            defaultValue: 'Vehicle Documents ({{count}})',
+          })}
         </h4>
 
         {!vehicle.documents || vehicle.documents.length === 0 ? (
-          <p className="text-xs italic text-clox-mute">No documents uploaded for this vehicle.</p>
+          <p className="text-xs italic text-clox-mute">
+            {t('companies.noVehicleDocuments', {
+              defaultValue: 'No documents uploaded for this vehicle.',
+            })}
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <DataTable
@@ -1127,11 +1170,13 @@ function DriverCard({
           </div>
           <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-clox-mute">
             <span>
-              <strong>Email:</strong> {driver.user.email}
+              <strong>{t('companies.driverEmailLabel', { defaultValue: 'Email:' })}</strong>{' '}
+              {driver.user.email}
             </span>
             {driver.user.phone ? (
               <span className="inline-flex items-center gap-1">
-                <strong>Phone:</strong> <PhoneLink phone={driver.user.phone} />
+                <strong>{t('companies.driverPhoneLabel', { defaultValue: 'Phone:' })}</strong>{' '}
+                <PhoneLink phone={driver.user.phone} />
               </span>
             ) : null}
             <span>
@@ -1150,18 +1195,28 @@ function DriverCard({
         </div>
 
         <div className="text-xs text-clox-mute font-mono">
-          Joined: {formatDateTime(driver.createdAt)}
+          {t('companies.driverJoined', {
+            date: formatDateTime(driver.createdAt),
+            defaultValue: 'Joined: {{date}}',
+          })}
         </div>
       </div>
 
       {/* Driver Documents Table */}
       <div className="mt-3">
         <h4 className="text-xs font-semibold uppercase tracking-wider text-clox-mute mb-2">
-          Driver Documents ({driver.documents?.length ?? 0})
+          {t('companies.driverDocumentsHeading', {
+            count: driver.documents?.length ?? 0,
+            defaultValue: 'Driver Documents ({{count}})',
+          })}
         </h4>
 
         {!driver.documents || driver.documents.length === 0 ? (
-          <p className="text-xs italic text-clox-mute">No documents uploaded for this driver.</p>
+          <p className="text-xs italic text-clox-mute">
+            {t('companies.noDriverDocuments', {
+              defaultValue: 'No documents uploaded for this driver.',
+            })}
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <DataTable

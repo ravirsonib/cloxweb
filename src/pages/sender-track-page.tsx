@@ -71,6 +71,7 @@ export function SenderTrackPage() {
         pod: `CLOX-pod-${jobId.slice(0, 8)}.pdf`,
         'tax-invoice': `CLOX-tax-invoice-${jobId.slice(0, 8)}.pdf`,
         'run-sheet': `CLOX-run-sheet-${jobId.slice(0, 8)}.pdf`,
+        ewd: `CLOX-ewd-${jobId.slice(0, 8)}.pdf`,
       };
       downloadBlob(blob, names[kind]);
     },
@@ -213,14 +214,23 @@ export function SenderTrackPage() {
                 <h2 className="font-display text-base font-bold text-clox-ink sm:text-lg">
                   {data.job.title ?? t('jobs.fallbackTitle', { defaultValue: 'Freight shipment' })}
                 </h2>
-                <RefCodeBadge code={data.job.refCode} fallbackId={data.job.id} label="Job" />
+                <RefCodeBadge
+                  code={data.job.refCode}
+                  fallbackId={data.job.id}
+                  label={t('track.jobBadge', { defaultValue: 'Job' })}
+                />
                 {data.tripId ? (
-                  <RefCodeBadge code={data.tripRefCode} fallbackId={data.tripId} label="Trip" />
+                  <RefCodeBadge
+                    code={data.tripRefCode}
+                    fallbackId={data.tripId}
+                    label={t('track.tripBadge', { defaultValue: 'Trip' })}
+                  />
                 ) : null}
               </div>
               {data.job.poReference ? (
                 <p className="mt-1 font-mono text-xs text-clox-mute">
-                  PO / Consignment: <span className="font-semibold text-clox-ink">{data.job.poReference}</span>
+                  {t('track.poReference', { defaultValue: 'PO / Consignment:' })}{' '}
+                  <span className="font-semibold text-clox-ink">{data.job.poReference}</span>
                 </p>
               ) : null}
             </div>
@@ -270,7 +280,8 @@ export function SenderTrackPage() {
               </ol>
               {data.job.pickupAt ? (
                 <p className="text-[11px] text-clox-faint">
-                  Scheduled pickup: {formatDateTime(data.job.pickupAt)}
+                  {t('track.scheduledPickup', { defaultValue: 'Scheduled pickup:' })}{' '}
+                  {formatDateTime(data.job.pickupAt)}
                 </p>
               ) : null}
             </div>
@@ -283,21 +294,29 @@ export function SenderTrackPage() {
               <div className="space-y-1 text-clox-mute">
                 {data.job.deadWeightKg != null ? (
                   <p>
-                    <span className="font-semibold text-clox-ink">Weight:</span>{' '}
+                    <span className="font-semibold text-clox-ink">
+                      {t('track.weightLabel', { defaultValue: 'Weight:' })}
+                    </span>{' '}
                     {data.job.deadWeightKg.toLocaleString()} kg
                   </p>
                 ) : null}
                 {data.vehicle ? (
                   <p>
-                    <span className="font-semibold text-clox-ink">Truck:</span>{' '}
+                    <span className="font-semibold text-clox-ink">
+                      {t('track.truckLabel', { defaultValue: 'Truck:' })}
+                    </span>{' '}
                     {[data.vehicle.registration, data.vehicle.vehicleClass]
                       .filter(Boolean)
-                      .join(' · ') || data.vehicle.label || 'Assigned'}
+                      .join(' · ') ||
+                      data.vehicle.label ||
+                      t('track.assignedFallback', { defaultValue: 'Assigned' })}
                   </p>
                 ) : null}
                 {data.job.receiverName ? (
                   <p>
-                    <span className="font-semibold text-clox-ink">Receiver:</span>{' '}
+                    <span className="font-semibold text-clox-ink">
+                      {t('track.receiverLabel', { defaultValue: 'Receiver:' })}
+                    </span>{' '}
                     {data.job.receiverName}
                   </p>
                 ) : null}
@@ -354,7 +373,7 @@ export function SenderTrackPage() {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-clox-mute">
             <span>
               {t('track.statusLabel', {
-                status: data.tripStatus ? data.tripStatus.replace(/_/g, ' ') : '',
+                status: data.tripStatus ? formatEnumLabel(data.tripStatus) : '',
               })}
             </span>
             {effectiveEtaMinutes != null && !effectiveOnBreak && !isTerminalTrip ? (
@@ -372,7 +391,7 @@ export function SenderTrackPage() {
 
           {hasMapContent ? (
             <RouteMap
-              encodedPolyline={effectiveOnBreak ? null : (data.route?.encodedPolyline ?? null)}
+              encodedPolyline={data.route?.encodedPolyline ?? null}
               stops={mapStops}
               truck={mapTruck}
               followTruck={!effectiveOnBreak && !isTerminalTrip}
@@ -386,7 +405,7 @@ export function SenderTrackPage() {
               {t('track.latest', {
                 lat: effectiveLatest.lat.toFixed(5),
                 lng: effectiveLatest.lng.toFixed(5),
-                time: new Date(effectiveLatest.recordedAt).toLocaleTimeString(),
+                time: new Date(effectiveLatest.recordedAt).toLocaleTimeString('en-AU'),
               })}
             </Notice>
           ) : !effectiveOnBreak ? (

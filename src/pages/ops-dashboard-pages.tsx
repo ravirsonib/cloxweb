@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -56,6 +57,7 @@ function statusTone(status: string): StatusPillTone {
  * Regional scope oversight: carriers, jobs, tier-2 disputes, compliance & 10% gross platform share earnings.
  */
 export function StateMasterDashboard() {
+  const { t } = useTranslation();
   const query = useQuery({
     queryKey: ['ops', 'dashboard', 'stats'],
     queryFn: () => getOpsDashboardStats(),
@@ -65,21 +67,35 @@ export function StateMasterDashboard() {
   const stats = query.data;
 
   if (query.isLoading) {
-    return <LoadingBlock label="Loading state operations telemetry..." />;
+    return (
+      <LoadingBlock
+        label={t('opsDashboard.loadingStateTelemetry', {
+          defaultValue: 'Loading state operations telemetry...',
+        })}
+      />
+    );
   }
 
   if (query.isError) {
     return (
       <div className="space-y-4">
-        <Notice tone="error">Failed to load dashboard data: {getErrorDetail(query.error)}</Notice>
+        <Notice tone="error">
+          {t('opsDashboard.failedLoadDashboard', {
+            defaultValue: 'Failed to load dashboard data: {{detail}}',
+            detail: getErrorDetail(query.error),
+          })}
+        </Notice>
         <Button variant="secondary" onClick={() => query.refetch()}>
-          Retry
+          {t('opsDashboard.retry', { defaultValue: 'Retry' })}
         </Button>
       </div>
     );
   }
 
-  const regionName = stats?.scope.regionName || stats?.scope.regionCode || 'State';
+  const regionName =
+    stats?.scope.regionName ||
+    stats?.scope.regionCode ||
+    t('opsDashboard.stateFallback', { defaultValue: 'State' });
   const regionCode = stats?.scope.regionCode || 'AU';
   const kpis = stats?.kpis;
 
@@ -92,14 +108,23 @@ export function StateMasterDashboard() {
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-100 px-3 py-1 text-xs font-bold uppercase tracking-wider text-clox-orange">
                 <MapPin className="h-3.5 w-3.5" />
-                {regionCode} &bull; State Master Operations
+                {t('opsDashboard.stateMasterOperationsBadge', {
+                  defaultValue: '{{regionCode}} • State Master Operations',
+                  regionCode,
+                })}
               </span>
             </div>
             <h1 className="mt-2 font-display text-2xl font-bold text-clox-ink sm:text-3xl">
-              {regionName} Operations Hub
+              {t('opsDashboard.operationsHubTitle', {
+                defaultValue: '{{regionName}} Operations Hub',
+                regionName,
+              })}
             </h1>
             <p className="mt-1 text-sm text-clox-mute">
-              Regional oversight of carrier networks, active freight dispatch, compliance audits, and Tier-2 dispute resolution.
+              {t('opsDashboard.stateMasterSubtitle', {
+                defaultValue:
+                  'Regional oversight of carrier networks, active freight dispatch, compliance audits, and Tier-2 dispute resolution.',
+              })}
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -110,7 +135,7 @@ export function StateMasterDashboard() {
               disabled={query.isFetching}
             >
               <RefreshCw className={cn('h-3.5 w-3.5 mr-1.5', query.isFetching && 'animate-spin')} />
-              Refresh Telemetry
+              {t('opsDashboard.refreshTelemetry', { defaultValue: 'Refresh Telemetry' })}
             </Button>
           </div>
         </div>
@@ -119,25 +144,35 @@ export function StateMasterDashboard() {
       {/* KPI Strip */}
       <KpiStrip>
         <Kpi
-          label="Active Carriers"
+          label={t('opsDashboard.kpiActiveCarriersLabel', { defaultValue: 'Active Carriers' })}
           value={kpis?.activeCarriers ?? 0}
-          delta="Accredited & operational in state"
+          delta={t('opsDashboard.kpiActiveCarriersDelta', {
+            defaultValue: 'Accredited & operational in state',
+          })}
         />
         <Kpi
-          label="In-Progress Jobs"
+          label={t('opsDashboard.kpiInProgressJobsLabel', { defaultValue: 'In-Progress Jobs' })}
           value={kpis?.activeJobs ?? 0}
-          delta="Active statewide freight loads"
+          delta={t('opsDashboard.kpiInProgressJobsDelta', {
+            defaultValue: 'Active statewide freight loads',
+          })}
         />
         <Kpi
-          label="Accrued State Share"
+          label={t('opsDashboard.kpiAccruedStateShareLabel', {
+            defaultValue: 'Accrued State Share',
+          })}
           value={formatCurrency(kpis?.accruedRevenueCents ?? 0)}
-          delta="10% gross platform share pool"
+          delta={t('opsDashboard.kpiAccruedStateShareDelta', {
+            defaultValue: '10% gross platform share pool',
+          })}
         />
         <Kpi
-          label="Open Disputes"
+          label={t('opsDashboard.kpiOpenDisputesLabel', { defaultValue: 'Open Disputes' })}
           value={kpis?.openDisputes ?? 0}
           urgent={(kpis?.openDisputes ?? 0) > 0}
-          delta="State triage & escalated cases"
+          delta={t('opsDashboard.kpiOpenDisputesDelta', {
+            defaultValue: 'State triage & escalated cases',
+          })}
         />
       </KpiStrip>
 
@@ -151,14 +186,17 @@ export function StateMasterDashboard() {
               <div className="flex items-center gap-2">
                 <ShieldAlert className="h-5 w-5 text-clox-orange" />
                 <h2 className="font-display text-lg font-bold text-clox-ink">
-                  In-State Disputes & Surcharges
+                  {t('opsDashboard.inStateDisputesTitle', {
+                    defaultValue: 'In-State Disputes & Surcharges',
+                  })}
                 </h2>
               </div>
               <Link
                 to="/ops/disputes"
                 className="inline-flex items-center text-sm font-semibold text-clox-orange hover:underline"
               >
-                View Dispute Ledger <ArrowRight className="ml-1 h-4 w-4" />
+                {t('opsDashboard.viewDisputeLedger', { defaultValue: 'View Dispute Ledger' })}{' '}
+                <ArrowRight className="ml-1 h-4 w-4" />
               </Link>
             </div>
 
@@ -181,12 +219,17 @@ export function StateMasterDashboard() {
                         {d.companyName} &bull; <span className="text-clox-mute">{d.reason}</span>
                       </p>
                       <p className="text-xs text-clox-mute">
-                        Disputed Amount: {d.disputedAmountCents ? formatCurrency(d.disputedAmountCents) : 'N/A'}
+                        {t('opsDashboard.disputedAmountLabel', {
+                          defaultValue: 'Disputed Amount: {{amount}}',
+                          amount: d.disputedAmountCents
+                            ? formatCurrency(d.disputedAmountCents)
+                            : t('opsDashboard.notAvailable', { defaultValue: 'N/A' }),
+                        })}
                       </p>
                     </div>
                     <Link to={`/ops/disputes/${d.id}`}>
                       <Button variant="secondary" className="text-xs whitespace-nowrap">
-                        Review & Rulings
+                        {t('opsDashboard.reviewAndRulings', { defaultValue: 'Review & Rulings' })}
                       </Button>
                     </Link>
                   </div>
@@ -194,8 +237,13 @@ export function StateMasterDashboard() {
               </div>
             ) : (
               <EmptyBlock
-                title="No disputes active in your state"
-                description="Carrier and sender transactions in your region are running smoothly without active dispute claims."
+                title={t('opsDashboard.noStateDisputesTitle', {
+                  defaultValue: 'No disputes active in your state',
+                })}
+                description={t('opsDashboard.noStateDisputesDescription', {
+                  defaultValue:
+                    'Carrier and sender transactions in your region are running smoothly without active dispute claims.',
+                })}
               />
             )}
           </div>
@@ -206,14 +254,17 @@ export function StateMasterDashboard() {
               <div className="flex items-center gap-2">
                 <Truck className="h-5 w-5 text-clox-ink" />
                 <h2 className="font-display text-lg font-bold text-clox-ink">
-                  Recent In-State Freight Jobs
+                  {t('opsDashboard.recentInStateFreightJobs', {
+                    defaultValue: 'Recent In-State Freight Jobs',
+                  })}
                 </h2>
               </div>
               <Link
                 to="/ops/exceptions"
                 className="inline-flex items-center text-sm font-semibold text-clox-orange hover:underline"
               >
-                State Exceptions <ArrowRight className="ml-1 h-4 w-4" />
+                {t('opsDashboard.stateExceptions', { defaultValue: 'State Exceptions' })}{' '}
+                <ArrowRight className="ml-1 h-4 w-4" />
               </Link>
             </div>
 
@@ -227,12 +278,23 @@ export function StateMasterDashboard() {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-semibold text-clox-ink">
-                          {j.title || 'Freight Shipment'}
+                          {j.title ||
+                            t('opsDashboard.freightShipmentFallback', {
+                              defaultValue: 'Freight Shipment',
+                            })}
                         </span>
                         <StatusPill tone={statusTone(j.status)}>{j.status}</StatusPill>
                       </div>
                       <p className="mt-1 text-xs text-clox-mute">
-                        Route: {j.pickupSuburb || 'Pickup'} &rarr; {j.dropoffSuburb || 'Dropoff'}
+                        {t('opsDashboard.routeLabel', {
+                          defaultValue: 'Route: {{pickup}} → {{dropoff}}',
+                          pickup:
+                            j.pickupSuburb ||
+                            t('opsDashboard.pickupFallback', { defaultValue: 'Pickup' }),
+                          dropoff:
+                            j.dropoffSuburb ||
+                            t('opsDashboard.dropoffFallback', { defaultValue: 'Dropoff' }),
+                        })}
                       </p>
                     </div>
                   </div>
@@ -240,8 +302,13 @@ export function StateMasterDashboard() {
               </div>
             ) : (
               <EmptyBlock
-                title="No recent jobs recorded"
-                description="New bookings in your state will populate this ledger in real-time."
+                title={t('opsDashboard.noRecentJobsTitle', {
+                  defaultValue: 'No recent jobs recorded',
+                })}
+                description={t('opsDashboard.noRecentJobsDescription', {
+                  defaultValue:
+                    'New bookings in your state will populate this ledger in real-time.',
+                })}
               />
             )}
           </div>
@@ -254,10 +321,15 @@ export function StateMasterDashboard() {
             <div className="flex items-center justify-between border-b border-clox-border pb-4">
               <div className="flex items-center gap-2">
                 <FileCheck2 className="h-5 w-5 text-amber-600" />
-                <h2 className="font-display text-lg font-bold text-clox-ink">Compliance Queue</h2>
+                <h2 className="font-display text-lg font-bold text-clox-ink">
+                  {t('opsDashboard.complianceQueueTitle', { defaultValue: 'Compliance Queue' })}
+                </h2>
               </div>
               <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
-                {stats?.kpis.pendingCompliance ?? 0} Pending
+                {t('opsDashboard.pendingCount', {
+                  defaultValue: '{{count}} Pending',
+                  count: stats?.kpis.pendingCompliance ?? 0,
+                })}
               </span>
             </div>
 
@@ -280,7 +352,9 @@ export function StateMasterDashboard() {
                         to={`/compliance/${c.id}`}
                         className="clox-btn clox-btn-secondary inline-flex text-xs"
                       >
-                        Inspect Verification
+                        {t('opsDashboard.inspectVerification', {
+                          defaultValue: 'Inspect Verification',
+                        })}
                       </Link>
                     </div>
                   </div>
@@ -288,7 +362,10 @@ export function StateMasterDashboard() {
               </div>
             ) : (
               <p className="mt-4 text-xs text-clox-mute py-4 text-center">
-                All state carrier and partner KYC/KYB audits are currently up to date.
+                {t('opsDashboard.complianceUpToDate', {
+                  defaultValue:
+                    'All state carrier and partner KYC/KYB audits are currently up to date.',
+                })}
               </p>
             )}
           </div>
@@ -296,7 +373,7 @@ export function StateMasterDashboard() {
           {/* Operational Quick Actions */}
           <div className="clox-card p-5">
             <h2 className="font-display text-lg font-bold text-clox-ink border-b border-clox-border pb-3">
-              Operations Navigator
+              {t('opsDashboard.operationsNavigatorTitle', { defaultValue: 'Operations Navigator' })}
             </h2>
             <div className="mt-4 space-y-2">
               <Link
@@ -306,8 +383,16 @@ export function StateMasterDashboard() {
                 <div className="flex items-center gap-2.5">
                   <Users className="h-4 w-4 text-clox-orange" />
                   <div>
-                    <p className="text-sm font-semibold text-clox-ink">Local BDE Field Team</p>
-                    <p className="text-xs text-clox-mute">Territory oversight & SLA monitoring</p>
+                    <p className="text-sm font-semibold text-clox-ink">
+                      {t('opsDashboard.localBdeFieldTeamTitle', {
+                        defaultValue: 'Local BDE Field Team',
+                      })}
+                    </p>
+                    <p className="text-xs text-clox-mute">
+                      {t('opsDashboard.localBdeFieldTeamSubtitle', {
+                        defaultValue: 'Territory oversight & SLA monitoring',
+                      })}
+                    </p>
                   </div>
                 </div>
                 <ArrowRight className="h-4 w-4 text-clox-mute" />
@@ -320,8 +405,16 @@ export function StateMasterDashboard() {
                 <div className="flex items-center gap-2.5">
                   <TrendingUp className="h-4 w-4 text-emerald-600" />
                   <div>
-                    <p className="text-sm font-semibold text-clox-ink">State Growth Pipeline</p>
-                    <p className="text-xs text-clox-mute">Territory carrier & sender prospects</p>
+                    <p className="text-sm font-semibold text-clox-ink">
+                      {t('opsDashboard.stateGrowthPipelineTitle', {
+                        defaultValue: 'State Growth Pipeline',
+                      })}
+                    </p>
+                    <p className="text-xs text-clox-mute">
+                      {t('opsDashboard.stateGrowthPipelineSubtitle', {
+                        defaultValue: 'Territory carrier & sender prospects',
+                      })}
+                    </p>
                   </div>
                 </div>
                 <ArrowRight className="h-4 w-4 text-clox-mute" />
@@ -334,8 +427,16 @@ export function StateMasterDashboard() {
                 <div className="flex items-center gap-2.5">
                   <DollarSign className="h-4 w-4 text-blue-600" />
                   <div>
-                    <p className="text-sm font-semibold text-clox-ink">Disputes & Surcharge Review</p>
-                    <p className="text-xs text-clox-mute">State adjudication, surcharge & delivery disputes</p>
+                    <p className="text-sm font-semibold text-clox-ink">
+                      {t('opsDashboard.disputesSurchargeReviewTitle', {
+                        defaultValue: 'Disputes & Surcharge Review',
+                      })}
+                    </p>
+                    <p className="text-xs text-clox-mute">
+                      {t('opsDashboard.disputesSurchargeReviewSubtitle', {
+                        defaultValue: 'State adjudication, surcharge & delivery disputes',
+                      })}
+                    </p>
                   </div>
                 </div>
                 <ArrowRight className="h-4 w-4 text-clox-mute" />
@@ -353,6 +454,7 @@ export function StateMasterDashboard() {
  * Field territory hub: territory prospects, stuck onboardings, first-line triage & 5% gross share earnings.
  */
 export function LocalBdeDashboard() {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
 
   const query = useQuery({
@@ -364,21 +466,35 @@ export function LocalBdeDashboard() {
   const stats = query.data;
 
   if (query.isLoading) {
-    return <LoadingBlock label="Loading local territory operations..." />;
+    return (
+      <LoadingBlock
+        label={t('opsDashboard.loadingLocalTerritoryOps', {
+          defaultValue: 'Loading local territory operations...',
+        })}
+      />
+    );
   }
 
   if (query.isError) {
     return (
       <div className="space-y-4">
-        <Notice tone="error">Failed to load dashboard data: {getErrorDetail(query.error)}</Notice>
+        <Notice tone="error">
+          {t('opsDashboard.failedLoadDashboard', {
+            defaultValue: 'Failed to load dashboard data: {{detail}}',
+            detail: getErrorDetail(query.error),
+          })}
+        </Notice>
         <Button variant="secondary" onClick={() => query.refetch()}>
-          Retry
+          {t('opsDashboard.retry', { defaultValue: 'Retry' })}
         </Button>
       </div>
     );
   }
 
-  const territoryName = stats?.scope.territoryName || stats?.scope.territoryCode || 'Territory';
+  const territoryName =
+    stats?.scope.territoryName ||
+    stats?.scope.territoryCode ||
+    t('opsDashboard.territoryFallback', { defaultValue: 'Territory' });
   const territoryCode = stats?.scope.territoryCode || 'FIELD';
   const regionCode = stats?.scope.regionCode || 'AU';
   const kpis = stats?.kpis;
@@ -404,14 +520,24 @@ export function LocalBdeDashboard() {
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-100 px-3 py-1 text-xs font-bold uppercase tracking-wider text-blue-800">
                 <MapPin className="h-3.5 w-3.5" />
-                {regionCode} &bull; {territoryCode} Local BDE Hub
+                {t('opsDashboard.localBdeHubBadge', {
+                  defaultValue: '{{regionCode}} • {{territoryCode}} Local BDE Hub',
+                  regionCode,
+                  territoryCode,
+                })}
               </span>
             </div>
             <h1 className="mt-2 font-display text-2xl font-bold text-clox-ink sm:text-3xl">
-              {territoryName} Field Office
+              {t('opsDashboard.fieldOfficeTitle', {
+                defaultValue: '{{territoryName}} Field Office',
+                territoryName,
+              })}
             </h1>
             <p className="mt-1 text-sm text-clox-mute">
-              Local merchant acquisition, onboarding support, Tier-1 dispute triage, and 5% territory gross revenue commission.
+              {t('opsDashboard.localBdeSubtitle', {
+                defaultValue:
+                  'Local merchant acquisition, onboarding support, Tier-1 dispute triage, and 5% territory gross revenue commission.',
+              })}
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -422,7 +548,7 @@ export function LocalBdeDashboard() {
               disabled={query.isFetching}
             >
               <RefreshCw className={cn('h-3.5 w-3.5 mr-1.5', query.isFetching && 'animate-spin')} />
-              Refresh
+              {t('opsDashboard.refresh', { defaultValue: 'Refresh' })}
             </Button>
           </div>
         </div>
@@ -431,25 +557,37 @@ export function LocalBdeDashboard() {
       {/* KPI Strip */}
       <KpiStrip>
         <Kpi
-          label="Prospects in Pipe"
+          label={t('opsDashboard.kpiProspectsInPipeLabel', { defaultValue: 'Prospects in Pipe' })}
           value={kpis?.prospectsInPipeline ?? 0}
-          delta="Assigned territory leads"
+          delta={t('opsDashboard.kpiProspectsInPipeDelta', {
+            defaultValue: 'Assigned territory leads',
+          })}
         />
         <Kpi
-          label="Active Territory Jobs"
+          label={t('opsDashboard.kpiActiveTerritoryJobsLabel', {
+            defaultValue: 'Active Territory Jobs',
+          })}
           value={kpis?.activeJobs ?? 0}
-          delta="Freight origins/destinations"
+          delta={t('opsDashboard.kpiActiveTerritoryJobsDelta', {
+            defaultValue: 'Freight origins/destinations',
+          })}
         />
         <Kpi
-          label="Accrued Territory Share"
+          label={t('opsDashboard.kpiAccruedTerritoryShareLabel', {
+            defaultValue: 'Accrued Territory Share',
+          })}
           value={formatCurrency(kpis?.accruedRevenueCents ?? 0)}
-          delta="5% gross platform share pool"
+          delta={t('opsDashboard.kpiAccruedTerritoryShareDelta', {
+            defaultValue: '5% gross platform share pool',
+          })}
         />
         <Kpi
-          label="First-Line Triage"
+          label={t('opsDashboard.kpiFirstLineTriageLabel', { defaultValue: 'First-Line Triage' })}
           value={kpis?.firstLineDisputes ?? 0}
           urgent={(kpis?.firstLineDisputes ?? 0) > 0}
-          delta="Awaiting 24h checklist"
+          delta={t('opsDashboard.kpiFirstLineTriageDelta', {
+            defaultValue: 'Awaiting 24h checklist',
+          })}
         />
       </KpiStrip>
 
@@ -463,10 +601,14 @@ export function LocalBdeDashboard() {
               <div className="flex items-center gap-2">
                 <Clock className="h-5 w-5 text-clox-orange" />
                 <h2 className="font-display text-lg font-bold text-clox-ink">
-                  Daily Action Queue & SLAs
+                  {t('opsDashboard.dailyActionQueueTitle', {
+                    defaultValue: 'Daily Action Queue & SLAs',
+                  })}
                 </h2>
               </div>
-              <span className="text-xs font-medium text-clox-mute">Priority items</span>
+              <span className="text-xs font-medium text-clox-mute">
+                {t('opsDashboard.priorityItems', { defaultValue: 'Priority items' })}
+              </span>
             </div>
 
             {stats?.tasks && stats.tasks.length > 0 ? (
@@ -489,10 +631,14 @@ export function LocalBdeDashboard() {
                           )}
                         >
                           {task.kind === 'DISPUTE_TRIAGE'
-                            ? 'Dispute Triage'
+                            ? t('opsDashboard.taskKindDisputeTriage', {
+                                defaultValue: 'Dispute Triage',
+                              })
                             : task.kind === 'ONBOARDING_STUCK'
-                            ? 'Onboarding'
-                            : 'Prospect Follow-up'}
+                            ? t('opsDashboard.taskKindOnboarding', { defaultValue: 'Onboarding' })
+                            : t('opsDashboard.taskKindProspectFollowUp', {
+                                defaultValue: 'Prospect Follow-up',
+                              })}
                         </span>
                         <span className="text-xs font-semibold text-rose-600">{task.dueText}</span>
                       </div>
@@ -501,7 +647,8 @@ export function LocalBdeDashboard() {
                     </div>
                     <Link to={task.href}>
                       <Button variant="cta" className="text-xs whitespace-nowrap">
-                        Act Now <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                        {t('opsDashboard.actNow', { defaultValue: 'Act Now' })}{' '}
+                        <ArrowRight className="ml-1 h-3.5 w-3.5" />
                       </Button>
                     </Link>
                   </div>
@@ -509,8 +656,13 @@ export function LocalBdeDashboard() {
               </div>
             ) : (
               <EmptyBlock
-                title="Action queue clear"
-                description="You have no outstanding triage checklists or critical bottlenecks requiring immediate attention."
+                title={t('opsDashboard.actionQueueClearTitle', {
+                  defaultValue: 'Action queue clear',
+                })}
+                description={t('opsDashboard.actionQueueClearDescription', {
+                  defaultValue:
+                    'You have no outstanding triage checklists or critical bottlenecks requiring immediate attention.',
+                })}
               />
             )}
           </div>
@@ -521,14 +673,17 @@ export function LocalBdeDashboard() {
               <div className="flex items-center gap-2">
                 <ShieldAlert className="h-5 w-5 text-clox-ink" />
                 <h2 className="font-display text-lg font-bold text-clox-ink">
-                  Territory First-Line Disputes
+                  {t('opsDashboard.territoryFirstLineDisputesTitle', {
+                    defaultValue: 'Territory First-Line Disputes',
+                  })}
                 </h2>
               </div>
               <Link
                 to="/ops/disputes"
                 className="inline-flex items-center text-sm font-semibold text-clox-orange hover:underline"
               >
-                All Disputes <ArrowRight className="ml-1 h-4 w-4" />
+                {t('opsDashboard.allDisputes', { defaultValue: 'All Disputes' })}{' '}
+                <ArrowRight className="ml-1 h-4 w-4" />
               </Link>
             </div>
 
@@ -550,12 +705,17 @@ export function LocalBdeDashboard() {
                         {d.companyName} &bull; <span className="text-clox-mute">{d.reason}</span>
                       </p>
                       <p className="text-xs text-clox-mute">
-                        Disputed: {d.disputedAmountCents ? formatCurrency(d.disputedAmountCents) : 'N/A'}
+                        {t('opsDashboard.disputedShortLabel', {
+                          defaultValue: 'Disputed: {{amount}}',
+                          amount: d.disputedAmountCents
+                            ? formatCurrency(d.disputedAmountCents)
+                            : t('opsDashboard.notAvailable', { defaultValue: 'N/A' }),
+                        })}
                       </p>
                     </div>
                     <Link to={`/ops/disputes/${d.id}`}>
                       <Button variant="secondary" className="text-xs">
-                        Open Triage
+                        {t('opsDashboard.openTriage', { defaultValue: 'Open Triage' })}
                       </Button>
                     </Link>
                   </div>
@@ -563,8 +723,12 @@ export function LocalBdeDashboard() {
               </div>
             ) : (
               <EmptyBlock
-                title="No territory disputes"
-                description="Your local territory currently has zero open dispute claims."
+                title={t('opsDashboard.noTerritoryDisputesTitle', {
+                  defaultValue: 'No territory disputes',
+                })}
+                description={t('opsDashboard.noTerritoryDisputesDescription', {
+                  defaultValue: 'Your local territory currently has zero open dispute claims.',
+                })}
               />
             )}
           </div>
@@ -577,11 +741,16 @@ export function LocalBdeDashboard() {
             <div className="flex items-center gap-2">
               <Sparkles className="h-5 w-5 text-clox-orange" />
               <h2 className="font-display text-lg font-bold text-clox-ink">
-                Territory Referral Link
+                {t('opsDashboard.territoryReferralLinkTitle', {
+                  defaultValue: 'Territory Referral Link',
+                })}
               </h2>
             </div>
             <p className="mt-2 text-xs text-clox-mute">
-              Share your direct territory onboarding link with prospective senders and carriers. All accounts created with this link attribute their gross freight spend to your 5% revenue commission share.
+              {t('opsDashboard.territoryReferralLinkDescription', {
+                defaultValue:
+                  'Share your direct territory onboarding link with prospective senders and carriers. All accounts created with this link attribute their gross freight spend to your 5% revenue commission share.',
+              })}
             </p>
 
             <div className="mt-4 flex items-center gap-2">
@@ -599,12 +768,12 @@ export function LocalBdeDashboard() {
                 {copied ? (
                   <>
                     <Check className="h-3.5 w-3.5 mr-1 text-emerald-600" />
-                    Copied
+                    {t('opsDashboard.copied', { defaultValue: 'Copied' })}
                   </>
                 ) : (
                   <>
                     <Copy className="h-3.5 w-3.5 mr-1" />
-                    Copy
+                    {t('opsDashboard.copy', { defaultValue: 'Copy' })}
                   </>
                 )}
               </Button>
@@ -612,7 +781,10 @@ export function LocalBdeDashboard() {
 
             <div className="mt-4 pt-3 border-t border-clox-border flex items-center justify-between">
               <Link to="/ops/growth/invite" className="text-xs font-semibold text-clox-orange hover:underline">
-                Send Direct Email Invite &rarr;
+                {t('opsDashboard.sendDirectEmailInvite', {
+                  defaultValue: 'Send Direct Email Invite',
+                })}{' '}
+                &rarr;
               </Link>
             </div>
           </div>
@@ -620,7 +792,7 @@ export function LocalBdeDashboard() {
           {/* Quick Shortcuts */}
           <div className="clox-card p-5">
             <h2 className="font-display text-lg font-bold text-clox-ink border-b border-clox-border pb-3">
-              Field Shortcuts
+              {t('opsDashboard.fieldShortcutsTitle', { defaultValue: 'Field Shortcuts' })}
             </h2>
             <div className="mt-4 space-y-2">
               <Link
@@ -630,8 +802,14 @@ export function LocalBdeDashboard() {
                 <div className="flex items-center gap-2.5">
                   <TrendingUp className="h-4 w-4 text-emerald-600" />
                   <div>
-                    <p className="text-sm font-semibold text-clox-ink">Lead Management</p>
-                    <p className="text-xs text-clox-mute">Track territory prospects & stages</p>
+                    <p className="text-sm font-semibold text-clox-ink">
+                      {t('opsDashboard.leadManagementTitle', { defaultValue: 'Lead Management' })}
+                    </p>
+                    <p className="text-xs text-clox-mute">
+                      {t('opsDashboard.leadManagementSubtitle', {
+                        defaultValue: 'Track territory prospects & stages',
+                      })}
+                    </p>
                   </div>
                 </div>
                 <ArrowRight className="h-4 w-4 text-clox-mute" />
@@ -644,8 +822,16 @@ export function LocalBdeDashboard() {
                 <div className="flex items-center gap-2.5">
                   <FileCheck2 className="h-4 w-4 text-blue-600" />
                   <div>
-                    <p className="text-sm font-semibold text-clox-ink">Carrier Compliance</p>
-                    <p className="text-xs text-clox-mute">Assist stuck KYC & insurance uploads</p>
+                    <p className="text-sm font-semibold text-clox-ink">
+                      {t('opsDashboard.carrierComplianceTitle', {
+                        defaultValue: 'Carrier Compliance',
+                      })}
+                    </p>
+                    <p className="text-xs text-clox-mute">
+                      {t('opsDashboard.carrierComplianceSubtitle', {
+                        defaultValue: 'Assist stuck KYC & insurance uploads',
+                      })}
+                    </p>
                   </div>
                 </div>
                 <ArrowRight className="h-4 w-4 text-clox-mute" />
@@ -658,8 +844,16 @@ export function LocalBdeDashboard() {
                 <div className="flex items-center gap-2.5">
                   <DollarSign className="h-4 w-4 text-clox-orange" />
                   <div>
-                    <p className="text-sm font-semibold text-clox-ink">My Earnings & Payouts</p>
-                    <p className="text-xs text-clox-mute">View monthly 5% commission ledger</p>
+                    <p className="text-sm font-semibold text-clox-ink">
+                      {t('opsDashboard.myEarningsPayoutsTitle', {
+                        defaultValue: 'My Earnings & Payouts',
+                      })}
+                    </p>
+                    <p className="text-xs text-clox-mute">
+                      {t('opsDashboard.myEarningsPayoutsSubtitle', {
+                        defaultValue: 'View monthly 5% commission ledger',
+                      })}
+                    </p>
                   </div>
                 </div>
                 <ArrowRight className="h-4 w-4 text-clox-mute" />

@@ -14,7 +14,7 @@ import {
 import { Button, FileInput, Notice, Select, StatusPill, useConfirm, useToast } from '@/components/ui';
 import type { ComplianceDocumentListItem } from '@/lib/api';
 import { formatDate, formatDateTime } from '@/lib/datetime';
-import { complianceDocStatusTone } from '@/lib/status-tone';
+import { complianceDocStatusTone, formatEnumLabel } from '@/lib/status-tone';
 import { AppRole } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
 import { Building2, ChevronDown, Truck, Users } from 'lucide-react';
@@ -268,7 +268,7 @@ export function DocumentsUploadPage() {
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-mono text-xs font-semibold text-clox-ink break-words">
-                {d.docType}
+                {formatEnumLabel(d.docType)}
               </span>
               {kind !== 'company' ? (
                 <StatusPill tone={ownerTone(kind)}>
@@ -283,7 +283,7 @@ export function DocumentsUploadPage() {
             </p>
           </div>
           <StatusPill tone={complianceDocStatusTone(d.status)}>
-            {d.status}
+            {formatEnumLabel(d.status)}
           </StatusPill>
         </div>
 
@@ -384,7 +384,7 @@ export function DocumentsUploadPage() {
           >
             {docOptions.map((option) => (
               <option key={option} value={option}>
-                {option}
+                {formatEnumLabel(option)}
               </option>
             ))}
           </Select>

@@ -8,13 +8,16 @@ export type EwdFatigueScheme = 'STANDARD_SOLO' | 'STANDARD_TWO_UP' | 'BFM_SOLO' 
 export type EwdMalfunction = {
   id: string;
   reason: string;
+  status?: 'ACTIVE' | 'RESOLVED' | string;
   startedAt: string;
+  endedAt?: string | null;
   resolvedAt?: string | null;
   wwdRef?: string | null;
 };
 
 export type EwdChainVerifyResult = {
   valid: boolean;
+  checkedCount?: number;
   checkedRecords?: number;
   totalRecords?: number;
   brokenAtId?: string | null;
@@ -42,6 +45,8 @@ export type EwdFatigueStatus = {
   workMinutesLast24h: number;
   restMinutesLast24h: number;
   continuousRestMinutesLast24h: number;
+  workMinutesLast7d?: number;
+  workMinutesLast14d?: number;
   fatigueScheme?: EwdFatigueScheme;
   activeMalfunction?: EwdMalfunction | null;
   potentialBreaches: EwdBreachItem[];

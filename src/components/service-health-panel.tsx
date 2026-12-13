@@ -76,7 +76,9 @@ export function ServiceHealthPanel() {
           <div className="space-y-4">
             <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-clox-md border border-clox-border bg-clox-surface p-4">
-                <p className="text-xs font-medium text-clox-mute">Active Devices</p>
+                <p className="text-xs font-medium text-clox-mute">
+                  {t('platformSettings.pushActiveDevices', { defaultValue: 'Active Devices' })}
+                </p>
                 <p className="mt-1 font-mono text-2xl font-bold text-clox-ink">
                   {pushStats.data.activeDevices.total}
                 </p>
@@ -86,28 +88,41 @@ export function ServiceHealthPanel() {
                 </p>
               </div>
               <div className="rounded-clox-md border border-clox-border bg-clox-surface p-4">
-                <p className="text-xs font-medium text-clox-mute">Sent (24h)</p>
+                <p className="text-xs font-medium text-clox-mute">
+                  {t('platformSettings.pushSent24h', { defaultValue: 'Sent (24h)' })}
+                </p>
                 <p className="mt-1 font-mono text-2xl font-bold text-clox-ink">
                   {pushStats.data.last24h.sent}
                 </p>
                 <p className="mt-1 text-[11px] text-clox-mute">
-                  Skipped: {pushStats.data.last24h.skipped}
+                  {t('platformSettings.pushSkipped', {
+                    count: pushStats.data.last24h.skipped,
+                    defaultValue: 'Skipped: {{count}}',
+                  })}
                 </p>
               </div>
               <div className="rounded-clox-md border border-clox-border bg-clox-surface p-4">
-                <p className="text-xs font-medium text-clox-mute">Pending / Retry (24h)</p>
+                <p className="text-xs font-medium text-clox-mute">
+                  {t('platformSettings.pushPending24h', { defaultValue: 'Pending / Retry (24h)' })}
+                </p>
                 <p className="mt-1 font-mono text-2xl font-bold text-clox-ink">
                   {pushStats.data.last24h.pending}
                 </p>
-                <p className="mt-1 text-[11px] text-clox-mute">Queued in outbox</p>
+                <p className="mt-1 text-[11px] text-clox-mute">
+                  {t('platformSettings.pushQueuedOutbox', { defaultValue: 'Queued in outbox' })}
+                </p>
               </div>
               <div className="rounded-clox-md border border-clox-border bg-clox-surface p-4">
-                <p className="text-xs font-medium text-clox-mute">Failed (24h)</p>
+                <p className="text-xs font-medium text-clox-mute">
+                  {t('platformSettings.pushFailed24h', { defaultValue: 'Failed (24h)' })}
+                </p>
                 <p className="mt-1 font-mono text-2xl font-bold text-clox-ink">
                   {pushStats.data.last24h.failed}
                 </p>
                 <p className="mt-1 text-[11px] text-clox-mute">
-                  Stale tokens auto-deactivated
+                  {t('platformSettings.pushStaleDeactivated', {
+                    defaultValue: 'Stale tokens auto-deactivated',
+                  })}
                 </p>
               </div>
             </div>
@@ -115,7 +130,9 @@ export function ServiceHealthPanel() {
             {pushStats.data.recentFailures.length > 0 ? (
               <div className="rounded-clox-md border border-clox-border bg-clox-surface p-4">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-clox-mute">
-                  Recent Push Failures
+                  {t('platformSettings.pushRecentFailures', {
+                    defaultValue: 'Recent Push Failures',
+                  })}
                 </h3>
                 <ul className="mt-2 divide-y divide-clox-border-soft text-xs">
                   {pushStats.data.recentFailures.map((f) => (
@@ -131,11 +148,16 @@ export function ServiceHealthPanel() {
                           <span className="ml-2 text-clox-mute">({f.platform})</span>
                         ) : null}
                         <p className="truncate text-clox-mute" title={f.lastError ?? ''}>
-                          {f.lastError || 'Unknown error'}
+                          {f.lastError ||
+                            t('platformSettings.unknownError', { defaultValue: 'Unknown error' })}
                         </p>
                       </div>
                       <span className="shrink-0 font-mono text-[11px] text-clox-mute">
-                        {f.attempts} attempts · {new Date(f.updatedAt).toLocaleString()}
+                        {t('platformSettings.pushAttempts', {
+                          count: f.attempts,
+                          defaultValue: '{{count}} attempts',
+                        })}{' '}
+                        · {new Date(f.updatedAt).toLocaleString()}
                       </span>
                     </li>
                   ))}

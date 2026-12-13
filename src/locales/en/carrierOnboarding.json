@@ -32,7 +32,7 @@
     "readyConnect": "Payouts set up",
     "readyConnectPending": "Set up bank payouts to receive job money",
     "readyFleet": "At least one truck ready",
-    "readyFleetPending": "Need at least one Active truck with RWC / COI on every required unit (prime mover + each trailer). Incomplete trucks (e.g. B-double missing Trailer 2) do not count until fixed — other ready trucks do.",
+    "readyFleetPending": "Need at least one Active truck with RWC / COI on every required unit (prime mover + each trailer). Incomplete trucks (e.g. B-double missing Trailer B) do not count until fixed — other ready trucks do.",
     "readyDrivers": "At least one active driver",
     "readyDriversPending": "Need at least one Active driver (licence + safety acknowledgement complete and Ops-approved). Invited or pending drivers do not unlock bidding — other active drivers do.",
     "readyCanBid": "Ready to bid on jobs",

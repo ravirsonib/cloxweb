@@ -98,7 +98,9 @@ export function RevenueSplitBar({
             </div>
             <div className="mt-2 flex items-baseline justify-between">
               <span className="text-xl font-bold text-clox-ink">{carrier}%</span>
-              <span className="text-[0.65rem] text-clox-faint font-medium">Net Payout</span>
+              <span className="text-[0.65rem] text-clox-faint font-medium">
+                {t('revenueSplit.netPayout', { defaultValue: 'Net Payout' })}
+              </span>
             </div>
           </div>
 
@@ -112,7 +114,9 @@ export function RevenueSplitBar({
             </div>
             <div className="mt-2 flex items-baseline justify-between">
               <span className="text-xl font-bold text-clox-ink">{superAdmin}%</span>
-              <span className="text-[0.65rem] text-clox-faint font-medium">HQ Platform</span>
+              <span className="text-[0.65rem] text-clox-faint font-medium">
+                {t('revenueSplit.hqPlatform', { defaultValue: 'HQ Platform' })}
+              </span>
             </div>
           </div>
 
@@ -126,7 +130,9 @@ export function RevenueSplitBar({
             </div>
             <div className="mt-2 flex items-baseline justify-between">
               <span className="text-xl font-bold text-clox-ink">{stateMaster}%</span>
-              <span className="text-[0.65rem] text-clox-faint font-medium">Regional Reg</span>
+              <span className="text-[0.65rem] text-clox-faint font-medium">
+                {t('revenueSplit.regionalReg', { defaultValue: 'Regional Reg' })}
+              </span>
             </div>
           </div>
 
@@ -140,7 +146,9 @@ export function RevenueSplitBar({
             </div>
             <div className="mt-2 flex items-baseline justify-between">
               <span className="text-xl font-bold text-clox-ink">{localBde}%</span>
-              <span className="text-[0.65rem] text-clox-faint font-medium">Territory Sales</span>
+              <span className="text-[0.65rem] text-clox-faint font-medium">
+                {t('revenueSplit.territorySales', { defaultValue: 'Territory Sales' })}
+              </span>
             </div>
           </div>
         </div>
@@ -162,12 +170,19 @@ export function RevenueSplitBar({
             }
           >
             {is100
-              ? '100% Full Revenue Allocation'
-              : `Total: ${total}% (Must sum to exactly 100%)`}
+              ? t('revenueSplit.fullAllocation', {
+                  defaultValue: '100% Full Revenue Allocation',
+                })
+              : t('revenueSplit.mustSum100', {
+                  total,
+                  defaultValue: 'Total: {{total}}% (Must sum to exactly 100%)',
+                })}
           </span>
         </span>
         <span className="text-[0.7rem] text-clox-faint">
-          Stripe Gross Settlement Base (inc-GST)
+          {t('revenueSplit.stripeGrossBase', {
+            defaultValue: 'Stripe Gross Settlement Base (inc-GST)',
+          })}
         </span>
       </div>
     </div>

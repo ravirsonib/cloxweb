@@ -126,6 +126,7 @@ function AssignmentPodPanel({ tripId }: { tripId: string }) {
         pod: `CLOX-pod-${tripId.slice(0, 8)}.pdf`,
         'tax-invoice': `CLOX-tax-invoice-${tripId.slice(0, 8)}.pdf`,
         'run-sheet': `CLOX-run-sheet-${tripId.slice(0, 8)}.pdf`,
+        ewd: `CLOX-ewd-${tripId.slice(0, 8)}.pdf`,
       };
       downloadBlob(blob, names[kind]);
     },
@@ -704,6 +705,36 @@ export function CarrierAssignmentsPage() {
                 {t('market.errorVehicleUndersize')}
               </Notice>
             ) : null}
+
+            {(() => {
+              const selVeh = vehicleOptions.find((v) => v.id === vehicleId);
+              const selDrv = driverOptions.find((d) => d.id === driverId);
+              if (!selVeh?.vehicleClass || !selDrv) return null;
+              const drvLic = ('licenceClass' in selDrv ? selDrv.licenceClass : null)?.toUpperCase();
+              const LIC_RANK: Record<string, number> = { C: 1, LR: 2, MR: 3, HR: 4, HC: 5, MC: 6 };
+              const VEH_MIN_LIC: Record<string, string> = {
+                CAR: 'C', UTE: 'C', VAN: 'C', VAN_SWB: 'C', VAN_MWB: 'C',
+                LIGHT_RIGID: 'LR', RIGID_LR: 'LR', RIGID_4T: 'LR',
+                MEDIUM_RIGID: 'MR', RIGID_MR: 'MR', RIGID_8T: 'MR',
+                HEAVY_RIGID: 'HR', RIGID_HR: 'HR', RIGID_12T: 'HR',
+                SEMI_TRAILER: 'HC', SEMI: 'HC', HC: 'HC',
+                B_DOUBLE: 'MC', BDOUBLE: 'MC', ROAD_TRAIN: 'MC', MC: 'MC',
+              };
+              const reqLic = VEH_MIN_LIC[selVeh.vehicleClass.toUpperCase()];
+              if (!reqLic || !drvLic) return null;
+              if ((LIC_RANK[drvLic] ?? 0) < (LIC_RANK[reqLic] ?? 0)) {
+                return (
+                  <Notice tone="warn" className="mt-3">
+                    {t('assignments.reassignDriverLicenceWarn', {
+                      driverLic: drvLic,
+                      requiredLic: reqLic,
+                      defaultValue: `Selected driver holds a ${drvLic} licence, but this vehicle requires at least ${reqLic}. Choose a qualified driver.`,
+                    })}
+                  </Notice>
+                );
+              }
+              return null;
+            })()}
 
             <label className="mt-4 block">
               <span className="mb-1.5 block text-[12.5px] font-semibold text-clox-ink">

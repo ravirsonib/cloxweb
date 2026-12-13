@@ -29,6 +29,7 @@ export type TripSummary = {
   taxInvoiceStorageKey?: string | null;
   podStorageKey?: string | null;
   runSheetStorageKey?: string | null;
+  ewdStorageKey?: string | null;
   gates: {
     paid: boolean;
     safetyOk: boolean;
@@ -51,6 +52,7 @@ export type TripSummary = {
     status: string;
     pricingModel?: string;
     hourlyPattern?: string | null;
+    requiresSiteInduction?: boolean;
     deadWeightKg: number | null;
     chargeableWeightKg: number | null;
     stops: Array<{
@@ -205,6 +207,7 @@ export type SenderTrack = {
   taxInvoiceStorageKey?: string | null;
   podStorageKey?: string | null;
   runSheetStorageKey?: string | null;
+  ewdStorageKey?: string | null;
 };
 
 export type TripPodSummary = {
@@ -421,7 +424,7 @@ export function getTripPod(tripId: string) {
   return http.get<TripPodSummary>(`/trips/${tripId}/pod`).then((r) => r.data);
 }
 
-export type TripDocumentKind = 'pod' | 'tax-invoice' | 'run-sheet';
+export type TripDocumentKind = 'pod' | 'tax-invoice' | 'run-sheet' | 'ewd';
 export type TripStopDocumentKind = 'pod-package' | 'signature-pdf';
 
 /** Decode JSON error bodies returned when responseType is 'blob' so UI shows the real API message. */

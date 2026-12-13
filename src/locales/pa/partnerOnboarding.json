@@ -49,7 +49,8 @@
       "REJECTED": "ਅਸਵੀਕਾਰ",
       "EXPIRED": "ਮਿਆਦ ਪੁੱਗੀ",
       "PENDING": "ਲੰਬਿਤ"
-    }
+    },
+    "localityQuickFillPlaceholder": "ਸਬਰਬ ਜਾਂ ਪੋਸਟਕੋਡ ਤੁਰੰਤ ਭਰੋ (ਜਿਵੇਂ Melbourne ਜਾਂ 3000)…"
   },
   "partnerPerformance": {
     "title": "ਪਾਰਟਨਰ ਪ੍ਰਦਰਸ਼ਨ",
@@ -72,7 +73,7 @@
     "colRole": "ਭੂਮਿਕਾ",
     "colStatus": "ਸਥਿਤੀ",
     "colScope": "ਸਕੋਪ",
-    "colBob": "BoB S/C/A",
+    "colBob": "BoB (ਸੈਂਡਰ/ਕੈਰੀਅਰ/ਸਰਗਰਮ)",
     "colPackage": "ਪੈਕੇਜ S/St/L",
     "colHint": "ਸੰਕੇਤ",
     "bobTitle": "ਬੁੱਕ ਆਫ਼ ਬਿਜ਼ਨਸ",

@@ -81,6 +81,27 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('/src/locales/en/') || id.includes('\\src\\locales\\en\\')) {
+            return 'locales-en';
+          }
+          if (id.includes('/src/locales/hi/') || id.includes('\\src\\locales\\hi\\')) {
+            return 'locales-hi';
+          }
+          if (id.includes('/src/locales/pa/') || id.includes('\\src\\locales\\pa\\')) {
+            return 'locales-pa';
+          }
+          if (id.includes('node_modules/maplibre-gl') || id.includes('node_modules\\maplibre-gl')) {
+            return 'vendor-maplibre';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   optimizeDeps: {
     // MapLibre GL v6 resolves maplibre-gl-worker.mjs relative to import.meta.url;
     // excluding it from Vite pre-bundling avoids 404s in .vite/deps/ during dev.

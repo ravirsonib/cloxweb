@@ -346,5 +346,9 @@
     "searching": "Searching AU localities…",
     "loadError": "Could not load suburbs right now. Enter suburb and postcode manually below.",
     "empty": "No matching suburb or postcode."
+  },
+  "phoneMask": {
+    "show": "Show phone number",
+    "hide": "Hide phone number"
   }
 }

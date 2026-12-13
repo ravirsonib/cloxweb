@@ -27,8 +27,10 @@ import {
   Button,
   Field,
   Notice,
+  PhoneLink,
   RefCodeBadge,
   StatusPill,
+  maskPhoneNumber,
   useConfirm,
   useToast,
 } from '@/components/ui';
@@ -1107,7 +1109,9 @@ export function JobDetailPage() {
                           <p className="text-xs text-clox-mute">
                             {[
                               p.carrierCompany?.email,
-                              p.carrierCompany?.phone,
+                              p.carrierCompany?.phone
+                                ? maskPhoneNumber(p.carrierCompany.phone)
+                                : null,
                               p.carrierCompany?.abn ? `ABN ${p.carrierCompany.abn}` : null,
                             ]
                               .filter(Boolean)
@@ -1704,7 +1708,10 @@ export function JobDetailPage() {
             <dl className="mt-3 space-y-2">
               {detailRow(t('jobs.receiverName'), j.receiverName || t('dash'))}
               {detailRow(t('jobs.receiverEmail'), j.receiverEmail || t('dash'))}
-              {detailRow(t('jobs.receiverPhone'), j.receiverPhone || t('dash'))}
+              {detailRow(
+                t('jobs.receiverPhone'),
+                j.receiverPhone ? <PhoneLink phone={j.receiverPhone} /> : t('dash'),
+              )}
               {j.receiverAltEmail
                 ? detailRow(
                     t('jobs.receiverAltEmail', { defaultValue: 'Alternate Email' }),
@@ -1714,7 +1721,7 @@ export function JobDetailPage() {
               {j.receiverAltPhone
                 ? detailRow(
                     t('jobs.receiverAltPhone', { defaultValue: 'Alternate Phone' }),
-                    j.receiverAltPhone,
+                    <PhoneLink phone={j.receiverAltPhone} />,
                   )
                 : null}
             </dl>

@@ -93,6 +93,7 @@ export {
 export {
   PhoneLink,
   EmailLink,
+  maskPhoneNumber,
   type PhoneLinkProps,
   type EmailLinkProps,
 } from './contact-links';

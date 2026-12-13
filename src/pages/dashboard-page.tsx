@@ -26,6 +26,7 @@ import {
   DistributionBars,
   InteractiveChart,
   Notice,
+  PhoneLink,
   ResponsiveDataView,
   Timeline,
   dataCardClassName,
@@ -741,7 +742,9 @@ export function DashboardPage() {
                         <div className="text-[11px] text-clox-mute truncate">{rcv.email}</div>
                       ) : null}
                       {rcv.phone ? (
-                        <div className="text-[11px] text-clox-faint">{rcv.phone}</div>
+                        <div className="text-[11px] text-clox-faint">
+                          <PhoneLink phone={rcv.phone} showIcon={false} className="text-[11px] text-clox-faint" />
+                        </div>
                       ) : null}
                     </div>
                   </div>

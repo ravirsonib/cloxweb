@@ -870,7 +870,8 @@
     "typeCargoDamage": "ਮਾਲ ਦਾ ਨੁਕਸਾਨ",
     "typeGeneralDispute": "ਆਮ ਵਿਵਾਦ",
     "typeMassDiscrepancy": "ਭਾਰ ਵਿੱਚ ਅੰਤਰ",
-    "typeWaitingSurcharge": "ਉਡੀਕ ਸਰਚਾਰਜ"
+    "typeWaitingSurcharge": "ਉਡੀਕ ਸਰਚਾਰਜ",
+    "driverNameLabel": "ਡਰਾਈਵਰ: {{name}}"
   },
   "opsTeam": {
     "acquisitionPipelineTitle": "ਗ੍ਰਹਿਣ ਪਾਈਪਲਾਈਨ",

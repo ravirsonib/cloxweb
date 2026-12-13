@@ -10,7 +10,6 @@ import {
   Mail,
   MapPin,
   MessageSquare,
-  Phone,
   Plus,
   RefreshCw,
   Search,
@@ -26,6 +25,7 @@ import {
   Kpi,
   KpiStrip,
   Notice,
+  PhoneLink,
   StatusPill,
   TextArea,
   useTableSort,
@@ -303,7 +303,9 @@ export function OpsTeamPage() {
                     </p>
                     <p className="text-xs text-clox-mute">{member.email}</p>
                     {member.phone ? (
-                      <p className="text-xs text-clox-mute">{member.phone}</p>
+                      <div className="mt-0.5">
+                        <PhoneLink phone={member.phone} showIcon={false} className="text-xs text-clox-mute" />
+                      </div>
                     ) : null}
                   </td>
                   <td className="px-4 py-3.5">
@@ -488,9 +490,7 @@ export function OpsTeamDetailPage() {
                 <Mail className="h-3.5 w-3.5" /> {member.email}
               </span>
               {member.phone ? (
-                <span className="inline-flex items-center gap-1">
-                  <Phone className="h-3.5 w-3.5" /> {member.phone}
-                </span>
+                <PhoneLink phone={member.phone} className="text-xs text-clox-mute" />
               ) : null}
               <span className="inline-flex items-center gap-1">
                 <Clock className="h-3.5 w-3.5" />{' '}

@@ -22,6 +22,7 @@ import {
   Modal,
   Notice,
   PaginationBar,
+  PhoneLink,
   RoleBadge,
   Select,
   StatusPill,
@@ -681,12 +682,16 @@ export function OpsDisputeDetailPage() {
                     t('opsDisputes.noneAssigned', { defaultValue: 'None assigned' })}
                 </p>
                 {dispute.job.assignment?.driver ? (
-                  <p className="text-xs text-clox-mute">
-                    {t('opsDisputes.driverDetails', {
-                      defaultValue: 'Driver: {{name}} ({{phone}})',
-                      name: dispute.job.assignment.driver.user.name,
-                      phone: dispute.job.assignment.driver.user.phone,
-                    })}
+                  <p className="flex flex-wrap items-center gap-1.5 text-xs text-clox-mute">
+                    <span>
+                      {t('opsDisputes.driverNameLabel', {
+                        defaultValue: 'Driver: {{name}}',
+                        name: dispute.job.assignment.driver.user.name,
+                      })}
+                    </span>
+                    {dispute.job.assignment.driver.user.phone ? (
+                      <PhoneLink phone={dispute.job.assignment.driver.user.phone} />
+                    ) : null}
                   </p>
                 ) : null}
               </div>

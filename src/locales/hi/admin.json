@@ -870,7 +870,8 @@
     "typeCargoDamage": "माल क्षति",
     "typeGeneralDispute": "सामान्य विवाद",
     "typeMassDiscrepancy": "वजन में अंतर",
-    "typeWaitingSurcharge": "प्रतीक्षा अधिभार"
+    "typeWaitingSurcharge": "प्रतीक्षा अधिभार",
+    "driverNameLabel": "ड्राइवर: {{name}}"
   },
   "opsTeam": {
     "acquisitionPipelineTitle": "अधिग्रहण पाइपलाइन",

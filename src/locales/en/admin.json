@@ -870,7 +870,8 @@
     "typeCargoDamage": "Cargo Damage",
     "typeGeneralDispute": "General Dispute",
     "typeMassDiscrepancy": "Mass Discrepancy",
-    "typeWaitingSurcharge": "Waiting Surcharge"
+    "typeWaitingSurcharge": "Waiting Surcharge",
+    "driverNameLabel": "Driver: {{name}}"
   },
   "opsTeam": {
     "acquisitionPipelineTitle": "Acquisition Pipeline",

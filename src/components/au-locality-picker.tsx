@@ -68,7 +68,7 @@ export function AuLocalityPicker({ state, allowedStates, placeholder, onSelect }
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, state]);
+  }, [query, state, allowedStates]);
 
   function selectLocality(item: AuLocality) {
     onSelect(item);

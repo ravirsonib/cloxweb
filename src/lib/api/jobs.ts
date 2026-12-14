@@ -514,6 +514,7 @@ export function recommendVehicle(payload: {
   widthCm: number;
   heightCm: number;
   peakOnboardKg?: number;
+  loadTypes?: string[];
 }) {
   return http
     .post<{

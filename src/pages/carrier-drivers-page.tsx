@@ -1146,27 +1146,32 @@ function CarrierDriversContent() {
                           {driverScopeShortLabel(t, row.operatingScope)}
                         </StatusPill>
                       </div>
-                      <div className="mt-2">
-                        <label className="inline-flex items-center gap-2 text-xs text-clox-mute">
-                          <span>{t('drivers.colScope', { defaultValue: 'Scope' })}:</span>
-                          <select
-                            className="clox-field-control h-8 w-auto py-0.5 text-xs"
-                            value={normalizeDriverScope(row.operatingScope)}
-                            disabled={updateScopeMutation.isPending}
-                            onChange={(e) =>
-                              updateScopeMutation.mutate({
-                                driverId: row.id,
-                                operatingScope: e.target.value as DriverOperatingScope,
-                              })
-                            }
-                          >
-                            {DRIVER_OPERATING_SCOPES.map((scope) => (
-                              <option key={scope} value={scope}>
-                                {driverScopeShortLabel(t, scope)}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
+                      <div className="mt-2 flex items-center gap-2">
+                        <span className="text-xs text-clox-mute">
+                          {t('drivers.colScope', { defaultValue: 'Scope' })}:
+                        </span>
+                        <Select
+                          compact
+                          aria-label={t('drivers.scopeLabel', { defaultValue: 'Operating scope' })}
+                          className="mb-0 w-44"
+                          value={normalizeDriverScope(row.operatingScope)}
+                          disabled={
+                            updateScopeMutation.isPending &&
+                            updateScopeMutation.variables?.driverId === row.id
+                          }
+                          onChange={(e) =>
+                            updateScopeMutation.mutate({
+                              driverId: row.id,
+                              operatingScope: e.target.value as DriverOperatingScope,
+                            })
+                          }
+                        >
+                          {DRIVER_OPERATING_SCOPES.map((scope) => (
+                            <option key={scope} value={scope}>
+                              {driverScopeShortLabel(t, scope)}
+                            </option>
+                          ))}
+                        </Select>
                       </div>
                       {row.disabledReason ? (
                         <p className="mt-2 text-xs text-clox-mute">
@@ -1214,11 +1219,15 @@ function CarrierDriversContent() {
                         <EmailLink email={row.user.email} />
                       </td>
                       <td className="px-4 py-3 align-top">
-                        <select
+                        <Select
+                          compact
                           aria-label={t('drivers.scopeLabel', { defaultValue: 'Operating scope' })}
-                          className="clox-field-control h-8 w-auto min-w-[9.5rem] py-0.5 text-xs"
+                          className="mb-0 min-w-[10.5rem]"
                           value={normalizeDriverScope(row.operatingScope)}
-                          disabled={updateScopeMutation.isPending}
+                          disabled={
+                            updateScopeMutation.isPending &&
+                            updateScopeMutation.variables?.driverId === row.id
+                          }
                           onChange={(e) =>
                             updateScopeMutation.mutate({
                               driverId: row.id,
@@ -1231,7 +1240,7 @@ function CarrierDriversContent() {
                               {driverScopeShortLabel(t, scope)}
                             </option>
                           ))}
-                        </select>
+                        </Select>
                       </td>
                       <td className="px-4 py-3 align-top font-mono text-xs text-clox-mute">
                         {row.licenceNo ?? t('dash')}

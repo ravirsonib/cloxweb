@@ -134,7 +134,10 @@ import {
   formatFacilityLabel,
   formatManeuverabilityLabel,
   formatPickupWhen,
+  getSiteAccessVehicleWarnings,
   hydrateStopCoordsFromStops,
+  inferJobBodyCode,
+  isVehicleClassCompatibleWithLoadTypes,
   makeStopAddressKey,
   normalizeFacility,
   normalizeManeuverability,
@@ -1128,6 +1131,8 @@ export function JobDraftForm({
   const minVehicleClass = form.watch('minVehicleClass');
   const requiredTrailerBodyType = form.watch('requiredTrailerBodyType') ?? '';
   const requiresMezzanineFloor = Boolean(form.watch('requiresMezzanineFloor'));
+  const siteManeuverability = form.watch('siteManeuverability');
+  const siteFacility = form.watch('siteFacility');
   const dgDocumentId = form.watch('dgDocumentId');
 
   const floorPreviewInput = useMemo(() => {
@@ -1161,13 +1166,21 @@ export function JobDraftForm({
       requiresReefer,
       requiresMezzanineFloor:
         isTrailerEquipmentClass(vehicleClassCode) && requiresMezzanineFloor,
-      bodyCode: requiresReefer
-        ? ('REEFER' as const)
-        : requiresDg
-          ? ('DG' as const)
-          : isTrailerEquipmentClass(vehicleClassCode) && requiresMezzanineFloor
-            ? ('MEZZANINE' as const)
-            : ('DRY' as const),
+      bodyCode:
+        inferJobBodyCode({
+          vehicleClassCode,
+          loadTypeSubtypes,
+          siteFacility,
+          deadWeightKg,
+          requiredTrailerBodyType,
+        }) ??
+        (requiresReefer
+          ? ('REEFER' as const)
+          : requiresDg
+            ? ('DG' as const)
+            : isTrailerEquipmentClass(vehicleClassCode) && requiresMezzanineFloor
+              ? ('MEZZANINE' as const)
+              : ('DRY' as const)),
       backhaul: false,
     };
   }, [
@@ -1182,6 +1195,10 @@ export function JobDraftForm({
     pickupAt,
     pickupState,
     loadTypes,
+    loadTypeSubtypes,
+    siteFacility,
+    deadWeightKg,
+    requiredTrailerBodyType,
   ]);
 
   const floorPreviewQuery = useRateFloorPreview(floorPreviewInput, {
@@ -1367,12 +1384,32 @@ export function JobDraftForm({
         });
       }
 
+      const previewPickupAtIso = (() => {
+        try {
+          if (!pickupAt || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(pickupAt)) return undefined;
+          return fromDatetimeLocalValue(pickupAt, pickupState || undefined);
+        } catch {
+          return undefined;
+        }
+      })();
+      const inferredBodyCode = inferJobBodyCode({
+        vehicleClassCode: minVehicleClass || undefined,
+        loadTypeSubtypes,
+        siteFacility,
+        deadWeightKg,
+        requiredTrailerBodyType,
+      });
       const route = await previewJobRoute(
         {
           pricingModel,
           stops,
           vehicleClass: minVehicleClass || undefined,
           requiresDg: loadTypes.includes('DG'),
+          pickupAt: previewPickupAtIso,
+          bodyCode: inferredBodyCode,
+          requiresReefer: loadTypes.includes('REEFER'),
+          requiresMezzanineFloor:
+            isTrailerEquipmentClass(minVehicleClass || '') && requiresMezzanineFloor,
         },
         { guest },
       );
@@ -1443,6 +1480,13 @@ export function JobDraftForm({
     role,
     minVehicleClass,
     loadTypes.includes('DG'),
+    loadTypes.includes('REEFER'),
+    loadTypeSubtypes.join(','),
+    siteFacility,
+    deadWeightKg,
+    requiredTrailerBodyType,
+    requiresMezzanineFloor,
+    pickupAt,
     pinRevision,
   ]);
 
@@ -1565,8 +1609,9 @@ export function JobDraftForm({
       lengthCm,
       widthCm,
       heightCm,
+      loadTypes.join(','),
     ],
-    queryFn: () => recommendVehicle(cargoForRecommend),
+    queryFn: () => recommendVehicle({ ...cargoForRecommend, loadTypes }),
     enabled:
       cargoForRecommend.deadWeightKg > 0 &&
       cargoForRecommend.lengthCm > 0 &&
@@ -1634,7 +1679,8 @@ export function JobDraftForm({
       const widthOk = cargoForRecommend.widthCm > 0 ? spec.maxWidthCm >= cargoForRecommend.widthCm : true;
       const heightOk = cargoForRecommend.heightCm > 0 ? spec.maxHeightCm >= cargoForRecommend.heightCm : true;
       const rankOk = recCode ? spec.rank >= recRank : true;
-      return weightOk && lengthOk && widthOk && heightOk && rankOk;
+      const loadTypeOk = isVehicleClassCompatibleWithLoadTypes(spec.code, loadTypes);
+      return weightOk && lengthOk && widthOk && heightOk && rankOk && loadTypeOk;
     };
 
     if (cargoOverLimit) {
@@ -1676,6 +1722,7 @@ export function JobDraftForm({
     lengthCm,
     widthCm,
     heightCm,
+    loadTypes,
     vehicleSpecs,
     vehicleRankMap,
     form,
@@ -1701,6 +1748,7 @@ export function JobDraftForm({
     const w = localClassWeightKg ?? localChargeable ?? cargoForRecommend.deadWeightKg;
     return vehicleSpecs.filter(
       (v) =>
+        isVehicleClassCompatibleWithLoadTypes(v.code, loadTypes) &&
         (w > 0 ? v.maxChargeableWeightKg >= w : true) &&
         (cargoForRecommend.lengthCm > 0 ? v.maxLengthCm >= cargoForRecommend.lengthCm : true) &&
         (cargoForRecommend.widthCm > 0 ? v.maxWidthCm >= cargoForRecommend.widthCm : true) &&
@@ -1716,6 +1764,7 @@ export function JobDraftForm({
     lengthCm,
     widthCm,
     heightCm,
+    loadTypes,
     vehicleSpecs,
     vehicleRankMap,
   ]);
@@ -1743,6 +1792,7 @@ export function JobDraftForm({
       const payload = buildJobPayload(values, stopCoordsRef.current);
       if (isEdit) return { job: await updateJob(jobId, payload), publish: null };
       const job = await createJob(payload);
+      cancelPendingAutoSave();
       if (!isClaimingGuestDraft) {
         if (senderDraftScope) clearSenderJobDraft(senderDraftScope);
         return { job, publish: null };
@@ -1798,6 +1848,16 @@ export function JobDraftForm({
 
   const claimHydratedRef = useRef(false);
   const localDraftHydratedRef = useRef(false);
+  const autoSaveTimerRef = useRef<number | undefined>(undefined);
+  const suppressAutoSaveRef = useRef(false);
+  // Subscribe to RHF's Proxy `isDirty` so auto-save guards always see accurate dirty state.
+  const isFormDirty = form.formState.isDirty;
+  const cancelPendingAutoSave = () => {
+    if (autoSaveTimerRef.current != null) {
+      window.clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = undefined;
+    }
+  };
   const [restoredLocalDraft, setRestoredLocalDraft] = useState(false);
   const shouldPersistLocalDraft = !isEdit && !cloneFromId && !isClaimingGuestDraft;
 
@@ -1858,10 +1918,12 @@ export function JobDraftForm({
   useEffect(() => {
     if (!shouldPersistLocalDraft) return;
     if (!guest && !senderDraftScope) return;
-    let timer: number | undefined;
     const subscription = form.watch((values) => {
-      if (timer != null) window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
+      if (suppressAutoSaveRef.current || !form.formState.isDirty) return;
+      cancelPendingAutoSave();
+      autoSaveTimerRef.current = window.setTimeout(() => {
+        autoSaveTimerRef.current = undefined;
+        if (suppressAutoSaveRef.current || !form.formState.isDirty) return;
         const snapshot = values as Record<string, unknown>;
         if (guest) {
           saveGuestJobDraft({ values: snapshot, step });
@@ -1871,7 +1933,7 @@ export function JobDraftForm({
       }, 400);
     });
     return () => {
-      if (timer != null) window.clearTimeout(timer);
+      cancelPendingAutoSave();
       subscription.unsubscribe();
     };
   }, [shouldPersistLocalDraft, guest, senderDraftScope, form, step]);
@@ -1880,7 +1942,7 @@ export function JobDraftForm({
   useEffect(() => {
     if (!shouldPersistLocalDraft || !localDraftHydratedRef.current) return;
     if (!guest && !senderDraftScope) return;
-    if (!form.formState.isDirty && !restoredLocalDraft) return;
+    if (suppressAutoSaveRef.current || (!isFormDirty && !restoredLocalDraft)) return;
     const snapshot = form.getValues() as unknown as Record<string, unknown>;
     if (guest) {
       saveGuestJobDraft({ values: snapshot, step });
@@ -1891,13 +1953,15 @@ export function JobDraftForm({
   }, [step]);
 
   const handleClearSavedDraft = () => {
-    if (guest) {
-      const email = loadGuestJobDraft()?.email ?? null;
-      clearGuestJobDraft();
-      if (email) saveGuestJobDraft({ email, values: null, step: 'load' });
-    } else if (senderDraftScope) {
+    cancelPendingAutoSave();
+    suppressAutoSaveRef.current = true;
+    clearGuestJobDraft();
+    if (senderDraftScope) {
       clearSenderJobDraft(senderDraftScope);
     }
+    stopCoordsRef.current = {};
+    setStopCoords({});
+    setShowStepErrorSummary(false);
     const defaults = getStateStopDefaults(senderDefaultState);
     pricingManuallySelectedRef.current = false;
     form.reset({
@@ -1943,6 +2007,9 @@ export function JobDraftForm({
     });
     setStep('load');
     setRestoredLocalDraft(false);
+    queueMicrotask(() => {
+      suppressAutoSaveRef.current = false;
+    });
   };
 
   const stepIndex = DRAFT_WIZARD_STEPS.indexOf(step);
@@ -2528,6 +2595,7 @@ export function JobDraftForm({
                 <SenderSavedAddressPicker
                   role="PICKUP"
                   addresses={savedAddresses}
+                  allowedStates={enabledStateCodes}
                   currentAddress={{
                     addressLine: pickupAddressLine || '',
                     suburb: pickupSuburb || '',
@@ -2553,6 +2621,7 @@ export function JobDraftForm({
               ) : null}
               <AuLocalityPicker
                 state={pickupState || senderDefaultState}
+                allowedStates={enabledStateCodes}
                 placeholder={t('jobs.pickupLocalitySearch', {
                   defaultValue: 'Quick-fill pickup suburb or postcode (e.g. Dandenong South or 3175)…',
                 })}
@@ -2639,8 +2708,65 @@ export function JobDraftForm({
                         {t('jobs.removeStop', { defaultValue: 'Remove Pickup' })}
                       </Button>
                     </div>
+                    {role === AppRole.SENDER ? (
+                      <SenderSavedAddressPicker
+                        role="PICKUP"
+                        addresses={savedAddresses}
+                        allowedStates={enabledStateCodes}
+                        currentAddress={{
+                          addressLine: extraPickups?.[index]?.addressLine || '',
+                          suburb: extraPickups?.[index]?.suburb || '',
+                          state: extraState,
+                          postcode: extraPickups?.[index]?.postcode || '',
+                          lat:
+                            stopCoords[`extra-pickup-${index}`]?.addressKey ===
+                            makeStopAddressKey(
+                              extraState,
+                              extraPickups?.[index]?.postcode || '',
+                              extraPickups?.[index]?.suburb || '',
+                            )
+                              ? (stopCoords[`extra-pickup-${index}`]?.lat ?? null)
+                              : null,
+                          lng:
+                            stopCoords[`extra-pickup-${index}`]?.addressKey ===
+                            makeStopAddressKey(
+                              extraState,
+                              extraPickups?.[index]?.postcode || '',
+                              extraPickups?.[index]?.suburb || '',
+                            )
+                              ? (stopCoords[`extra-pickup-${index}`]?.lng ?? null)
+                              : null,
+                        }}
+                        onSelect={(addr) => {
+                          form.setValue(`extraPickups.${index}.addressLine`, addr.addressLine, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          });
+                          form.setValue(`extraPickups.${index}.suburb`, addr.suburb, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          });
+                          form.setValue(`extraPickups.${index}.state`, addr.state, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          });
+                          form.setValue(`extraPickups.${index}.postcode`, addr.postcode, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          });
+                          if (typeof addr.lat === 'number' && typeof addr.lng === 'number') {
+                            setPinnedStopCoord(
+                              `extra-pickup-${index}`,
+                              { lat: addr.lat, lng: addr.lng },
+                              makeStopAddressKey(addr.state, addr.postcode, addr.suburb),
+                            );
+                          }
+                        }}
+                      />
+                    ) : null}
                     <AuLocalityPicker
                       state={extraState}
+                      allowedStates={enabledStateCodes}
                       placeholder={t('jobs.extraPickupLocalitySearch', {
                         defaultValue: 'Quick-fill pickup suburb or postcode…',
                       })}
@@ -2743,6 +2869,7 @@ export function JobDraftForm({
                 <SenderSavedAddressPicker
                   role="DROPOFF"
                   addresses={savedAddresses}
+                  allowedStates={enabledStateCodes}
                   currentAddress={{
                     addressLine: dropoffAddressLine || '',
                     suburb: dropoffSuburb || '',
@@ -2780,6 +2907,7 @@ export function JobDraftForm({
               ) : null}
               <AuLocalityPicker
                 state={dropoffState || senderDefaultState}
+                allowedStates={enabledStateCodes}
                 placeholder={t('jobs.dropoffLocalitySearch', {
                   defaultValue: 'Quick-fill dropoff suburb or postcode (e.g. Mildura or 3500)…',
                 })}
@@ -2866,8 +2994,87 @@ export function JobDraftForm({
                         {t('jobs.removeDropoffStop', { defaultValue: 'Remove Dropoff' })}
                       </Button>
                     </div>
+                    {role === AppRole.SENDER ? (
+                      <SenderSavedAddressPicker
+                        role="DROPOFF"
+                        addresses={savedAddresses}
+                        allowedStates={enabledStateCodes}
+                        currentAddress={{
+                          addressLine: extraDropoffs?.[index]?.addressLine || '',
+                          suburb: extraDropoffs?.[index]?.suburb || '',
+                          state: extraDropState,
+                          postcode: extraDropoffs?.[index]?.postcode || '',
+                          lat:
+                            stopCoords[`extra-dropoff-${index}`]?.addressKey ===
+                            makeStopAddressKey(
+                              extraDropState,
+                              extraDropoffs?.[index]?.postcode || '',
+                              extraDropoffs?.[index]?.suburb || '',
+                            )
+                              ? (stopCoords[`extra-dropoff-${index}`]?.lat ?? null)
+                              : null,
+                          lng:
+                            stopCoords[`extra-dropoff-${index}`]?.addressKey ===
+                            makeStopAddressKey(
+                              extraDropState,
+                              extraDropoffs?.[index]?.postcode || '',
+                              extraDropoffs?.[index]?.suburb || '',
+                            )
+                              ? (stopCoords[`extra-dropoff-${index}`]?.lng ?? null)
+                              : null,
+                          contactName: extraDropoffs?.[index]?.receiverName || undefined,
+                          contactEmail: extraDropoffs?.[index]?.receiverEmail || undefined,
+                        }}
+                        onSelect={(addr) => {
+                          form.setValue(`extraDropoffs.${index}.addressLine`, addr.addressLine, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          });
+                          form.setValue(`extraDropoffs.${index}.suburb`, addr.suburb, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          });
+                          form.setValue(`extraDropoffs.${index}.state`, addr.state, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          });
+                          form.setValue(`extraDropoffs.${index}.postcode`, addr.postcode, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          });
+                          if (typeof addr.lat === 'number' && typeof addr.lng === 'number') {
+                            setPinnedStopCoord(
+                              `extra-dropoff-${index}`,
+                              { lat: addr.lat, lng: addr.lng },
+                              makeStopAddressKey(addr.state, addr.postcode, addr.suburb),
+                            );
+                          }
+                          if (
+                            addr.defaultContactName &&
+                            !form.getValues(`extraDropoffs.${index}.receiverName`)
+                          ) {
+                            form.setValue(
+                              `extraDropoffs.${index}.receiverName`,
+                              addr.defaultContactName,
+                              { shouldValidate: true },
+                            );
+                          }
+                          if (
+                            addr.defaultContactEmail &&
+                            !form.getValues(`extraDropoffs.${index}.receiverEmail`)
+                          ) {
+                            form.setValue(
+                              `extraDropoffs.${index}.receiverEmail`,
+                              addr.defaultContactEmail,
+                              { shouldValidate: true },
+                            );
+                          }
+                        }}
+                      />
+                    ) : null}
                     <AuLocalityPicker
                       state={extraDropState}
+                      allowedStates={enabledStateCodes}
                       placeholder={t('jobs.extraDropoffLocalitySearch', {
                         defaultValue: 'Quick-fill dropoff suburb or postcode…',
                       })}
@@ -3906,6 +4113,16 @@ export function JobDraftForm({
                 />
               )}
             </div>
+
+            {getSiteAccessVehicleWarnings({
+              vehicleClassCode: routeEstimate?.pricingVehicleClass || minVehicleClass,
+              siteManeuverability,
+              siteFacility,
+            }).map((warn, idx) => (
+              <Notice key={idx} tone="warn" className="mb-3 text-xs">
+                {warn}
+              </Notice>
+            ))}
 
             <JobRateFloorPanel
               className="mb-4"

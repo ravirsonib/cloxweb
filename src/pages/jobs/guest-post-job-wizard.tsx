@@ -117,10 +117,14 @@ import {
   LINEHAUL_LOCK_KM,
   buildJobPayload,
   buildStopsFromForm,
+  computePalletFootprint,
   formatFacilityLabel,
   formatManeuverabilityLabel,
   formatPickupWhen,
+  getSiteAccessVehicleWarnings,
   hydrateStopCoordsFromStops,
+  inferJobBodyCode,
+  isVehicleClassCompatibleWithLoadTypes,
   makeStopAddressKey,
   normalizeFacility,
   normalizeManeuverability,
@@ -200,7 +204,7 @@ function buildInitialDefaults(defaultState = 'VIC'): JobCreateForm {
     dropoffWeightKg: 1000,
     extraDropoffs: [],
     deadWeightKg: 1000,
-    lengthCm: 116.5,
+    lengthCm: 233,
     widthCm: 116.5,
     heightCm: 120,
     loadDg: false,
@@ -436,13 +440,26 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
     setRestoredDraft(true);
   }, [defaultState, form, guest, senderDraftScope]);
 
+  const autoSaveTimerRef = useRef<number | undefined>(undefined);
+  const suppressAutoSaveRef = useRef(false);
+  // Subscribe to RHF's Proxy `isDirty` so auto-save guards always see accurate dirty state.
+  void form.formState.isDirty;
+  const cancelPendingAutoSave = () => {
+    if (autoSaveTimerRef.current != null) {
+      window.clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = undefined;
+    }
+  };
+
   // Debounced auto-save to localStorage
   useEffect(() => {
     if (!guest && !senderDraftScope) return;
-    let timer: number | undefined;
     const sub = form.watch((values) => {
-      if (timer != null) window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
+      if (suppressAutoSaveRef.current || !form.formState.isDirty) return;
+      cancelPendingAutoSave();
+      autoSaveTimerRef.current = window.setTimeout(() => {
+        autoSaveTimerRef.current = undefined;
+        if (suppressAutoSaveRef.current || !form.formState.isDirty) return;
         if (guest) {
           saveGuestJobDraft({
             values: values as Record<string, unknown>,
@@ -457,7 +474,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
       }, 400);
     });
     return () => {
-      if (timer != null) window.clearTimeout(timer);
+      cancelPendingAutoSave();
       sub.unsubscribe();
     };
   }, [form, stepId, guest, senderDraftScope]);
@@ -510,8 +527,9 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
       cargoForRecommend.lengthCm,
       cargoForRecommend.widthCm,
       cargoForRecommend.heightCm,
+      loadTypes.join(','),
     ],
-    queryFn: () => recommendVehicle(cargoForRecommend),
+    queryFn: () => recommendVehicle({ ...cargoForRecommend, loadTypes }),
     enabled:
       cargoForRecommend.deadWeightKg > 0 &&
       cargoForRecommend.lengthCm > 0 &&
@@ -562,15 +580,27 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
     [vehicleSpecs, effectiveVehicleClass],
   );
 
-  // Sync recommended vehicle class when cargo changes if user hasn't picked a larger one
+  // Sync recommended vehicle class when cargo or load types change if current selection is undersized or incompatible
   useEffect(() => {
     if (!recommendedCode) return;
     const recSpec = vehicleSpecs.find((v) => v.code === recommendedCode);
     const curSpec = vehicleSpecs.find((v) => v.code === minVehicleClass);
-    if (!minVehicleClass || (recSpec && curSpec && curSpec.rank < recSpec.rank)) {
+    const curIncompatible =
+      Boolean(minVehicleClass) && !isVehicleClassCompatibleWithLoadTypes(minVehicleClass, loadTypes);
+    const curTooSmallForDims =
+      Boolean(curSpec) &&
+      (curSpec!.maxLengthCm < cargoForRecommend.lengthCm ||
+        curSpec!.maxWidthCm < cargoForRecommend.widthCm ||
+        curSpec!.maxHeightCm < cargoForRecommend.heightCm);
+    if (
+      !minVehicleClass ||
+      curIncompatible ||
+      curTooSmallForDims ||
+      (recSpec && curSpec && curSpec.rank < recSpec.rank)
+    ) {
       form.setValue('minVehicleClass', recommendedCode, { shouldDirty: false });
     }
-  }, [recommendedCode, minVehicleClass, vehicleSpecs, form]);
+  }, [recommendedCode, minVehicleClass, vehicleSpecs, loadTypes, cargoForRecommend, form]);
 
   // Multi-stop / linehaul pricing rules
   const isMultiStop = hasMultiStops && (extraPickups.length > 0 || extraDropoffs.length > 0);
@@ -636,14 +666,24 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
         setStopCoords(nextCoords);
 
         const stops = buildStopsFromForm(form.getValues(), nextCoords);
-        const handlingPresetToMins = (label: string): number => {
-          if (label === 'Under 30 mins') return 30;
-          if (label === '30–60 mins') return 45;
-          if (label === '1–2 hours') return 90;
-          if (label === '2+ hours') return 120;
-          return 0;
-        };
-        const pickupAtIso = form.getValues('pickupAt') || undefined;
+        const rawPickupAt = form.getValues('pickupAt');
+        const pickupAtIso = (() => {
+          try {
+            if (!rawPickupAt || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(rawPickupAt)) {
+              return undefined;
+            }
+            return fromDatetimeLocalValue(rawPickupAt, pickupState || undefined);
+          } catch {
+            return undefined;
+          }
+        })();
+        const inferredBodyCode = inferJobBodyCode({
+          vehicleClassCode: effectiveVehicleClass,
+          loadTypeSubtypes,
+          siteFacility,
+          deadWeightKg,
+          requiredTrailerBodyType,
+        });
         const route = await previewJobRoute(
           {
             pricingModel: isMultiStop ? 'HOURLY' : pricingModel,
@@ -651,11 +691,10 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
             vehicleClass: effectiveVehicleClass || undefined,
             requiresDg: hasDg,
             pickupAt: pickupAtIso,
+            bodyCode: inferredBodyCode,
             requiresReefer: loadTypes.includes('REEFER'),
             requiresMezzanineFloor:
               isTrailerEquipmentClass(effectiveVehicleClass) && requiresMezzanineFloor,
-            loadingMinutes: handlingPresetToMins(loadingTimeEst),
-            unloadingMinutes: handlingPresetToMins(unloadingTimeEst),
           },
           { guest },
         );
@@ -705,15 +744,32 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
     effectiveVehicleClass,
     hasDg,
     loadTypes,
+    loadTypeSubtypes,
+    siteFacility,
+    deadWeightKg,
+    requiredTrailerBodyType,
     requiresMezzanineFloor,
-    loadingTimeEst,
-    unloadingTimeEst,
     pickupAt,
   ]);
 
   // Live rate floor preview (guest public endpoint)
   const floorInput = useMemo(() => {
     if (!effectiveVehicleClass || !routeEstimate) return null;
+    const atIso = (() => {
+      try {
+        if (!pickupAt || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(pickupAt)) return null;
+        return fromDatetimeLocalValue(pickupAt, pickupState || undefined);
+      } catch {
+        return null;
+      }
+    })();
+    const inferredBodyCode = inferJobBodyCode({
+      vehicleClassCode: effectiveVehicleClass,
+      loadTypeSubtypes,
+      siteFacility,
+      deadWeightKg,
+      requiredTrailerBodyType,
+    });
     return {
       vehicleClassCode: effectiveVehicleClass,
       pricingModel,
@@ -722,7 +778,9 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
         pricingModel === 'HOURLY'
           ? (routeEstimate.billableHours ?? routeEstimate.minBillableHours ?? 4)
           : undefined,
+      at: atIso,
       pickupState,
+      bodyCode: inferredBodyCode,
       requiresReefer: loadTypes.includes('REEFER'),
       requiresDg: hasDg,
       requiresMezzanineFloor:
@@ -732,8 +790,13 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
     effectiveVehicleClass,
     routeEstimate,
     pricingModel,
+    pickupAt,
     pickupState,
     loadTypes,
+    loadTypeSubtypes,
+    siteFacility,
+    deadWeightKg,
+    requiredTrailerBodyType,
     hasDg,
     requiresMezzanineFloor,
   ]);
@@ -787,12 +850,13 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
     // Apply smart AU cargo defaults when switching between Pallets / Containers / General
     if (tile.id === 'PALLETS') {
       const p = AU_PALLET_PRESETS[0]!;
+      const dims = computePalletFootprint(2, p.lengthCm, p.widthCm, p.heightCm);
       setSelectedPresetId(p.id);
       setUnitQty(2);
       setUnitWeightKg(p.defaultUnitKg);
-      form.setValue('lengthCm', p.lengthCm);
-      form.setValue('widthCm', p.widthCm);
-      form.setValue('heightCm', p.heightCm);
+      form.setValue('lengthCm', dims.lengthCm);
+      form.setValue('widthCm', dims.widthCm);
+      form.setValue('heightCm', dims.heightCm);
       setCargoWeight(2 * p.defaultUnitKg);
     } else if (tile.id === 'CONTAINERS') {
       const c = AU_CONTAINER_PRESETS[0]!;
@@ -1039,11 +1103,10 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
   };
 
   const handleResetDraft = () => {
-    if (guest) {
-      const email = loadGuestJobDraft()?.email ?? null;
-      clearGuestJobDraft();
-      if (email) saveGuestJobDraft({ email, values: null, step: 'what' });
-    } else if (senderDraftScope) {
+    cancelPendingAutoSave();
+    suppressAutoSaveRef.current = true;
+    clearGuestJobDraft();
+    if (senderDraftScope) {
       clearSenderJobDraft(senderDraftScope);
     }
     form.reset(buildInitialDefaults(defaultState));
@@ -1063,6 +1126,9 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
     setUnitWeightKg(500);
     setDgDocFilename(null);
     pricingManuallySelectedRef.current = false;
+    queueMicrotask(() => {
+      suppressAutoSaveRef.current = false;
+    });
   };
 
   const handleDgUpload = async (file: File) => {
@@ -1225,6 +1291,8 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
       const finalValues = buildFinalValues();
       const payload = buildJobPayload(finalValues, stopCoords);
       const job = await createJob(payload);
+      cancelPendingAutoSave();
+      clearGuestJobDraft();
       if (senderDraftScope) clearSenderJobDraft(senderDraftScope);
       if (!publishNow) return { job, publish: null };
       try {
@@ -1918,10 +1986,16 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
                           type="button"
                           onClick={() => {
                             setSelectedPresetId(preset.id);
-                            form.setValue('lengthCm', preset.lengthCm, { shouldDirty: true });
-                            form.setValue('widthCm', preset.widthCm, { shouldDirty: true });
-                            form.setValue('heightCm', preset.heightCm, { shouldDirty: true });
                             const q = typeof unitQty === 'number' && unitQty >= 1 ? unitQty : 1;
+                            const dims = computePalletFootprint(
+                              q,
+                              preset.lengthCm,
+                              preset.widthCm,
+                              preset.heightCm,
+                            );
+                            form.setValue('lengthCm', dims.lengthCm, { shouldDirty: true });
+                            form.setValue('widthCm', dims.widthCm, { shouldDirty: true });
+                            form.setValue('heightCm', dims.heightCm, { shouldDirty: true });
                             const u =
                               typeof unitWeightKg === 'number' && unitWeightKg > 0
                                 ? unitWeightKg
@@ -1968,6 +2042,20 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
                       }
                       const q = Math.max(1, Math.min(99, Math.floor(Number(raw))));
                       setUnitQty(q);
+                      const preset =
+                        AU_PALLET_PRESETS.find((p) => p.id === selectedPresetId) ??
+                        AU_PALLET_PRESETS[0]!;
+                      const dims = computePalletFootprint(
+                        q,
+                        preset.lengthCm,
+                        preset.widthCm,
+                        Number.isFinite(Number(heightCm)) && Number(heightCm) > 0
+                          ? Number(heightCm)
+                          : preset.heightCm,
+                      );
+                      form.setValue('lengthCm', dims.lengthCm, { shouldDirty: true });
+                      form.setValue('widthCm', dims.widthCm, { shouldDirty: true });
+                      form.setValue('heightCm', dims.heightCm, { shouldDirty: true });
                       if (typeof unitWeightKg === 'number' && unitWeightKg > 0) {
                         setCargoWeight(q * unitWeightKg);
                       }
@@ -2282,6 +2370,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
                 <SenderSavedAddressPicker
                   role="PICKUP"
                   addresses={savedAddresses}
+                  allowedStates={enabledStateCodes}
                   currentAddress={{
                     addressLine: pickupAddressLine || '',
                     suburb: pickupSuburb || '',
@@ -2382,6 +2471,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
                 <SenderSavedAddressPicker
                   role="DROPOFF"
                   addresses={savedAddresses}
+                  allowedStates={enabledStateCodes}
                   currentAddress={{
                     addressLine: dropoffAddressLine || '',
                     suburb: dropoffSuburb || '',
@@ -2518,115 +2608,313 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
 
               {hasMultiStops ? (
                 <div className="mt-4 space-y-3 border-t border-clox-border pt-3">
-                  {extraPickupsArray.fields.map((field, idx) => (
-                    <div
-                      key={field.id}
-                      className="rounded-clox-sm border border-clox-border bg-clox-surface-alt p-3 space-y-2"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-clox-ink">
-                          {t('jobs.wizard.extraPickupTitle', {
-                            num: idx + 2,
-                            defaultValue: 'Extra Pickup #{{num}}',
+                  {extraPickupsArray.fields.map((field, idx) => {
+                    const ep = extraPickups[idx];
+                    const epState = ep?.state || pickupState;
+                    const epRawCoord = stopCoords[`extra-pickup-${idx}`];
+                    const epCoord =
+                      epRawCoord &&
+                      epRawCoord.addressKey ===
+                        makeStopAddressKey(epState, ep?.postcode || '', ep?.suburb || '')
+                        ? epRawCoord
+                        : undefined;
+                    return (
+                      <div
+                        key={field.id}
+                        className="rounded-clox-sm border border-clox-border bg-clox-surface-alt p-3 space-y-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-clox-ink">
+                            {t('jobs.wizard.extraPickupTitle', {
+                              num: idx + 2,
+                              defaultValue: 'Extra Pickup #{{num}}',
+                            })}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => extraPickupsArray.remove(idx)}
+                            className="inline-flex items-center gap-1 text-xs text-rose-600 hover:underline"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />{' '}
+                            {t('jobs.wizard.removeStop', { defaultValue: 'Remove' })}
+                          </button>
+                        </div>
+                        {!guest ? (
+                          <SenderSavedAddressPicker
+                            role="PICKUP"
+                            addresses={savedAddresses}
+                            allowedStates={enabledStateCodes}
+                            currentAddress={{
+                              addressLine: ep?.addressLine || '',
+                              suburb: ep?.suburb || '',
+                              state: epState,
+                              postcode: ep?.postcode || '',
+                              lat: epCoord?.lat ?? null,
+                              lng: epCoord?.lng ?? null,
+                            }}
+                            onSelect={(addr) => {
+                              form.setValue(`extraPickups.${idx}.addressLine`, addr.addressLine, {
+                                shouldDirty: true,
+                              });
+                              form.setValue(`extraPickups.${idx}.suburb`, addr.suburb, {
+                                shouldDirty: true,
+                              });
+                              form.setValue(`extraPickups.${idx}.state`, addr.state, {
+                                shouldDirty: true,
+                              });
+                              form.setValue(`extraPickups.${idx}.postcode`, addr.postcode, {
+                                shouldDirty: true,
+                              });
+                              if (typeof addr.lat === 'number' && typeof addr.lng === 'number') {
+                                setPinnedStopCoord(
+                                  `extra-pickup-${idx}`,
+                                  { lat: addr.lat, lng: addr.lng },
+                                  makeStopAddressKey(addr.state, addr.postcode, addr.suburb),
+                                );
+                              }
+                            }}
+                          />
+                        ) : null}
+                        <AuLocalityPicker
+                          state={epState}
+                          allowedStates={enabledStateCodes}
+                          placeholder={t('jobs.wizard.searchPickupPlaceholder', {
+                            suburb: getStateStopDefaults(epState).pickupSuburb,
+                            postcode: getStateStopDefaults(epState).pickupPostcode,
+                            defaultValue:
+                              'Search pickup suburb or postcode (e.g. {{suburb}} or {{postcode}})…',
                           })}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => extraPickupsArray.remove(idx)}
-                          className="inline-flex items-center gap-1 text-xs text-rose-600 hover:underline"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />{' '}
-                          {t('jobs.wizard.removeStop', { defaultValue: 'Remove' })}
-                        </button>
-                      </div>
-                      <Field
-                        label={t('jobs.wizard.streetAddressLabel', {
-                          defaultValue: 'Street address',
-                        })}
-                        required
-                        {...form.register(`extraPickups.${idx}.addressLine` as const)}
-                      />
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                        <Field
-                          label={t('jobs.wizard.suburbLabel', { defaultValue: 'Suburb' })}
-                          required
-                          {...form.register(`extraPickups.${idx}.suburb` as const)}
+                          onSelect={(loc) => {
+                            form.setValue(`extraPickups.${idx}.suburb`, loc.suburb, {
+                              shouldDirty: true,
+                            });
+                            form.setValue(`extraPickups.${idx}.state`, loc.state, {
+                              shouldDirty: true,
+                            });
+                            form.setValue(`extraPickups.${idx}.postcode`, loc.postcode, {
+                              shouldDirty: true,
+                            });
+                            setPinnedStopCoord(
+                              `extra-pickup-${idx}`,
+                              { lat: loc.lat, lng: loc.lng },
+                              makeStopAddressKey(loc.state, loc.postcode, loc.suburb),
+                            );
+                          }}
                         />
-                        <Select
-                          label={t('jobs.wizard.stateLabel', { defaultValue: 'State' })}
-                          {...form.register(`extraPickups.${idx}.state` as const)}
-                        >
-                          {AU_STATE_OPTIONS.map((st) => (
-                            <option key={st.code} value={st.code}>
-                              {st.label}
-                            </option>
-                          ))}
-                        </Select>
                         <Field
-                          label={t('jobs.wizard.postcodeLabel', { defaultValue: 'Postcode' })}
+                          label={t('jobs.wizard.streetAddressLabel', {
+                            defaultValue: 'Street address',
+                          })}
                           required
-                          inputMode="numeric"
-                          maxLength={4}
-                          {...form.register(`extraPickups.${idx}.postcode` as const)}
+                          placeholder={getStateStopDefaults(epState).pickupAddressLine}
+                          {...form.register(`extraPickups.${idx}.addressLine` as const)}
                         />
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                          <Field
+                            label={t('jobs.wizard.suburbLabel', { defaultValue: 'Suburb' })}
+                            required
+                            placeholder={getStateStopDefaults(epState).pickupSuburb}
+                            {...form.register(`extraPickups.${idx}.suburb` as const)}
+                          />
+                          <Select
+                            label={t('jobs.wizard.stateLabel', { defaultValue: 'State' })}
+                            value={epState}
+                            {...form.register(`extraPickups.${idx}.state` as const)}
+                          >
+                            {AU_STATE_OPTIONS.map((st) => {
+                              const disabled =
+                                enabledStateCodes != null &&
+                                !enabledStateCodes.has(st.code) &&
+                                epState !== st.code;
+                              return (
+                                <option key={st.code} value={st.code} disabled={disabled}>
+                                  {st.label}
+                                  {disabled
+                                    ? t('jobs.wizard.comingSoonSuffix', {
+                                        defaultValue: ' (Coming soon)',
+                                      })
+                                    : ''}
+                                </option>
+                              );
+                            })}
+                          </Select>
+                          <Field
+                            label={t('jobs.wizard.postcodeLabel', { defaultValue: 'Postcode' })}
+                            required
+                            inputMode="numeric"
+                            maxLength={4}
+                            placeholder={getStateStopDefaults(epState).pickupPostcode}
+                            {...form.register(`extraPickups.${idx}.postcode` as const)}
+                          />
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
 
-                  {extraDropoffsArray.fields.map((field, idx) => (
-                    <div
-                      key={field.id}
-                      className="rounded-clox-sm border border-clox-border bg-clox-surface-alt p-3 space-y-2"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-clox-ink">
-                          {t('jobs.wizard.extraDeliveryTitle', {
-                            num: idx + 2,
-                            defaultValue: 'Extra Delivery #{{num}}',
+                  {extraDropoffsArray.fields.map((field, idx) => {
+                    const ed = extraDropoffs[idx];
+                    const edState = ed?.state || dropoffState;
+                    const edRawCoord = stopCoords[`extra-dropoff-${idx}`];
+                    const edCoord =
+                      edRawCoord &&
+                      edRawCoord.addressKey ===
+                        makeStopAddressKey(edState, ed?.postcode || '', ed?.suburb || '')
+                        ? edRawCoord
+                        : undefined;
+                    return (
+                      <div
+                        key={field.id}
+                        className="rounded-clox-sm border border-clox-border bg-clox-surface-alt p-3 space-y-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-clox-ink">
+                            {t('jobs.wizard.extraDeliveryTitle', {
+                              num: idx + 2,
+                              defaultValue: 'Extra Delivery #{{num}}',
+                            })}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => extraDropoffsArray.remove(idx)}
+                            className="inline-flex items-center gap-1 text-xs text-rose-600 hover:underline"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />{' '}
+                            {t('jobs.wizard.removeStop', { defaultValue: 'Remove' })}
+                          </button>
+                        </div>
+                        {!guest ? (
+                          <SenderSavedAddressPicker
+                            role="DROPOFF"
+                            addresses={savedAddresses}
+                            allowedStates={enabledStateCodes}
+                            currentAddress={{
+                              addressLine: ed?.addressLine || '',
+                              suburb: ed?.suburb || '',
+                              state: edState,
+                              postcode: ed?.postcode || '',
+                              lat: edCoord?.lat ?? null,
+                              lng: edCoord?.lng ?? null,
+                              contactName: ed?.receiverName || undefined,
+                              contactEmail: ed?.receiverEmail || undefined,
+                            }}
+                            onSelect={(addr) => {
+                              form.setValue(`extraDropoffs.${idx}.addressLine`, addr.addressLine, {
+                                shouldDirty: true,
+                              });
+                              form.setValue(`extraDropoffs.${idx}.suburb`, addr.suburb, {
+                                shouldDirty: true,
+                              });
+                              form.setValue(`extraDropoffs.${idx}.state`, addr.state, {
+                                shouldDirty: true,
+                              });
+                              form.setValue(`extraDropoffs.${idx}.postcode`, addr.postcode, {
+                                shouldDirty: true,
+                              });
+                              if (typeof addr.lat === 'number' && typeof addr.lng === 'number') {
+                                setPinnedStopCoord(
+                                  `extra-dropoff-${idx}`,
+                                  { lat: addr.lat, lng: addr.lng },
+                                  makeStopAddressKey(addr.state, addr.postcode, addr.suburb),
+                                );
+                              }
+                              if (
+                                addr.defaultContactName &&
+                                !form.getValues(`extraDropoffs.${idx}.receiverName`)
+                              ) {
+                                form.setValue(
+                                  `extraDropoffs.${idx}.receiverName`,
+                                  addr.defaultContactName,
+                                  { shouldDirty: true },
+                                );
+                              }
+                              if (
+                                addr.defaultContactEmail &&
+                                !form.getValues(`extraDropoffs.${idx}.receiverEmail`)
+                              ) {
+                                form.setValue(
+                                  `extraDropoffs.${idx}.receiverEmail`,
+                                  addr.defaultContactEmail,
+                                  { shouldDirty: true },
+                                );
+                              }
+                            }}
+                          />
+                        ) : null}
+                        <AuLocalityPicker
+                          state={edState}
+                          allowedStates={enabledStateCodes}
+                          placeholder={t('jobs.wizard.searchDeliveryPlaceholder', {
+                            suburb: getStateStopDefaults(edState).dropoffSuburb,
+                            postcode: getStateStopDefaults(edState).dropoffPostcode,
+                            defaultValue:
+                              'Search delivery suburb or postcode (e.g. {{suburb}} or {{postcode}})…',
                           })}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => extraDropoffsArray.remove(idx)}
-                          className="inline-flex items-center gap-1 text-xs text-rose-600 hover:underline"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />{' '}
-                          {t('jobs.wizard.removeStop', { defaultValue: 'Remove' })}
-                        </button>
-                      </div>
-                      <Field
-                        label={t('jobs.wizard.streetAddressLabel', {
-                          defaultValue: 'Street address',
-                        })}
-                        required
-                        {...form.register(`extraDropoffs.${idx}.addressLine` as const)}
-                      />
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                        <Field
-                          label={t('jobs.wizard.suburbLabel', { defaultValue: 'Suburb' })}
-                          required
-                          {...form.register(`extraDropoffs.${idx}.suburb` as const)}
+                          onSelect={(loc) => {
+                            form.setValue(`extraDropoffs.${idx}.suburb`, loc.suburb, {
+                              shouldDirty: true,
+                            });
+                            form.setValue(`extraDropoffs.${idx}.state`, loc.state, {
+                              shouldDirty: true,
+                            });
+                            form.setValue(`extraDropoffs.${idx}.postcode`, loc.postcode, {
+                              shouldDirty: true,
+                            });
+                            setPinnedStopCoord(
+                              `extra-dropoff-${idx}`,
+                              { lat: loc.lat, lng: loc.lng },
+                              makeStopAddressKey(loc.state, loc.postcode, loc.suburb),
+                            );
+                          }}
                         />
-                        <Select
-                          label={t('jobs.wizard.stateLabel', { defaultValue: 'State' })}
-                          {...form.register(`extraDropoffs.${idx}.state` as const)}
-                        >
-                          {AU_STATE_OPTIONS.map((st) => (
-                            <option key={st.code} value={st.code}>
-                              {st.label}
-                            </option>
-                          ))}
-                        </Select>
                         <Field
-                          label={t('jobs.wizard.postcodeLabel', { defaultValue: 'Postcode' })}
+                          label={t('jobs.wizard.streetAddressLabel', {
+                            defaultValue: 'Street address',
+                          })}
                           required
-                          inputMode="numeric"
-                          maxLength={4}
-                          {...form.register(`extraDropoffs.${idx}.postcode` as const)}
+                          placeholder={getStateStopDefaults(edState).dropoffAddressLine}
+                          {...form.register(`extraDropoffs.${idx}.addressLine` as const)}
                         />
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                          <Field
+                            label={t('jobs.wizard.suburbLabel', { defaultValue: 'Suburb' })}
+                            required
+                            placeholder={getStateStopDefaults(edState).dropoffSuburb}
+                            {...form.register(`extraDropoffs.${idx}.suburb` as const)}
+                          />
+                          <Select
+                            label={t('jobs.wizard.stateLabel', { defaultValue: 'State' })}
+                            value={edState}
+                            {...form.register(`extraDropoffs.${idx}.state` as const)}
+                          >
+                            {AU_STATE_OPTIONS.map((st) => {
+                              const disabled =
+                                enabledStateCodes != null &&
+                                !enabledStateCodes.has(st.code) &&
+                                edState !== st.code;
+                              return (
+                                <option key={st.code} value={st.code} disabled={disabled}>
+                                  {st.label}
+                                  {disabled
+                                    ? t('jobs.wizard.comingSoonSuffix', {
+                                        defaultValue: ' (Coming soon)',
+                                      })
+                                    : ''}
+                                </option>
+                              );
+                            })}
+                          </Select>
+                          <Field
+                            label={t('jobs.wizard.postcodeLabel', { defaultValue: 'Postcode' })}
+                            required
+                            inputMode="numeric"
+                            maxLength={4}
+                            placeholder={getStateStopDefaults(edState).dropoffPostcode}
+                            {...form.register(`extraDropoffs.${idx}.postcode` as const)}
+                          />
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
 
                   <div className="flex flex-wrap gap-2">
                     <Button
@@ -3269,6 +3557,17 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
               </div>
             )}
 
+            {/* AU site-access & dock-height guardrail warnings (non-blocking) */}
+            {getSiteAccessVehicleWarnings({
+              vehicleClassCode: effectiveVehicleClass,
+              siteManeuverability,
+              siteFacility,
+            }).map((warn, idx) => (
+              <Notice key={idx} tone="warn" className="text-xs">
+                {warn}
+              </Notice>
+            ))}
+
             {/* Live Rate Floor & Price Estimate */}
             <JobRateFloorPanel
               preview={floorPreviewQuery.data}
@@ -3338,6 +3637,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
                       const recSpec = vehicleSpecs.find((x) => x.code === recommendedCode);
                       const weight = localChargeable ?? deadWeightKg;
                       return (
+                        isVehicleClassCompatibleWithLoadTypes(v.code, loadTypes) &&
                         v.maxChargeableWeightKg >= weight &&
                         v.maxLengthCm >= cargoForRecommend.lengthCm &&
                         v.maxWidthCm >= cargoForRecommend.widthCm &&

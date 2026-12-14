@@ -28,6 +28,13 @@ import {
 } from './jobs-pages';
 import { formatDateTime, formatLocationDateTime } from '@/lib/datetime';
 import {
+  getDriverBlockHint,
+  getFleetBlockHint,
+  parseBidEligibilityError,
+  summarizeDriverStatuses,
+  summarizeFleetStatuses,
+} from '@/lib/carrier-readiness';
+import {
   formatTrailerBodyLabel,
   formatTrailerRequirementBadge,
 } from '@/lib/trailer-equipment';
@@ -671,7 +678,21 @@ export function MarketBoardPage() {
     return <LoadingBlock label={t('market.loading')} />;
   }
 
+  const fleetSummary = summarizeFleetStatuses(vehiclesQuery.data?.items ?? []);
+  const driverSummary = summarizeDriverStatuses(driversQuery.data?.items ?? []);
+  const eligibilityError = board.isError
+    ? parseBidEligibilityError(board.error)
+    : { isNotBidEligible: false, goNoGo: null };
   const hasFleet = activeVehicles.length > 0 && activeDrivers.length > 0;
+  const boardGoNoGo = eligibilityError.goNoGo;
+  const needsOpsApproval = boardGoNoGo?.opsApproved === false;
+  const needsPayouts = boardGoNoGo?.connectReady === false;
+  const needsFleet = boardGoNoGo?.fleetReady === false || fleetSummary.active === 0;
+  const needsDrivers = boardGoNoGo?.driversReady === false || driverSummary.active === 0;
+  const needsProfileOrRegions =
+    boardGoNoGo?.profileComplete === false ||
+    boardGoNoGo?.capabilitiesSet === false ||
+    (!needsOpsApproval && !needsPayouts && !needsFleet && !needsDrivers);
 
   return (
     <div>
@@ -716,7 +737,74 @@ export function MarketBoardPage() {
           ) : null}
         </div>
       </div>
-      {board.isError ? (
+      {board.isError && eligibilityError.isNotBidEligible ? (
+        <Notice
+          tone="warn"
+          className="mt-4"
+          title={
+            needsOpsApproval
+              ? t('market.onboardingRequiredTitle')
+              : t('carrierOnboarding.biddingPausedTitle')
+          }
+        >
+          <p>
+            {needsOpsApproval
+              ? t('market.onboardingRequiredBody')
+              : t('carrierOnboarding.biddingPausedBody')}
+          </p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+            {needsOpsApproval ? <li>{t('market.onboardingRequiredHint')}</li> : null}
+            {needsPayouts ? <li>{t('carrierOnboarding.readyConnectPending')}</li> : null}
+            {needsFleet ? <li>{getFleetBlockHint(t, fleetSummary)}</li> : null}
+            {needsDrivers ? <li>{getDriverBlockHint(t, driverSummary)}</li> : null}
+            {needsProfileOrRegions && !needsOpsApproval ? (
+              <li>{t('market.onboardingRequiredHint')}</li>
+            ) : null}
+          </ul>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {needsOpsApproval || needsPayouts || needsProfileOrRegions ? (
+              <Link
+                to="/carrier/onboarding"
+                className="clox-btn clox-btn-cta inline-flex items-center text-sm"
+              >
+                {needsPayouts
+                  ? t('carrierOnboarding.setupPayoutsCta')
+                  : t('market.openOnboardingCta')}
+              </Link>
+            ) : null}
+            {needsFleet ? (
+              <Link
+                to="/carrier/fleet"
+                className={cn(
+                  'clox-btn inline-flex items-center text-sm',
+                  !needsOpsApproval && !needsPayouts && !needsProfileOrRegions
+                    ? 'clox-btn-cta'
+                    : 'clox-btn-secondary',
+                )}
+              >
+                {fleetSummary.total > 0
+                  ? t('carrierOnboarding.reviewFleetCta')
+                  : t('carrierOnboarding.addTruckCta')}
+              </Link>
+            ) : null}
+            {needsDrivers ? (
+              <Link
+                to="/carrier/drivers"
+                className={cn(
+                  'clox-btn inline-flex items-center text-sm',
+                  !needsOpsApproval && !needsPayouts && !needsProfileOrRegions && !needsFleet
+                    ? 'clox-btn-cta'
+                    : 'clox-btn-secondary',
+                )}
+              >
+                {driverSummary.total > 0
+                  ? t('carrierOnboarding.reviewDriversCta')
+                  : t('carrierOnboarding.addDriverCta')}
+              </Link>
+            ) : null}
+          </div>
+        </Notice>
+      ) : board.isError ? (
         <Notice tone="error" className="mt-4">
           {getErrorDetail(board.error)}
         </Notice>
@@ -739,9 +827,13 @@ export function MarketBoardPage() {
         </Notice>
       ) : null}
 
-      {!hasFleet ? (
+      {!eligibilityError.isNotBidEligible && !hasFleet ? (
         <Notice tone="warn" className="mt-4">
-          {t('market.errorNeedActiveFleet')}{' '}
+          {fleetSummary.active === 0 && driverSummary.active > 0
+            ? getFleetBlockHint(t, fleetSummary)
+            : driverSummary.active === 0 && fleetSummary.active > 0
+              ? getDriverBlockHint(t, driverSummary)
+              : t('market.errorNeedActiveFleet')}{' '}
           <Link to="/carrier/fleet" className="font-semibold text-clox-orange hover:underline">
             {t('nav.fleet')}
           </Link>
@@ -752,7 +844,7 @@ export function MarketBoardPage() {
         </Notice>
       ) : null}
 
-      {!allBoardJobs.length ? (
+      {board.isError ? null : !allBoardJobs.length ? (
         <div className="mt-6">
           <EmptyBlock title={t('market.emptyTitle')} description={t('market.emptyHint')} />
         </div>

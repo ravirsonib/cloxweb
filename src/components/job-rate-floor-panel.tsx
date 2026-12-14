@@ -94,6 +94,12 @@ export function JobRateFloorPanel({
             Verified Australian carriers bid competitively at or above this fair minimum rate.
           </p>
         )}
+        <p className="mt-1 text-[11px] text-clox-mute">
+          {t('jobs.estimateExclusionsNote', {
+            defaultValue:
+              'Excludes tolls, permits, and platform service fee shown at checkout.',
+          })}
+        </p>
       </Notice>
     </div>
   );

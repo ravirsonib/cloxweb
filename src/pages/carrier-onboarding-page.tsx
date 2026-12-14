@@ -6,6 +6,12 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { AbnLookupButton } from '@/components/abn-lookup-button';
+import {
+  getDriverBlockHint,
+  getFleetBlockHint,
+  summarizeDriverStatuses,
+  summarizeFleetStatuses,
+} from '@/lib/carrier-readiness';
 import { cn } from '@/lib/cn';
 import {
   addCarrierVehicle,
@@ -140,6 +146,9 @@ export function CarrierOnboardingPage() {
 
   const data = query.data;
   const step = viewStep ?? data.step;
+  const fleetSummary = summarizeFleetStatuses(data.vehicles);
+  const driverSummary = summarizeDriverStatuses(data.drivers);
+  const hasExistingAssets = fleetSummary.total > 0 || driverSummary.total > 0;
   const canEditSteps =
     data.company.status === 'DRAFT' || data.company.status === 'INFO_REQUESTED';
   const serverIdx = STEPS.indexOf(isCarrierStepId(data.step) ? data.step : 'profile');
@@ -307,13 +316,17 @@ export function CarrierOnboardingPage() {
             title={
               data.goNoGo.canBid
                 ? t('carrierOnboarding.bidEligibleTitle')
-                : t('carrierOnboarding.opsApprovedNotBiddingTitle')
+                : hasExistingAssets
+                  ? t('carrierOnboarding.biddingPausedTitle')
+                  : t('carrierOnboarding.opsApprovedNotBiddingTitle')
             }
           >
             <p>
               {data.goNoGo.canBid
                 ? t('carrierOnboarding.readyStory')
-                : t('carrierOnboarding.opsApprovedNotBiddingBody')}
+                : hasExistingAssets
+                  ? t('carrierOnboarding.biddingPausedBody')
+                  : t('carrierOnboarding.opsApprovedNotBiddingBody')}
             </p>
             {data.goNoGo.canBid && data.goNoGo.netPayoutHint ? (
               <p className="mt-2 text-sm text-clox-mute">{data.goNoGo.netPayoutHint}</p>
@@ -338,13 +351,13 @@ export function CarrierOnboardingPage() {
                 id: 'fleet',
                 label: t('carrierOnboarding.readyFleet'),
                 done: data.goNoGo.fleetReady,
-                pendingHint: t('carrierOnboarding.readyFleetPending'),
+                pendingHint: getFleetBlockHint(t, fleetSummary),
               },
               {
                 id: 'drivers',
                 label: t('carrierOnboarding.readyDrivers'),
                 done: data.goNoGo.driversReady,
-                pendingHint: t('carrierOnboarding.readyDriversPending'),
+                pendingHint: getDriverBlockHint(t, driverSummary),
               },
               {
                 id: 'canBid',
@@ -378,14 +391,18 @@ export function CarrierOnboardingPage() {
                 to="/carrier/fleet"
                 className="clox-btn clox-btn-cta inline-flex items-center text-sm"
               >
-                {t('carrierOnboarding.addTruckCta')}
+                {fleetSummary.total > 0
+                  ? t('carrierOnboarding.reviewFleetCta')
+                  : t('carrierOnboarding.addTruckCta')}
               </Link>
             ) : !data.goNoGo.driversReady ? (
               <Link
                 to="/carrier/drivers"
                 className="clox-btn clox-btn-cta inline-flex items-center text-sm"
               >
-                {t('carrierOnboarding.addDriverCta')}
+                {driverSummary.total > 0
+                  ? t('carrierOnboarding.reviewDriversCta')
+                  : t('carrierOnboarding.addDriverCta')}
               </Link>
             ) : (
               <Link
@@ -395,18 +412,27 @@ export function CarrierOnboardingPage() {
                 {t('carrierOnboarding.manageFleetCta')}
               </Link>
             )}
-            <Link
-              to="/carrier/fleet"
-              className="clox-btn clox-btn-secondary inline-flex items-center text-sm"
-            >
-              {t('carrierOnboarding.manageFleetCta')}
-            </Link>
-            <Link
-              to="/carrier/drivers"
-              className="clox-btn clox-btn-secondary inline-flex items-center text-sm"
-            >
-              {t('carrierOnboarding.manageDriversCta')}
-            </Link>
+            {data.goNoGo.canBid ||
+            !data.goNoGo.connectReady ||
+            (data.goNoGo.fleetReady && !data.goNoGo.driversReady) ? (
+              <Link
+                to="/carrier/fleet"
+                className="clox-btn clox-btn-secondary inline-flex items-center text-sm"
+              >
+                {t('carrierOnboarding.manageFleetCta')}
+              </Link>
+            ) : null}
+            {data.goNoGo.canBid ||
+            !data.goNoGo.connectReady ||
+            !data.goNoGo.fleetReady ||
+            data.goNoGo.driversReady ? (
+              <Link
+                to="/carrier/drivers"
+                className="clox-btn clox-btn-secondary inline-flex items-center text-sm"
+              >
+                {t('carrierOnboarding.manageDriversCta')}
+              </Link>
+            ) : null}
           </div>
         </div>
       )}

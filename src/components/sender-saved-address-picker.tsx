@@ -13,6 +13,8 @@ import { Button, useConfirm, useToast } from '@/components/ui';
 type Props = {
   role: 'PICKUP' | 'DROPOFF';
   addresses: SenderSavedAddress[];
+  /** Optional set of active AU state codes (e.g. from regionsMeta). Hides saved addresses in inactive states. */
+  allowedStates?: Set<string> | null;
   currentAddress: {
     addressLine: string;
     suburb: string;
@@ -30,6 +32,7 @@ type Props = {
 export function SenderSavedAddressPicker({
   role,
   addresses,
+  allowedStates,
   currentAddress,
   onSelect,
 }: Props) {
@@ -40,7 +43,13 @@ export function SenderSavedAddressPicker({
   const [savingOpen, setSavingOpen] = useState(false);
   const [label, setLabel] = useState('');
 
-  const matching = addresses.filter((a) => a.role === 'BOTH' || a.role === role);
+  const matching = addresses.filter((a) => {
+    if (a.role !== 'BOTH' && a.role !== role) return false;
+    if (allowedStates && allowedStates.size > 0) {
+      return allowedStates.has(a.state.trim().toUpperCase());
+    }
+    return true;
+  });
 
   const saveMutation = useMutation({
     mutationFn: () =>

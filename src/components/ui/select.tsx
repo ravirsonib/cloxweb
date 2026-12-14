@@ -32,6 +32,8 @@ export type SelectProps = Omit<SelectHTMLAttributes<HTMLSelectElement>, 'size'> 
   label?: ReactNode;
   hint?: ReactNode;
   error?: ReactNode;
+  /** Compact 32px height for inline table cells and tight toolbars. */
+  compact?: boolean;
 };
 
 /** Flatten option children (string | number | arrays / fragments) into display text. */
@@ -85,6 +87,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     label,
     hint,
     error,
+    compact = false,
     className,
     id,
     required,
@@ -374,12 +377,17 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           id={fieldId}
           type="button"
           disabled={disabled}
+          aria-label={rest['aria-label']}
           aria-haspopup="listbox"
           aria-expanded={open}
           aria-controls={listboxId}
           aria-invalid={error ? true : undefined}
           aria-required={required || undefined}
-          className={cn('clox-field-control clox-select-trigger', open && 'clox-select-trigger-open')}
+          className={cn(
+            'clox-field-control clox-select-trigger',
+            compact && '!min-h-[32px] h-8 !py-1 !pl-2.5 !pr-2 text-xs',
+            open && 'clox-select-trigger-open',
+          )}
           onClick={() => {
             if (!disabled) setOpen((prev) => !prev);
           }}
@@ -389,7 +397,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           <span className="min-w-0 flex-1 truncate text-left">{displayLabel}</span>
           <ChevronDown
             className={cn('clox-select-chevron', open && 'clox-select-chevron-open')}
-            size={16}
+            size={compact ? 14 : 16}
             aria-hidden
           />
         </button>

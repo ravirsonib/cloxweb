@@ -697,3 +697,126 @@ export const AU_CARGO_PRESETS = [
   { id: 'half_skid', label: 'Half Skid (600×600)', lengthCm: 60, widthCm: 60, heightCm: 90, defaultUnitKg: 150 },
   { id: 'carton', label: 'Carton (500×400)', lengthCm: 50, widthCm: 40, heightCm: 40, defaultUnitKg: 20 },
 ] as const;
+
+const CONTAINER_CAPABLE_CLASSES = new Set(['CONTAINER', 'SEMI', 'BDOUBLE', 'ROAD_TRAIN']);
+const REEFER_CAPABLE_CLASSES = new Set(['REEFER', 'SEMI', 'BDOUBLE', 'ROAD_TRAIN']);
+const OVERSIZE_CAPABLE_CLASSES = new Set(['FLATBED', 'CRANE', 'SEMI', 'BDOUBLE', 'ROAD_TRAIN']);
+const HEAVY_PLANT_CAPABLE_CLASSES = new Set([
+  'UTE',
+  'FLATBED',
+  'CRANE',
+  'SEMI',
+  'BDOUBLE',
+  'ROAD_TRAIN',
+]);
+
+/** Keep in sync with api/src/modules/jobs/job-pricing.util.ts isVehicleClassCompatibleWithLoadTypes. */
+export function isVehicleClassCompatibleWithLoadTypes(
+  classCode: string | null | undefined,
+  loadTypes?: readonly string[] | null,
+): boolean {
+  if (!classCode) return false;
+  if (!loadTypes || loadTypes.length === 0) return true;
+  const code = classCode.trim().toUpperCase();
+  const types = new Set(loadTypes.map((t) => t.trim().toUpperCase()));
+
+  if (types.has('CONTAINERS') && !CONTAINER_CAPABLE_CLASSES.has(code)) {
+    return false;
+  }
+  if (types.has('REEFER') && !REEFER_CAPABLE_CLASSES.has(code)) {
+    return false;
+  }
+  if (types.has('OVERSIZE') && !OVERSIZE_CAPABLE_CLASSES.has(code)) {
+    return false;
+  }
+  if (
+    (types.has('HEAVY_MACHINERY') || types.has('VEHICLES_PLANT')) &&
+    !HEAVY_PLANT_CAPABLE_CLASSES.has(code)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Compute aggregate deck footprint (cm) for N identical pallets.
+ * 1–4 pallets sit single-file (fits narrow vans/light rigids); 5+ pallets sit 2-wide when 2×width ≤ 250 cm.
+ */
+export function computePalletFootprint(
+  qty: number,
+  unitLengthCm: number,
+  unitWidthCm: number,
+  unitHeightCm: number,
+): { lengthCm: number; widthCm: number; heightCm: number } {
+  const count = Math.max(1, Math.floor(Number.isFinite(qty) ? qty : 1));
+  const twoWide = count >= 5 && unitWidthCm * 2 <= 250;
+  const perRow = twoWide ? 2 : 1;
+  const rows = Math.ceil(count / perRow);
+  return {
+    lengthCm: Math.round(rows * unitLengthCm * 10) / 10,
+    widthCm: Math.round(perRow * unitWidthCm * 10) / 10,
+    heightCm: Math.round(unitHeightCm * 10) / 10,
+  };
+}
+
+const TAILLIFT_RIGID_CLASSES = new Set([
+  'RIGID_1_2T',
+  'RIGID_3T',
+  'RIGID_3_4T',
+  'RIGID_4_6T',
+  'RIGID_8_10T',
+  'RIGID_12_14',
+  'REEFER',
+]);
+
+/** Keep in sync with api/src/modules/rate-floor/rate-floor.body.ts inferJobBodyCode. */
+export function inferJobBodyCode(input: {
+  vehicleClassCode?: string | null;
+  loadTypeSubtypes?: readonly string[] | null;
+  siteFacility?: string | null;
+  deadWeightKg?: number | null;
+  requiredTrailerBodyType?: string | null;
+}): 'TANKER' | 'TIPPER' | 'TAILLIFT' | undefined {
+  const subtypes = new Set((input.loadTypeSubtypes ?? []).map((s) => s.trim().toUpperCase()));
+  if (subtypes.has('LIQUID:TANKER')) return 'TANKER';
+  if (input.requiredTrailerBodyType?.trim().toUpperCase() === 'TIPPER') return 'TIPPER';
+  const klass = input.vehicleClassCode?.trim().toUpperCase() ?? '';
+  const facility = input.siteFacility?.trim().toUpperCase() ?? '';
+  const isGroundLevel = facility === 'GROUND_LEVEL' || facility === 'GROUND';
+  const isHeavyOrPalletised =
+    subtypes.has('GENERAL:PALLETISED') || (input.deadWeightKg ?? 0) > 50;
+  if (isGroundLevel && TAILLIFT_RIGID_CLASSES.has(klass) && isHeavyOrPalletised) {
+    return 'TAILLIFT';
+  }
+  return undefined;
+}
+
+const HEAVY_ACCESS_CLASSES = new Set(['SEMI', 'BDOUBLE', 'ROAD_TRAIN']);
+const LOW_DOCK_CLASSES = new Set(['MOTORBIKE', 'CAR', 'UTE', 'VAN_SWB', 'VAN_MWB', 'VAN']);
+
+/**
+ * AU site-access & dock-height guardrail warnings (non-blocking).
+ * Alerts sender when vehicle class conflicts with tight street access or 1.2–1.3m raised docks.
+ */
+export function getSiteAccessVehicleWarnings(input: {
+  vehicleClassCode?: string | null;
+  siteManeuverability?: string | null;
+  siteFacility?: string | null;
+}): string[] {
+  const klass = input.vehicleClassCode?.trim().toUpperCase() ?? '';
+  if (!klass) return [];
+  const warnings: string[] = [];
+  const man = input.siteManeuverability?.trim().toUpperCase() ?? '';
+  const fac = input.siteFacility?.trim().toUpperCase() ?? '';
+  if ((man === 'TIGHT_STREET' || man === 'TIGHT') && HEAVY_ACCESS_CLASSES.has(klass)) {
+    warnings.push(
+      'Heavy combinations (Semi / B-Double / Road Train) require wide industrial or NHVR-approved heavy-vehicle access. Confirm truck entry or arrange a shuttle — futile trip fees may apply if the truck cannot enter.',
+    );
+  }
+  if ((fac === 'RAISED_DOCK' || fac === 'DOCK') && LOW_DOCK_CLASSES.has(klass)) {
+    warnings.push(
+      'Utes and vans sit well below standard 1.2–1.3 m Australian raised loading docks. Confirm ramp/hand-unload access or select a Rigid truck for level dock loading.',
+    );
+  }
+  return warnings;
+}

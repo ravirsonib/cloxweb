@@ -15,7 +15,7 @@ import { Button, FileInput, Notice, Select, StatusPill, useConfirm, useToast } f
 import type { ComplianceDocumentListItem } from '@/lib/api';
 import { formatDate, formatDateTime } from '@/lib/datetime';
 import { complianceDocStatusTone, formatEnumLabel } from '@/lib/status-tone';
-import { AppRole } from '@/shared/types';
+import { AppRole, type ComplianceDocType } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
 import { Building2, ChevronDown, Truck, Users } from 'lucide-react';
 
@@ -53,7 +53,7 @@ export function DocumentsUploadPage() {
   }, [isDriver, isSender]);
 
   const [file, setFile] = useState<File | null>(null);
-  const [docType, setDocType] = useState<string>(docOptions[0]);
+  const [docType, setDocType] = useState<ComplianceDocType>(docOptions[0]);
   /** Session uploads queued for compliance submit (sender/carrier KYB). */
   const [uploadedForSubmit, setUploadedForSubmit] = useState<
     Array<{ id: string; docType: string }>
@@ -380,7 +380,7 @@ export function DocumentsUploadPage() {
           <Select
             label={t('documentsUpload.docTypeLabel')}
             value={docType}
-            onChange={(e) => setDocType(e.target.value)}
+            onChange={(e) => setDocType(e.target.value as ComplianceDocType)}
           >
             {docOptions.map((option) => (
               <option key={option} value={option}>

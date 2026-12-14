@@ -14,6 +14,7 @@ import {
   type PartnerOnboarding,
 } from '@/lib/api';
 import { LoadingBlock } from '@/components/status-blocks';
+import type { ComplianceDocType } from '@/shared/types';
 import { AuLocalityPicker } from '@/components/au-locality-picker';
 import {
   Button,
@@ -171,7 +172,7 @@ export function PartnerOnboardingPage() {
     return map;
   }, [data?.documents]);
 
-  async function uploadDoc(docType: string, file: File) {
+  async function uploadDoc(docType: ComplianceDocType, file: File) {
     if (!data?.companyId) return;
     setUploading(docType);
     try {

@@ -864,5 +864,26 @@ export type BdeTeamMemberDetail = BdeTeamMemberSummary & {
   }>;
 };
 
+/** Keep in sync with api/src/shared/types.ts ComplianceDocType & Prisma enum. */
+export const ComplianceDocType = {
+  ABN_EXTRACT: 'ABN_EXTRACT',
+  GOVERNMENT_ID: 'GOVERNMENT_ID',
+  SELFIE: 'SELFIE',
+  DRIVER_LICENCE: 'DRIVER_LICENCE',
+  VEHICLE_REGO: 'VEHICLE_REGO',
+  RWC: 'RWC',
+  PUBLIC_LIABILITY: 'PUBLIC_LIABILITY',
+  CARGO_INSURANCE: 'CARGO_INSURANCE',
+  INSURANCE: 'INSURANCE',
+  NHVR: 'NHVR',
+  BFM_CERTIFICATE: 'BFM_CERTIFICATE',
+  DG_LICENCE: 'DG_LICENCE',
+  MASTER_ADMIN_AGREEMENT: 'MASTER_ADMIN_AGREEMENT',
+  OTHER: 'OTHER',
+} as const;
+
+export type ComplianceDocType = (typeof ComplianceDocType)[keyof typeof ComplianceDocType];
+
+
 
 

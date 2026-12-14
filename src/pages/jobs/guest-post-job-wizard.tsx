@@ -1078,7 +1078,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
     try {
       const doc = await uploadAndConfirmDocument({
         companyId: senderCompanyId,
-        docType: 'DG_MANIFEST',
+        docType: 'DG_LICENCE',
         file,
         filenameFallback: 'dg-declaration',
       });

@@ -2,6 +2,7 @@ import { ApiError } from '@/lib/http/client';
 import { http } from '@/lib/http';
 import { i18n } from '@/lib/i18n';
 import { prepareDocumentUploadFile } from '@/lib/prepare-document-upload';
+import type { ComplianceDocType } from '@/shared/types';
 
 export type ComplianceCaseListItem = {
   id: string;
@@ -159,7 +160,7 @@ const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 export function createUploadIntent(payload: {
   companyId: string;
-  docType: string;
+  docType: ComplianceDocType;
   originalFilename: string;
   mimeType: 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp';
   sizeBytes: number;
@@ -289,7 +290,7 @@ export type UploadAndConfirmResult = {
  */
 export async function uploadAndConfirmDocument(input: {
   companyId: string;
-  docType: string;
+  docType: ComplianceDocType;
   file: File;
   vehicleId?: string;
   vehicleUnitId?: string;

@@ -29,6 +29,7 @@ import {
   DataTable,
   InteractiveChart,
   Notice,
+  RefCodeBadge,
   StatusPill,
   useConfirm,
   useTableSort,
@@ -279,7 +280,7 @@ export function FinancePage() {
     severity: (d) => d.severity,
     kind: (d) => d.kind,
     entityType: (d) => d.entityType,
-    entityId: (d) => d.entityId,
+    entityId: (d) => d.entityRefCode ?? d.entityId,
     variance: (d) =>
       d.expectedCents !== undefined && d.actualCents !== undefined
         ? Math.abs(d.actualCents - d.expectedCents)
@@ -1701,8 +1702,12 @@ export function FinancePage() {
                             {d.kind}
                           </td>
                           <td className="px-4 py-3 text-xs text-clox-mute">{d.entityType}</td>
-                          <td className="px-4 py-3 font-mono text-xs text-clox-faint">
-                            {d.entityId.slice(0, 8)}…
+                          <td className="px-4 py-3">
+                            {d.entityId === 'global' ? (
+                              <span className="font-mono text-xs text-clox-faint">global</span>
+                            ) : (
+                              <RefCodeBadge code={d.entityRefCode} fallbackId={d.entityId} />
+                            )}
                           </td>
                           <td className="px-4 py-3 text-xs font-mono tabular-nums">
                             {d.expectedCents !== undefined && d.actualCents !== undefined ? (

@@ -58,10 +58,10 @@ import { LoadingBlock } from '@/components/status-blocks';
 import {
   abnSchema,
   AU_STATES,
+  buildVehicleClassOptions,
   optionalNumberFromInputSchema,
   suggestedGvmKgForClass,
   suggestedTareKgForClass,
-  VEHICLE_CLASSES,
 } from '@/lib/validation';
 import { AppRole } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
@@ -1425,12 +1425,12 @@ function VehiclesStep({
               value={form.watch('vehicleClass')}
               {...form.register('vehicleClass')}
             >
-              {(
-                vehicleClassesQuery.data?.classes ??
-                VEHICLE_CLASSES.map((c) => ({ code: c, name: c }))
+              {buildVehicleClassOptions(
+                vehicleClassesQuery.data?.classes,
+                form.watch('vehicleClass'),
               ).map((cls) => (
                 <option key={cls.code} value={cls.code}>
-                  {cls.name || cls.code}
+                  {cls.name}
                 </option>
               ))}
             </Select>

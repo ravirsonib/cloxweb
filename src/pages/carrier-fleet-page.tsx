@@ -75,11 +75,11 @@ import {
 import { formatCalendarDate } from '@/lib/datetime';
 import { cn } from '@/lib/cn';
 import {
+  buildVehicleClassOptions,
   optionalDecimalFromInputSchema,
   optionalNumberFromInputSchema,
   suggestedGvmKgForClass,
   suggestedTareKgForClass,
-  VEHICLE_CLASSES,
 } from '@/lib/validation';
 import {
   defaultCombinationConfigForClass,
@@ -2189,12 +2189,12 @@ export function CarrierFleetPage() {
                         disabled={capacityLocked}
                         {...form.register('vehicleClass')}
                       >
-                        {(
-                          vehicleClassesQuery.data?.classes ??
-                          VEHICLE_CLASSES.map((c) => ({ code: c, name: c }))
+                        {buildVehicleClassOptions(
+                          vehicleClassesQuery.data?.classes,
+                          form.watch('vehicleClass'),
                         ).map((cls) => (
                           <option key={cls.code} value={cls.code}>
-                            {cls.name || cls.code}
+                            {cls.name}
                           </option>
                         ))}
                       </Select>

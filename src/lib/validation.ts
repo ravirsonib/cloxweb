@@ -279,6 +279,8 @@ export type VehicleClassSpec = {
   maxWidthCm: number;
   maxHeightCm: number;
   minLicence: string;
+  /** Legacy class retained only for historical records / existing fleet vehicles (hidden from new pickers). */
+  isLegacy?: boolean;
 };
 
 export const CLOX_VEHICLE_SPECS: readonly VehicleClassSpec[] = [
@@ -427,7 +429,7 @@ export const CLOX_VEHICLE_SPECS: readonly VehicleClassSpec[] = [
   },
   {
     code: 'SEMI',
-    name: 'Semi-Trailer',
+    name: 'Prime Mover / Semi-Trailer',
     subTitle: 'Up to 24.0t',
     rank: 16,
     maxChargeableWeightKg: 24000,
@@ -438,7 +440,7 @@ export const CLOX_VEHICLE_SPECS: readonly VehicleClassSpec[] = [
   },
   {
     code: 'CONTAINER',
-    name: 'Container',
+    name: 'Container (legacy — use Prime Mover + Skel Trailer)',
     subTitle: 'Up to 28.0t',
     rank: 17,
     maxChargeableWeightKg: 28000,
@@ -446,6 +448,7 @@ export const CLOX_VEHICLE_SPECS: readonly VehicleClassSpec[] = [
     maxWidthCm: 250,
     maxHeightCm: 290,
     minLicence: 'HC',
+    isLegacy: true,
   },
   {
     code: 'BDOUBLE',
@@ -470,6 +473,45 @@ export const CLOX_VEHICLE_SPECS: readonly VehicleClassSpec[] = [
     minLicence: 'MC',
   },
 ] as const;
+
+export const SELECTABLE_VEHICLE_SPECS: readonly VehicleClassSpec[] =
+  CLOX_VEHICLE_SPECS.filter((s) => !s.isLegacy);
+
+/**
+ * Build `<option>` entries for carrier fleet/onboarding vehicle-class dropdowns.
+ * Hides legacy `CONTAINER` for new vehicles, normalizes legacy `SEMI` label to
+ * `Prime Mover / Semi-Trailer (up to 24t)`, and preserves a legacy class only
+ * when editing an existing vehicle that already uses it.
+ */
+export function buildVehicleClassOptions(
+  apiClasses: ReadonlyArray<{ code: string; name?: string | null }> | undefined,
+  currentValue?: string | null,
+): Array<{ code: string; name: string }> {
+  const current = currentValue?.trim().toUpperCase() || '';
+  const source =
+    apiClasses && apiClasses.length > 0
+      ? apiClasses.map((c) => ({
+          code: c.code,
+          name:
+            c.code === 'SEMI' &&
+            (!c.name || c.name === 'Semi-Trailer (up to 24t)' || c.name === 'Semi-Trailer')
+              ? 'Prime Mover / Semi-Trailer (up to 24t)'
+              : c.name || c.code,
+        }))
+      : SELECTABLE_VEHICLE_SPECS.map((s) => ({
+          code: s.code,
+          name: `${s.name} (${s.subTitle.toLowerCase()})`,
+        }));
+
+  const filtered = source.filter((c) => c.code !== 'CONTAINER' || current === 'CONTAINER');
+  if (current === 'CONTAINER' && !filtered.some((c) => c.code === 'CONTAINER')) {
+    filtered.push({
+      code: 'CONTAINER',
+      name: 'Container (legacy — use Prime Mover + Skel Trailer)',
+    });
+  }
+  return filtered;
+}
 
 export const VEHICLE_CLASS_RANK: Record<string, number> = Object.fromEntries(
   CLOX_VEHICLE_SPECS.map((s) => [s.code, s.rank]),

@@ -81,6 +81,7 @@ import {
   AU_STATE_OPTIONS,
   CLOX_LOAD_TYPES,
   CLOX_VEHICLE_SPECS,
+  SELECTABLE_VEHICLE_SPECS,
   MAX_JOB_CHARGEABLE_WEIGHT_KG,
   MAX_JOB_DEAD_WEIGHT_KG,
   MAX_JOB_HEIGHT_CM,
@@ -192,7 +193,7 @@ export function JobEditPage() {
     return <JobReceiverForm jobId={id} job={existing.data} />;
   }
   if (mode === 'FULL') {
-    return <JobDraftForm mode="edit" jobId={id} />;
+    return <PostJobWizard mode="edit" editJobId={id} initialJob={existing.data} />;
   }
   return <LoadingBlock label={t('jobs.loadingDetail')} />;
 }
@@ -1634,7 +1635,7 @@ export function JobDraftForm({
 
   const vehicleSpecs = useMemo(() => {
     const classes = vehicleClassesMeta.data?.classes;
-    if (!classes || classes.length === 0) return CLOX_VEHICLE_SPECS;
+    if (!classes || classes.length === 0) return SELECTABLE_VEHICLE_SPECS;
     const defaultByCode = new Map<string, (typeof CLOX_VEHICLE_SPECS)[number]>(
       CLOX_VEHICLE_SPECS.map((s) => [s.code, s]),
     );

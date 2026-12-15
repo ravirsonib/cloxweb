@@ -1897,6 +1897,7 @@ export interface DiscrepancyItem {
   expectedCents?: number;
   actualCents?: number;
   entityId: string;
+  entityRefCode?: string | null;
   entityType: 'Job' | 'PaymentEvent' | 'SettlementLine' | 'Company';
   createdAt: string;
 }

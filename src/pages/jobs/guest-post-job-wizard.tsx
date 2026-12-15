@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -45,7 +45,9 @@ import {
   previewJobRoute,
   recommendVehicle,
   requestPublishJob,
+  updateJob,
   uploadAndConfirmDocument,
+  type JobSummary,
   type JobRouteEstimate,
 } from '@/lib/api';
 import { AuLocalityPicker, formatAuLocalityLabel } from '@/components/au-locality-picker';
@@ -72,6 +74,7 @@ import {
   isDatetimeLocalNotInPast,
   minDatetimeLocalValue,
   pickupPresetDatetimeLocal,
+  toDatetimeLocalValue,
   type PickupTimingPreset,
 } from '@/lib/datetime';
 import {
@@ -95,6 +98,7 @@ import {
   AU_STATE_OPTIONS,
   CLOX_LOAD_TYPES,
   CLOX_VEHICLE_SPECS,
+  SELECTABLE_VEHICLE_SPECS,
   MAX_JOB_CHARGEABLE_WEIGHT_KG,
   MAX_JOB_DEAD_WEIGHT_KG,
   MAX_JOB_HEIGHT_CM,
@@ -235,8 +239,18 @@ export function GuestPostJobWizard() {
   return <PostJobWizard mode="guest" />;
 }
 
-export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' }) {
+export function PostJobWizard({
+  mode = 'guest',
+  editJobId,
+  initialJob,
+}: {
+  mode?: 'guest' | 'sender' | 'edit';
+  editJobId?: string;
+  initialJob?: JobSummary;
+}) {
   const { t } = useTranslation();
+  const qc = useQueryClient();
+  const isEdit = mode === 'edit' && Boolean(editJobId);
   const formatRouteDuration = (minutes: number): string => {
     const total = Math.max(1, Math.round(minutes));
     if (total < 60) {
@@ -313,7 +327,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
   const recentJobsQuery = useQuery({
     queryKey: ['sender', 'jobs', 'recent-for-repeat'],
     queryFn: listSenderJobs,
-    enabled: !guest && role === AppRole.SENDER,
+    enabled: !guest && !isEdit && role === AppRole.SENDER,
     staleTime: 30_000,
   });
   const savedAddresses = savedAddressesQuery.data?.items ?? [];
@@ -404,9 +418,131 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
 
   const dgDocumentId = form.watch('dgDocumentId');
 
-  // Hydrate saved browser draft on mount
+  const buildValuesFromJobDetail = (
+    src: JobSummary,
+    opts: { keepPickupAt: boolean; keepPoReference: boolean },
+  ) => {
+    const pickups = (src.stops ?? []).filter((s) => s.stopType === 'PICKUP');
+    const dropoffs = (src.stops ?? []).filter((s) => s.stopType === 'DROPOFF');
+    const p0 = pickups[0];
+    const d0 = dropoffs[0];
+    const pState = p0?.state?.trim() || defaultState;
+    const dState = d0?.state?.trim() || pState;
+    const weight =
+      src.deadWeightKg && src.deadWeightKg > 0 ? src.deadWeightKg : DEFAULT_STOP_WEIGHT_KG;
+    const normTypes = normalizeLoadTypesSelection(
+      src.loadTypes?.length ? src.loadTypes : src.requiresDg ? ['GENERAL', 'DG'] : ['GENERAL'],
+    );
+    const normSubs = ensureDefaultSubtypesForParents(normTypes, src.loadTypeSubtypes ?? []);
+    const resolvedPickupAt =
+      opts.keepPickupAt && src.pickupAt
+        ? toDatetimeLocalValue(src.pickupAt, pState) || defaultPickupDatetimeLocal(pState)
+        : defaultPickupDatetimeLocal(pState);
+    const nextValues: JobCreateForm = {
+      ...buildInitialDefaults(pState),
+      poReference: opts.keepPoReference ? (src.poReference ?? '') : '',
+      pricingModel: src.pricingModel === 'HOURLY' ? 'HOURLY' : 'PER_KM',
+      pickupAt: resolvedPickupAt,
+      dropoffWindowStart: src.dropoffWindowStart ?? '',
+      dropoffWindowEnd: src.dropoffWindowEnd ?? '',
+      pickupAddressLine: p0?.addressLine ?? '',
+      pickupSuburb: p0?.suburb ?? '',
+      pickupState: pState,
+      pickupPostcode: p0?.postcode ?? '',
+      pickupWeightKg: weight,
+      extraPickups: pickups.slice(1).map((s) => ({
+        addressLine: s.addressLine ?? '',
+        suburb: s.suburb ?? '',
+        state: s.state ?? pState,
+        postcode: s.postcode ?? '',
+      })),
+      dropoffAddressLine: d0?.addressLine ?? '',
+      dropoffSuburb: d0?.suburb ?? '',
+      dropoffState: dState,
+      dropoffPostcode: d0?.postcode ?? '',
+      dropoffWeightKg: weight,
+      extraDropoffs: dropoffs.slice(1).map((s) => ({
+        addressLine: s.addressLine ?? '',
+        suburb: s.suburb ?? '',
+        state: s.state ?? dState,
+        postcode: s.postcode ?? '',
+        receiverName: s.receiverName ?? '',
+        receiverEmail: s.receiverEmail ?? '',
+      })),
+      deadWeightKg: weight,
+      lengthCm: src.lengthCm ?? 116.5,
+      widthCm: src.widthCm ?? 116.5,
+      heightCm: src.heightCm ?? 120,
+      loadTypes: normTypes,
+      loadTypeSubtypes: normSubs,
+      loadDg: normTypes.includes('DG'),
+      dgDocumentId: src.dgDocumentId ?? null,
+      minVehicleClass: src.minVehicleClass ?? '',
+      requiredTrailerBodyType: (src.requiredTrailerBodyType ?? '') as '' | TrailerBodyType,
+      requiresMezzanineFloor: Boolean(src.requiresMezzanineFloor),
+      receiverName: src.receiverName ?? '',
+      receiverEmail: src.receiverEmail ?? '',
+      receiverPhone: src.receiverPhone ?? '',
+      receiverAltEmail: src.receiverAltEmail ?? '',
+      receiverAltPhone: src.receiverAltPhone ?? '',
+      siteManeuverability: normalizeManeuverability(src.siteManeuverability),
+      siteFacility: normalizeFacility(src.siteFacility),
+      requiresSiteInduction: Boolean(src.requiresSiteInduction || src.siteInductionUrl),
+      siteInductionUrl: src.siteInductionUrl ?? '',
+      dropoffInductionUrl:
+        dropoffs[0]?.siteInductionUrl && dropoffs[0].siteInductionUrl !== src.siteInductionUrl
+          ? dropoffs[0].siteInductionUrl
+          : '',
+      siteInductionNotes: src.siteInductionNotes ?? '',
+      siteInductionMode:
+        (src.siteInductionMode as JobCreateForm['siteInductionMode']) ?? 'REQUIRED_AFTER_AWARD',
+      siteInductionDeadlineHours: src.siteInductionDeadlineHours ?? 24,
+      siteDisclaimerAccepted: opts.keepPickupAt ? true : false,
+    };
+    return { nextValues, pickups, dropoffs, pState, dState };
+  };
+
+  // Hydrate existing job in edit mode (never touches localStorage draft)
   useEffect(() => {
-    if (hydratedRef.current) return;
+    if (!isEdit || !initialJob || hydratedRef.current) return;
+    hydratedRef.current = true;
+    const { nextValues, pickups, dropoffs, pState, dState } = buildValuesFromJobDetail(
+      initialJob,
+      { keepPickupAt: true, keepPoReference: true },
+    );
+    form.reset(nextValues);
+    setStopCoords(hydrateStopCoordsFromStops(pickups, dropoffs, pState, dState));
+    setHasMultiStops(pickups.length > 1 || dropoffs.length > 1);
+    setHasReceivingHours(Boolean(initialJob.dropoffWindowStart || initialJob.dropoffWindowEnd));
+    setHasSiteInduction(Boolean(initialJob.requiresSiteInduction || initialJob.siteInductionUrl));
+    setDgDocFilename(initialJob.dgDocumentFilename ?? null);
+    const tile = resolveActiveFreightTile(nextValues.loadTypes, nextValues.loadTypeSubtypes);
+    if (AU_FREIGHT_TILES.some((t) => t.id === tile && t.tier === 'specialised')) {
+      setShowSpecialisedTiles(true);
+    }
+    const matchesPreset = AU_PALLET_PRESETS.some(
+      (p) =>
+        p.lengthCm === nextValues.lengthCm &&
+        p.widthCm === nextValues.widthCm &&
+        p.heightCm === nextValues.heightCm,
+    );
+    if (!matchesPreset) {
+      setShowCustomPalletDims(true);
+    }
+    if (nextValues.deadWeightKg % 500 === 0 && nextValues.deadWeightKg / 500 <= 30) {
+      setUnitQty(nextValues.deadWeightKg / 500);
+      setUnitWeightKg(500);
+    } else {
+      setUnitQty(1);
+      setUnitWeightKg(nextValues.deadWeightKg);
+    }
+    pricingManuallySelectedRef.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate once per edit mount
+  }, [isEdit, initialJob]);
+
+  // Hydrate saved browser draft on mount (create / guest modes only)
+  useEffect(() => {
+    if (isEdit || hydratedRef.current) return;
     if (!guest && !senderDraftScope) return;
     hydratedRef.current = true;
     const saved = guest ? loadGuestJobDraft() : loadSenderJobDraft(senderDraftScope);
@@ -438,7 +574,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
       setStepId(saved.step as GuestPostStepId);
     }
     setRestoredDraft(true);
-  }, [defaultState, form, guest, senderDraftScope]);
+  }, [defaultState, form, guest, isEdit, senderDraftScope]);
 
   const autoSaveTimerRef = useRef<number | undefined>(undefined);
   const suppressAutoSaveRef = useRef(false);
@@ -451,8 +587,9 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
     }
   };
 
-  // Debounced auto-save to localStorage
+  // Debounced auto-save to localStorage (create / guest modes only — never overwrite draft during edit)
   useEffect(() => {
+    if (isEdit) return;
     if (!guest && !senderDraftScope) return;
     const sub = form.watch((values) => {
       if (suppressAutoSaveRef.current || !form.formState.isDirty) return;
@@ -546,7 +683,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
 
   const vehicleSpecs = useMemo(() => {
     const classes = vehicleMeta.data?.classes;
-    if (!classes || classes.length === 0) return [...CLOX_VEHICLE_SPECS];
+    if (!classes || classes.length === 0) return [...SELECTABLE_VEHICLE_SPECS];
     const defaultByCode = new Map<string, (typeof CLOX_VEHICLE_SPECS)[number]>(
       CLOX_VEHICLE_SPECS.map((s) => [s.code, s]),
     );
@@ -1249,73 +1386,10 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
     setRepeatingJobId(pastJobId);
     try {
       const src = await getSenderJob(pastJobId);
-      const pickups = (src.stops ?? []).filter((s) => s.stopType === 'PICKUP');
-      const dropoffs = (src.stops ?? []).filter((s) => s.stopType === 'DROPOFF');
-      const p0 = pickups[0];
-      const d0 = dropoffs[0];
-      const pState = p0?.state?.trim() || defaultState;
-      const dState = d0?.state?.trim() || pState;
-      const weight =
-        src.deadWeightKg && src.deadWeightKg > 0 ? src.deadWeightKg : DEFAULT_STOP_WEIGHT_KG;
-      const normTypes = normalizeLoadTypesSelection(
-        src.loadTypes?.length ? src.loadTypes : src.requiresDg ? ['GENERAL', 'DG'] : ['GENERAL'],
-      );
-      const normSubs = ensureDefaultSubtypesForParents(normTypes, src.loadTypeSubtypes ?? []);
-
-      const nextValues: JobCreateForm = {
-        ...buildInitialDefaults(pState),
-        poReference: '',
-        pricingModel: src.pricingModel === 'HOURLY' ? 'HOURLY' : 'PER_KM',
-        pickupAt: defaultPickupDatetimeLocal(pState),
-        dropoffWindowStart: src.dropoffWindowStart ?? '',
-        dropoffWindowEnd: src.dropoffWindowEnd ?? '',
-        pickupAddressLine: p0?.addressLine ?? '',
-        pickupSuburb: p0?.suburb ?? '',
-        pickupState: pState,
-        pickupPostcode: p0?.postcode ?? '',
-        pickupWeightKg: weight,
-        extraPickups: pickups.slice(1).map((s) => ({
-          addressLine: s.addressLine ?? '',
-          suburb: s.suburb ?? '',
-          state: s.state ?? pState,
-          postcode: s.postcode ?? '',
-        })),
-        dropoffAddressLine: d0?.addressLine ?? '',
-        dropoffSuburb: d0?.suburb ?? '',
-        dropoffState: dState,
-        dropoffPostcode: d0?.postcode ?? '',
-        dropoffWeightKg: weight,
-        extraDropoffs: dropoffs.slice(1).map((s) => ({
-          addressLine: s.addressLine ?? '',
-          suburb: s.suburb ?? '',
-          state: s.state ?? dState,
-          postcode: s.postcode ?? '',
-          receiverName: s.receiverName ?? '',
-          receiverEmail: s.receiverEmail ?? '',
-        })),
-        deadWeightKg: weight,
-        lengthCm: src.lengthCm ?? 116.5,
-        widthCm: src.widthCm ?? 116.5,
-        heightCm: src.heightCm ?? 120,
-        loadTypes: normTypes,
-        loadTypeSubtypes: normSubs,
-        loadDg: normTypes.includes('DG'),
-        dgDocumentId: src.dgDocumentId ?? null,
-        minVehicleClass: src.minVehicleClass ?? '',
-        requiredTrailerBodyType: (src.requiredTrailerBodyType ?? '') as '' | TrailerBodyType,
-        requiresMezzanineFloor: Boolean(src.requiresMezzanineFloor),
-        receiverName: src.receiverName ?? '',
-        receiverEmail: src.receiverEmail ?? '',
-        receiverPhone: src.receiverPhone ?? '',
-        receiverAltEmail: src.receiverAltEmail ?? '',
-        receiverAltPhone: src.receiverAltPhone ?? '',
-        siteManeuverability: normalizeManeuverability(src.siteManeuverability),
-        siteFacility: normalizeFacility(src.siteFacility),
-        requiresSiteInduction: Boolean(src.requiresSiteInduction || src.siteInductionUrl),
-        siteInductionUrl: src.siteInductionUrl ?? '',
-        siteInductionNotes: src.siteInductionNotes ?? '',
-        siteDisclaimerAccepted: false,
-      };
+      const { nextValues, pickups, dropoffs, pState, dState } = buildValuesFromJobDetail(src, {
+        keepPickupAt: false,
+        keepPoReference: false,
+      });
       form.reset(nextValues);
       setStopCoords(hydrateStopCoordsFromStops(pickups, dropoffs, pState, dState));
       setHasMultiStops(pickups.length > 1 || dropoffs.length > 1);
@@ -1372,18 +1446,33 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
     mutationFn: async (publishNow: boolean) => {
       const finalValues = buildFinalValues();
       const payload = buildJobPayload(finalValues, stopCoords);
+      if (isEdit && editJobId) {
+        const job = await updateJob(editJobId, payload);
+        return { job, publish: null, edited: true };
+      }
       const job = await createJob(payload);
       cancelPendingAutoSave();
       clearGuestJobDraft();
       if (senderDraftScope) clearSenderJobDraft(senderDraftScope);
-      if (!publishNow) return { job, publish: null };
+      if (!publishNow) return { job, publish: null, edited: false };
       try {
-        return { job, publish: await requestPublishJob(job.id) };
+        return { job, publish: await requestPublishJob(job.id), edited: false };
       } catch {
-        return { job, publish: null };
+        return { job, publish: null, edited: false };
       }
     },
-    onSuccess: ({ job, publish }, publishNow) => {
+    onSuccess: async ({ job, publish, edited }, publishNow) => {
+      if (edited) {
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: ['jobs', job.id] }),
+          qc.invalidateQueries({ queryKey: ['jobs'] }),
+        ]);
+        toast.success(
+          t('jobs.wizard.toastChangesSaved', { defaultValue: 'Job changes saved.' }),
+        );
+        navigate(`/jobs/${job.id}`, { replace: true });
+        return;
+      }
       if (publishNow && publish?.status === 'BLOCKED' && publish.href) {
         toast.info(
           t('jobs.wizard.toastPublishBlocked', {
@@ -1521,14 +1610,56 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
     <div className="mx-auto max-w-2xl">
       {!guest ? (
         <div className="mb-3 flex items-center justify-between gap-2 text-xs">
-          <Link to="/jobs" className="font-semibold text-clox-orange hover:underline">
-            {t('jobs.wizard.backToJobs', { defaultValue: '← Back to jobs' })}
+          <Link
+            to={isEdit && editJobId ? `/jobs/${editJobId}` : '/jobs'}
+            className="font-semibold text-clox-orange hover:underline"
+          >
+            {isEdit
+              ? t('jobs.wizard.backToJob', { defaultValue: '← Back to job' })
+              : t('jobs.wizard.backToJobs', { defaultValue: '← Back to jobs' })}
           </Link>
+          {isEdit ? (
+            <span className="rounded-full border border-clox-border bg-clox-surface px-2.5 py-0.5 text-[11px] font-medium text-clox-mute">
+              {t('jobs.wizard.editingBadge', { defaultValue: 'Editing job' })}
+            </span>
+          ) : null}
         </div>
       ) : null}
 
+      {/* Prominent banner when an unfinished local draft is restored so users know why previous selections appear */}
+      {!isEdit && restoredDraft ? (
+        <Notice tone="info" className="mb-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="font-semibold text-clox-ink">
+                {t('jobs.wizard.restoredDraftTitle', {
+                  current: currentStepIndex + 1,
+                  total: GUEST_POST_STEPS.length,
+                  defaultValue: 'Unfinished job draft restored (Question {{current}} of {{total}})',
+                })}
+              </p>
+              <p className="mt-0.5 text-[11px] text-clox-mute">
+                {t('jobs.wizard.restoredDraftBody', {
+                  defaultValue:
+                    'Your previous selections were saved automatically so you don’t lose progress. Continue below or start a new job from scratch.',
+                })}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={handleResetDraft}
+              className="shrink-0"
+            >
+              {t('jobs.wizard.startNewJobBtn', { defaultValue: 'Start fresh' })}
+            </Button>
+          </div>
+        </Notice>
+      ) : null}
+
       {/* Quick Post: Repeat a past job (authenticated senders on Q1) */}
-      {!guest && stepId === 'what' && recentJobs.length > 0 ? (
+      {!guest && !isEdit && stepId === 'what' && recentJobs.length > 0 ? (
         <div className="mb-5 rounded-clox-md border border-clox-border bg-clox-surface p-4 shadow-clox-1">
           <div className="flex items-center gap-2 text-xs font-semibold text-clox-ink">
             <History className="h-4 w-4 text-clox-orange" />
@@ -1631,14 +1762,19 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
             })}
           </h1>
           <p className="mt-1 text-sm text-clox-mute">
-            {stepId === 'review' && !guest
-              ? t('jobs.wizard.reviewSenderHelper', {
+            {stepId === 'review' && isEdit
+              ? t('jobs.wizard.reviewEditHelper', {
                   defaultValue:
-                    'Review your job details below, then publish for verified Australian carrier bids or save as a draft.',
+                    'Review your updated job details below, then save your changes.',
                 })
-              : t(`jobs.wizard.steps.${currentStepMeta.id}.helper`, {
-                  defaultValue: currentStepMeta.helper,
-                })}
+              : stepId === 'review' && !guest
+                ? t('jobs.wizard.reviewSenderHelper', {
+                    defaultValue:
+                      'Review your job details below, then publish for verified Australian carrier bids or save as a draft.',
+                  })
+                : t(`jobs.wizard.steps.${currentStepMeta.id}.helper`, {
+                    defaultValue: currentStepMeta.helper,
+                  })}
           </p>
         </div>
 
@@ -4228,21 +4364,23 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
             </div>
 
             {/* What happens next */}
-            <Notice
-              tone="info"
-              title={t('jobs.wizard.whatHappensNext', { defaultValue: 'What happens next?' })}
-              className="text-xs"
-            >
-              {guest
-                ? t('jobs.wizard.guestNextFlow', {
-                    defaultValue:
-                      'Create your free CLOX account & verify your email → CLOX reviews & approves your account → Verified Australian carriers bid → You choose a bid & pay via Protected Payment Hold → Live tracking & digital POD. Your job is saved safely in this browser until then.',
-                  })
-                : t('jobs.wizard.senderNextFlow', {
-                    defaultValue:
-                      'Post job → Verified Australian carriers bid → You choose a bid & pay via Protected Payment Hold → Live tracking & digital POD.',
-                  })}
-            </Notice>
+            {!isEdit ? (
+              <Notice
+                tone="info"
+                title={t('jobs.wizard.whatHappensNext', { defaultValue: 'What happens next?' })}
+                className="text-xs"
+              >
+                {guest
+                  ? t('jobs.wizard.guestNextFlow', {
+                      defaultValue:
+                        'Create your free CLOX account & verify your email → CLOX reviews & approves your account → Verified Australian carriers bid → You choose a bid & pay via Protected Payment Hold → Live tracking & digital POD. Your job is saved safely in this browser until then.',
+                    })
+                  : t('jobs.wizard.senderNextFlow', {
+                      defaultValue:
+                        'Post job → Verified Australian carriers bid → You choose a bid & pay via Protected Payment Hold → Live tracking & digital POD.',
+                    })}
+              </Notice>
+            ) : null}
           </div>
         ) : null}
 
@@ -4273,6 +4411,27 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
                   defaultValue: 'Continue to Register & Post',
                 })}
                 <ArrowRight className="h-4 w-4" />
+              </Button>
+            ) : isEdit ? (
+              <Button
+                type="button"
+                disabled={senderSubmitMutation.isPending}
+                onClick={() => {
+                  if (!validateAllStepsOrJump()) return;
+                  senderSubmitMutation.mutate(false);
+                }}
+              >
+                {senderSubmitMutation.isPending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>{t('saving', { defaultValue: 'Saving…' })}</span>
+                  </>
+                ) : (
+                  <>
+                    <span>{t('jobs.wizard.saveChanges', { defaultValue: 'Save changes' })}</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
               </Button>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
@@ -4310,10 +4469,27 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
               </div>
             )
           ) : (
-            <Button type="button" onClick={handleNext}>
-              {t('continue', { defaultValue: 'Continue' })}
-              <ArrowRight className="h-4 w-4" />
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {isEdit ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={senderSubmitMutation.isPending}
+                  onClick={() => {
+                    if (!validateAllStepsOrJump()) return;
+                    senderSubmitMutation.mutate(false);
+                  }}
+                >
+                  {senderSubmitMutation.isPending
+                    ? t('saving', { defaultValue: 'Saving…' })
+                    : t('jobs.wizard.saveChanges', { defaultValue: 'Save changes' })}
+                </Button>
+              ) : null}
+              <Button type="button" onClick={handleNext}>
+                {t('continue', { defaultValue: 'Continue' })}
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </div>
           )}
         </div>
       </div>

@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -235,6 +235,17 @@ export function MarketBoardPage() {
     () => marketJobs.find((j) => j.id === jobId) ?? null,
     [marketJobs, jobId],
   );
+
+  const bidFormContainerRef = useRef<HTMLDivElement | null>(null);
+  const [scrollBidTrigger, setScrollBidTrigger] = useState(0);
+
+  useEffect(() => {
+    if (scrollBidTrigger === 0 || !jobId) return;
+    const raf = window.requestAnimationFrame(() => {
+      bidFormContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [scrollBidTrigger, jobId]);
 
   useEffect(() => {
     if (jobId && !marketJobs.some((j) => j.id === jobId)) {
@@ -1304,6 +1315,7 @@ export function MarketBoardPage() {
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setJobId(j.id);
+                                setScrollBidTrigger((n) => n + 1);
                               }}
                             >
                               {selected ? 'Bidding below ↓' : 'Place bid'}
@@ -1314,6 +1326,7 @@ export function MarketBoardPage() {
                     </div>
                     {selected && !j.alreadyBid && selectedJob ? (
                       <div
+                        ref={bidFormContainerRef}
                         className="clox-card max-w-md scroll-mt-24 p-4"
                         onClick={(e) => e.stopPropagation()}
                         onKeyDown={(e) => e.stopPropagation()}

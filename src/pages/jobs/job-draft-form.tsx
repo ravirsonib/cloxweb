@@ -37,7 +37,7 @@ import {
   uploadAndConfirmDocument,
   type JobRouteEstimate,
 } from '@/lib/api';
-import { AuLocalityPicker } from '@/components/au-locality-picker';
+import { AuLocalityPicker, formatAuLocalityLabel } from '@/components/au-locality-picker';
 import { JobRateFloorPanel } from '@/components/job-rate-floor-panel';
 import { SenderSavedAddressPicker } from '@/components/sender-saved-address-picker';
 import { RouteMap, type MapStopPin } from '@/features/maps';
@@ -421,7 +421,7 @@ export function JobDraftForm({
       pickupAddressLine: z
         .string()
         .trim()
-        .min(2, t('validation.pickupAddressRequired', { defaultValue: 'Enter pickup street address' })),
+        .min(3, t('validation.pickupAddressMin', { defaultValue: 'Enter a full pickup street address (at least 3 characters)' })),
       pickupSuburb: z
         .string()
         .trim()
@@ -448,7 +448,7 @@ export function JobDraftForm({
       dropoffAddressLine: z
         .string()
         .trim()
-        .min(2, t('validation.dropoffAddressRequired', { defaultValue: 'Enter dropoff street address' })),
+        .min(3, t('validation.dropoffAddressMin', { defaultValue: 'Enter a full delivery street address (at least 3 characters)' })),
       dropoffSuburb: z
         .string()
         .trim()
@@ -673,12 +673,12 @@ export function JobDraftForm({
       }
       if (values.pricingModel === 'HOURLY') {
         values.extraPickups.forEach((p, idx) => {
-          if (!p.addressLine || p.addressLine.length < 2) {
+          if (!p.addressLine || p.addressLine.trim().length < 3) {
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
               path: ['extraPickups', idx, 'addressLine'],
-              message: t('validation.pickupAddressRequired', {
-                defaultValue: `Enter pickup #${idx + 2} street address`,
+              message: t('validation.pickupAddressMin', {
+                defaultValue: `Enter a full street address for pickup #${idx + 2} (at least 3 characters)`,
               }),
             });
           }
@@ -702,12 +702,12 @@ export function JobDraftForm({
         });
 
         values.extraDropoffs.forEach((d, idx) => {
-          if (!d.addressLine || d.addressLine.length < 2) {
+          if (!d.addressLine || d.addressLine.trim().length < 3) {
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
               path: ['extraDropoffs', idx, 'addressLine'],
-              message: t('validation.dropoffAddressRequired', {
-                defaultValue: `Enter dropoff #${idx + 2} street address`,
+              message: t('validation.dropoffAddressMin', {
+                defaultValue: `Enter a full street address for delivery #${idx + 2} (at least 3 characters)`,
               }),
             });
           }
@@ -2133,11 +2133,11 @@ export function JobDraftForm({
 
       if (values.pricingModel === 'HOURLY') {
         (values.extraPickups ?? []).forEach((p, idx) => {
-          if (!p.addressLine || p.addressLine.length < 2) {
+          if (!p.addressLine || p.addressLine.trim().length < 3) {
             form.setError(`extraPickups.${idx}.addressLine`, {
               type: 'manual',
-              message: t('validation.pickupAddressRequired', {
-                defaultValue: `Enter pickup #${idx + 2} street address`,
+              message: t('validation.pickupAddressMin', {
+                defaultValue: `Enter a full street address for pickup #${idx + 2} (at least 3 characters)`,
               }),
             });
             ok = false;
@@ -2162,11 +2162,11 @@ export function JobDraftForm({
         });
 
         (values.extraDropoffs ?? []).forEach((d, idx) => {
-          if (!d.addressLine || d.addressLine.length < 2) {
+          if (!d.addressLine || d.addressLine.trim().length < 3) {
             form.setError(`extraDropoffs.${idx}.addressLine`, {
               type: 'manual',
-              message: t('validation.dropoffAddressRequired', {
-                defaultValue: `Enter dropoff #${idx + 2} street address`,
+              message: t('validation.dropoffAddressMin', {
+                defaultValue: `Enter a full street address for delivery #${idx + 2} (at least 3 characters)`,
               }),
             });
             ok = false;
@@ -2622,6 +2622,7 @@ export function JobDraftForm({
               <AuLocalityPicker
                 state={pickupState || senderDefaultState}
                 allowedStates={enabledStateCodes}
+                selectedLabel={formatAuLocalityLabel(pickupSuburb, pickupState, pickupPostcode)}
                 placeholder={t('jobs.pickupLocalitySearch', {
                   defaultValue: 'Quick-fill pickup suburb or postcode (e.g. Dandenong South or 3175)…',
                 })}
@@ -2767,6 +2768,11 @@ export function JobDraftForm({
                     <AuLocalityPicker
                       state={extraState}
                       allowedStates={enabledStateCodes}
+                      selectedLabel={formatAuLocalityLabel(
+                        extraPickups?.[index]?.suburb,
+                        extraState,
+                        extraPickups?.[index]?.postcode,
+                      )}
                       placeholder={t('jobs.extraPickupLocalitySearch', {
                         defaultValue: 'Quick-fill pickup suburb or postcode…',
                       })}
@@ -2908,6 +2914,7 @@ export function JobDraftForm({
               <AuLocalityPicker
                 state={dropoffState || senderDefaultState}
                 allowedStates={enabledStateCodes}
+                selectedLabel={formatAuLocalityLabel(dropoffSuburb, dropoffState, dropoffPostcode)}
                 placeholder={t('jobs.dropoffLocalitySearch', {
                   defaultValue: 'Quick-fill dropoff suburb or postcode (e.g. Mildura or 3500)…',
                 })}
@@ -3075,6 +3082,11 @@ export function JobDraftForm({
                     <AuLocalityPicker
                       state={extraDropState}
                       allowedStates={enabledStateCodes}
+                      selectedLabel={formatAuLocalityLabel(
+                        extraDropoffs?.[index]?.suburb,
+                        extraDropState,
+                        extraDropoffs?.[index]?.postcode,
+                      )}
                       placeholder={t('jobs.extraDropoffLocalitySearch', {
                         defaultValue: 'Quick-fill dropoff suburb or postcode…',
                       })}

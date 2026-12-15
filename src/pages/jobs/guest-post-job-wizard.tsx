@@ -48,7 +48,7 @@ import {
   uploadAndConfirmDocument,
   type JobRouteEstimate,
 } from '@/lib/api';
-import { AuLocalityPicker } from '@/components/au-locality-picker';
+import { AuLocalityPicker, formatAuLocalityLabel } from '@/components/au-locality-picker';
 import { JobRateFloorPanel } from '@/components/job-rate-floor-panel';
 import { SenderSavedAddressPicker } from '@/components/sender-saved-address-picker';
 import { RouteMap, type MapStopPin } from '@/features/maps';
@@ -630,8 +630,8 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
     const pPc = pickupPostcode?.trim() ?? '';
     const dSub = dropoffSuburb?.trim() ?? '';
     const dPc = dropoffPostcode?.trim() ?? '';
-    if (!pSub || !isValidAuPostcodeForState(pPc, pickupState)) return;
-    if (!dSub || !isValidAuPostcodeForState(dPc, dropoffState)) return;
+    if (pSub.length < 2 || !isValidAuPostcodeForState(pPc, pickupState)) return;
+    if (dSub.length < 2 || !isValidAuPostcodeForState(dPc, dropoffState)) return;
 
     let cancelled = false;
     const timer = window.setTimeout(async () => {
@@ -665,7 +665,13 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
         if (cancelled) return;
         setStopCoords(nextCoords);
 
-        const stops = buildStopsFromForm(form.getValues(), nextCoords);
+        const stops = buildStopsFromForm(form.getValues(), nextCoords).map((s) => ({
+          ...s,
+          addressLine:
+            s.addressLine.trim().length >= 3
+              ? s.addressLine.trim()
+              : `${s.suburb} ${s.state} ${s.postcode}`.trim(),
+        }));
         const rawPickupAt = form.getValues('pickupAt');
         const pickupAtIso = (() => {
           try {
@@ -877,10 +883,21 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
     form.setValue('loadDg', enabled, { shouldDirty: true });
   };
 
-  // Validate current question before moving forward
-  const validateCurrentStep = (): string | null => {
+  // Clear stale step-level error as soon as the user edits a field on the active step.
+  // Guard on info.type === 'change' so background setValue calls (e.g. distanceKm) never wipe an active error.
+  useEffect(() => {
+    const subscription = form.watch((_values, info) => {
+      if (info.type === 'change') {
+        setStepError((prev) => (prev ? null : prev));
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, [form]);
+
+  // Validate a specific wizard step (used both on Continue and before final submission)
+  const validateStep = (targetStepId: GuestPostStepId): string | null => {
     const v = form.getValues();
-    if (stepId === 'what') {
+    if (targetStepId === 'what') {
       if (!v.loadTypes || v.loadTypes.length === 0) {
         return t('jobs.wizard.valSelectFreight', {
           defaultValue: 'Please select what you are moving.',
@@ -894,7 +911,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
       return null;
     }
 
-    if (stepId === 'size') {
+    if (targetStepId === 'size') {
       const w = Number(v.pickupWeightKg);
       const l = Number(v.lengthCm);
       const wi = Number(v.widthCm);
@@ -938,13 +955,25 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
       return null;
     }
 
-    if (stepId === 'route') {
-      if (!v.pickupAddressLine?.trim()) {
+    if (targetStepId === 'route') {
+      const pAddr = v.pickupAddressLine?.trim() ?? '';
+      if (!pAddr) {
         return t('jobs.wizard.valPickupStreet', {
           defaultValue: 'Enter the pickup street address.',
         });
       }
-      if (!v.pickupSuburb?.trim()) {
+      if (pAddr.length < 3) {
+        return t('jobs.wizard.valPickupStreetMin', {
+          defaultValue: 'Enter a full pickup street address (at least 3 characters).',
+        });
+      }
+      if (pAddr.length > 200) {
+        return t('jobs.wizard.valPickupStreetMax', {
+          defaultValue: 'Pickup street address must be 200 characters or fewer.',
+        });
+      }
+      const pSuburb = v.pickupSuburb?.trim() ?? '';
+      if (!pSuburb || pSuburb.length < 2) {
         return t('jobs.wizard.valPickupSuburb', {
           defaultValue: 'Enter the pickup suburb.',
         });
@@ -956,12 +985,24 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
         });
       }
 
-      if (!v.dropoffAddressLine?.trim()) {
+      const dAddr = v.dropoffAddressLine?.trim() ?? '';
+      if (!dAddr) {
         return t('jobs.wizard.valDeliveryStreet', {
           defaultValue: 'Enter the delivery street address.',
         });
       }
-      if (!v.dropoffSuburb?.trim()) {
+      if (dAddr.length < 3) {
+        return t('jobs.wizard.valDeliveryStreetMin', {
+          defaultValue: 'Enter a full delivery street address (at least 3 characters).',
+        });
+      }
+      if (dAddr.length > 200) {
+        return t('jobs.wizard.valDeliveryStreetMax', {
+          defaultValue: 'Delivery street address must be 200 characters or fewer.',
+        });
+      }
+      const dSuburb = v.dropoffSuburb?.trim() ?? '';
+      if (!dSuburb || dSuburb.length < 2) {
         return t('jobs.wizard.valDeliverySuburb', {
           defaultValue: 'Enter the delivery suburb.',
         });
@@ -976,10 +1017,19 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
       if (hasMultiStops) {
         for (let i = 0; i < (v.extraPickups?.length ?? 0); i++) {
           const ep = v.extraPickups[i]!;
-          if (!ep.addressLine?.trim() || !ep.suburb?.trim()) {
+          const epAddr = ep.addressLine?.trim() ?? '';
+          const epSuburb = ep.suburb?.trim() ?? '';
+          if (!epAddr || !epSuburb || epSuburb.length < 2) {
             return t('jobs.wizard.valExtraPickupAddr', {
               num: i + 2,
               defaultValue: 'Enter the street address and suburb for extra pickup #{{num}}.',
+            });
+          }
+          if (epAddr.length < 3) {
+            return t('jobs.wizard.valExtraPickupStreetMin', {
+              num: i + 2,
+              defaultValue:
+                'Enter a full street address for extra pickup #{{num}} (at least 3 characters).',
             });
           }
           if (!isValidAuPostcodeForState(ep.postcode, ep.state)) {
@@ -992,10 +1042,19 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
         }
         for (let i = 0; i < (v.extraDropoffs?.length ?? 0); i++) {
           const ed = v.extraDropoffs[i]!;
-          if (!ed.addressLine?.trim() || !ed.suburb?.trim()) {
+          const edAddr = ed.addressLine?.trim() ?? '';
+          const edSuburb = ed.suburb?.trim() ?? '';
+          if (!edAddr || !edSuburb || edSuburb.length < 2) {
             return t('jobs.wizard.valExtraDeliveryAddr', {
               num: i + 2,
               defaultValue: 'Enter the street address and suburb for extra delivery #{{num}}.',
+            });
+          }
+          if (edAddr.length < 3) {
+            return t('jobs.wizard.valExtraDeliveryStreetMin', {
+              num: i + 2,
+              defaultValue:
+                'Enter a full street address for extra delivery #{{num}} (at least 3 characters).',
             });
           }
           if (!isValidAuPostcodeForState(ed.postcode, ed.state)) {
@@ -1010,7 +1069,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
       return null;
     }
 
-    if (stepId === 'timing') {
+    if (targetStepId === 'timing') {
       if (!v.pickupAt?.trim()) {
         return t('jobs.wizard.valChoosePickupTime', {
           defaultValue: 'Choose a pickup date and time.',
@@ -1024,11 +1083,11 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
       return null;
     }
 
-    if (stepId === 'access') {
+    if (targetStepId === 'access') {
       return null;
     }
 
-    if (stepId === 'receiver') {
+    if (targetStepId === 'receiver') {
       if (!v.receiverName?.trim()) {
         return t('jobs.wizard.valReceiverName', {
           defaultValue: 'Enter the receiver’s name.',
@@ -1068,7 +1127,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
       return null;
     }
 
-    if (stepId === 'review') {
+    if (targetStepId === 'review') {
       if (!v.siteDisclaimerAccepted) {
         return t('jobs.wizard.valConfirmAccuracy', {
           defaultValue: 'Please confirm your load and site details are accurate before continuing.',
@@ -1078,6 +1137,29 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
     }
 
     return null;
+  };
+
+  const validateCurrentStep = (): string | null => validateStep(stepId);
+
+  /**
+   * Validates all wizard steps in order before submitting. If an earlier step
+   * has an invalid field (e.g. from a restored draft), navigates directly to
+   * that step and shows the error there rather than on the confirmation page.
+   */
+  const validateAllStepsOrJump = (): boolean => {
+    for (const s of GUEST_POST_STEPS) {
+      const err = validateStep(s.id);
+      if (err) {
+        if (s.id !== stepId) {
+          setStepId(s.id);
+        }
+        setStepError(err);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return false;
+      }
+    }
+    setStepError(null);
+    return true;
   };
 
   const handleNext = () => {
@@ -1325,11 +1407,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
   });
 
   const handleContinueToRegister = () => {
-    const err = validateCurrentStep();
-    if (err) {
-      setStepError(err);
-      return;
-    }
+    if (!validateAllStepsOrJump()) return;
     const finalValues = buildFinalValues();
 
     // Save with step: 'confirm' so authenticated JobDraftForm lands right on Review & Publish
@@ -2397,6 +2475,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
               <AuLocalityPicker
                 state={pickupState}
                 allowedStates={enabledStateCodes}
+                selectedLabel={formatAuLocalityLabel(pickupSuburb, pickupState, pickupPostcode)}
                 placeholder={t('jobs.wizard.searchPickupPlaceholder', {
                   suburb: getStateStopDefaults(pickupState).pickupSuburb,
                   postcode: getStateStopDefaults(pickupState).pickupPostcode,
@@ -2417,7 +2496,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
               <Field
                 label={t('jobs.wizard.streetAddressLabel', { defaultValue: 'Street address' })}
                 required
-                placeholder={getStateStopDefaults(pickupState).pickupAddressLine}
+                placeholder={`e.g. ${getStateStopDefaults(pickupState).pickupAddressLine}`}
                 {...form.register('pickupAddressLine')}
               />
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -2498,6 +2577,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
               <AuLocalityPicker
                 state={dropoffState}
                 allowedStates={enabledStateCodes}
+                selectedLabel={formatAuLocalityLabel(dropoffSuburb, dropoffState, dropoffPostcode)}
                 placeholder={t('jobs.wizard.searchDeliveryPlaceholder', {
                   suburb: getStateStopDefaults(dropoffState).dropoffSuburb,
                   postcode: getStateStopDefaults(dropoffState).dropoffPostcode,
@@ -2518,7 +2598,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
               <Field
                 label={t('jobs.wizard.streetAddressLabel', { defaultValue: 'Street address' })}
                 required
-                placeholder={getStateStopDefaults(dropoffState).dropoffAddressLine}
+                placeholder={`e.g. ${getStateStopDefaults(dropoffState).dropoffAddressLine}`}
                 {...form.register('dropoffAddressLine')}
               />
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -2678,6 +2758,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
                         <AuLocalityPicker
                           state={epState}
                           allowedStates={enabledStateCodes}
+                          selectedLabel={formatAuLocalityLabel(ep?.suburb, epState, ep?.postcode)}
                           placeholder={t('jobs.wizard.searchPickupPlaceholder', {
                             suburb: getStateStopDefaults(epState).pickupSuburb,
                             postcode: getStateStopDefaults(epState).pickupPostcode,
@@ -2706,7 +2787,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
                             defaultValue: 'Street address',
                           })}
                           required
-                          placeholder={getStateStopDefaults(epState).pickupAddressLine}
+                          placeholder={`e.g. ${getStateStopDefaults(epState).pickupAddressLine}`}
                           {...form.register(`extraPickups.${idx}.addressLine` as const)}
                         />
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -2843,6 +2924,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
                         <AuLocalityPicker
                           state={edState}
                           allowedStates={enabledStateCodes}
+                          selectedLabel={formatAuLocalityLabel(ed?.suburb, edState, ed?.postcode)}
                           placeholder={t('jobs.wizard.searchDeliveryPlaceholder', {
                             suburb: getStateStopDefaults(edState).dropoffSuburb,
                             postcode: getStateStopDefaults(edState).dropoffPostcode,
@@ -2871,7 +2953,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
                             defaultValue: 'Street address',
                           })}
                           required
-                          placeholder={getStateStopDefaults(edState).dropoffAddressLine}
+                          placeholder={`e.g. ${getStateStopDefaults(edState).dropoffAddressLine}`}
                           {...form.register(`extraDropoffs.${idx}.addressLine` as const)}
                         />
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -4199,11 +4281,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
                   variant="secondary"
                   disabled={senderSubmitMutation.isPending}
                   onClick={() => {
-                    const err = validateCurrentStep();
-                    if (err) {
-                      setStepError(err);
-                      return;
-                    }
+                    if (!validateAllStepsOrJump()) return;
                     senderSubmitMutation.mutate(false);
                   }}
                 >
@@ -4213,11 +4291,7 @@ export function PostJobWizard({ mode = 'guest' }: { mode?: 'guest' | 'sender' })
                   type="button"
                   disabled={senderSubmitMutation.isPending}
                   onClick={() => {
-                    const err = validateCurrentStep();
-                    if (err) {
-                      setStepError(err);
-                      return;
-                    }
+                    if (!validateAllStepsOrJump()) return;
                     senderSubmitMutation.mutate(true);
                   }}
                 >

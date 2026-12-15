@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { AbnLookupButton } from '@/components/abn-lookup-button';
-import { AuLocalityPicker } from '@/components/au-locality-picker';
+import { AuLocalityPicker, formatAuLocalityLabel } from '@/components/au-locality-picker';
 import {
   getErrorDetail,
   getRegionsMeta,
@@ -645,6 +645,11 @@ function InvoiceStep({
       />
       <AuLocalityPicker
         state={form.watch('invoiceState')}
+        selectedLabel={formatAuLocalityLabel(
+          form.watch('invoiceSuburb'),
+          form.watch('invoiceState'),
+          form.watch('invoicePostcode'),
+        )}
         placeholder={t('senderOnboarding.localityQuickFillPlaceholder', {
           defaultValue: 'Quick-fill suburb or postcode (e.g. Melbourne or 3000)…',
         })}

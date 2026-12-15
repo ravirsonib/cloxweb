@@ -1,33 +1,77 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MapPin } from 'lucide-react';
+import { MapPin, X } from 'lucide-react';
 import { searchAuLocalities, type AuLocality } from '@/lib/api';
+
+export function formatAuLocalityLabel(
+  suburb?: string | null,
+  state?: string | null,
+  postcode?: string | null,
+): string {
+  const s = suburb?.trim() ?? '';
+  const st = state?.trim().toUpperCase() ?? '';
+  const pc = postcode?.trim() ?? '';
+  if (!s) return '';
+  if (st && pc) return `${s}, ${st} ${pc}`;
+  if (st) return `${s}, ${st}`;
+  if (pc) return `${s} ${pc}`;
+  return s;
+}
 
 type Props = {
   state?: string;
   /** Optional set of active AU state codes (e.g. from regionsMeta). Filters out inactive states. */
   allowedStates?: Set<string> | null;
   placeholder?: string;
+  /** Currently selected locality label (e.g. "Kippax, ACT 2615") so the picker retains & displays it. */
+  selectedLabel?: string;
   onSelect: (locality: AuLocality) => void;
 };
 
 /**
  * Lightweight Australian suburb/postcode quick-search backed by the self-hosted
  * AU locality index (`/geolocation/localities`). Selecting a result populates
- * suburb, state, postcode, and accurate locality coordinates in one click.
+ * suburb, state, postcode, and accurate locality coordinates in one click, and
+ * retains the selected locality in the field for reference.
  */
-export function AuLocalityPicker({ state, allowedStates, placeholder, onSelect }: Props) {
+export function AuLocalityPicker({
+  state,
+  allowedStates,
+  placeholder,
+  selectedLabel,
+  onSelect,
+}: Props) {
   const { t } = useTranslation();
   const listboxId = useId();
-  const [query, setQuery] = useState('');
+  const normalizedSelected = selectedLabel?.trim() ?? '';
+  const [query, setQuery] = useState(normalizedSelected);
+  const [isShowingSelected, setIsShowingSelected] = useState(Boolean(normalizedSelected));
   const [results, setResults] = useState<AuLocality[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [loadError, setLoadError] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const lastSyncedLabelRef = useRef(normalizedSelected);
 
   useEffect(() => {
+    if (normalizedSelected !== lastSyncedLabelRef.current) {
+      lastSyncedLabelRef.current = normalizedSelected;
+      setQuery(normalizedSelected);
+      setIsShowingSelected(Boolean(normalizedSelected));
+      setResults([]);
+      setOpen(false);
+    }
+  }, [normalizedSelected]);
+
+  useEffect(() => {
+    if (isShowingSelected) {
+      setResults([]);
+      setLoading(false);
+      setLoadError(false);
+      return;
+    }
     const trimmed = query.trim();
     if (trimmed.length < 1) {
       setResults([]);
@@ -68,13 +112,24 @@ export function AuLocalityPicker({ state, allowedStates, placeholder, onSelect }
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, state, allowedStates]);
+  }, [query, isShowingSelected, state, allowedStates]);
 
   function selectLocality(item: AuLocality) {
+    const formatted = formatAuLocalityLabel(item.suburb, item.state, item.postcode);
+    lastSyncedLabelRef.current = formatted;
+    setIsShowingSelected(true);
+    setQuery(formatted);
+    setResults([]);
+    setOpen(false);
     onSelect(item);
+  }
+
+  function handleClear() {
+    setIsShowingSelected(false);
     setQuery('');
     setResults([]);
     setOpen(false);
+    inputRef.current?.focus();
   }
 
   useEffect(() => {
@@ -95,25 +150,31 @@ export function AuLocalityPicker({ state, allowedStates, placeholder, onSelect }
           aria-hidden
         />
         <input
-          type="search"
+          ref={inputRef}
+          type="text"
           name="au-locality-quickfill"
           role="combobox"
-          aria-expanded={open && query.trim().length >= 1}
+          aria-expanded={open && !isShowingSelected && query.trim().length >= 1}
           aria-controls={listboxId}
           aria-autocomplete="list"
           aria-activedescendant={
             open && results[activeIndex] ? `${listboxId}-opt-${activeIndex}` : undefined
           }
-          autoComplete="off"
+          autoComplete="nope"
           autoCorrect="off"
           spellCheck={false}
           value={query}
           onChange={(e) => {
+            setIsShowingSelected(false);
             setQuery(e.target.value);
             setOpen(true);
           }}
-          onFocus={() => {
-            if (results.length > 0) setOpen(true);
+          onFocus={(e) => {
+            if (isShowingSelected) {
+              e.currentTarget.select();
+            } else if (results.length > 0) {
+              setOpen(true);
+            }
           }}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
@@ -141,10 +202,20 @@ export function AuLocalityPicker({ state, allowedStates, placeholder, onSelect }
               defaultValue: 'Quick-fill suburb or postcode (e.g. Mildura or 3500)…',
             })
           }
-          className="w-full rounded-clox-sm border border-clox-border bg-clox-surface py-1.5 pl-8 pr-3 text-base sm:text-xs text-clox-ink placeholder:text-clox-faint focus:border-clox-orange focus:outline-none"
+          className="w-full rounded-clox-sm border border-clox-border bg-clox-surface py-1.5 pl-8 pr-8 text-base sm:text-xs text-clox-ink placeholder:text-clox-faint focus:border-clox-orange focus:outline-none"
         />
+        {query.length > 0 ? (
+          <button
+            type="button"
+            onClick={handleClear}
+            aria-label={t('localityPicker.clear', { defaultValue: 'Clear locality search' })}
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-clox-mute hover:bg-clox-surface-alt hover:text-clox-ink"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        ) : null}
       </div>
-      {open && query.trim().length >= 1 ? (
+      {open && !isShowingSelected && query.trim().length >= 1 ? (
         <div
           id={listboxId}
           role="listbox"

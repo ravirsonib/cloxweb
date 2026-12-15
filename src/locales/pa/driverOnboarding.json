@@ -159,8 +159,8 @@
       "PERSONAL": "ਨਿੱਜੀ / ਐਮਰਜੈਂਸੀ",
       "OVERTIME_AVAILABLE": "ਓਵਰਟਾਈਮ / ਪ੍ਰਾਥਮਿਕਤਾ ਸ਼ਿਫਟ"
     },
-    "confirmCancelBody": "ਕੀ ${formatDateTime(entry.startAt)} ਤੋਂ ${formatDateTime(entry.endAt)} ਤੱਕ ਦੀ ਤੁਹਾਡੀ ${entry.type.replace(/_/g, ' ')} ਐਂਟਰੀ ਰੱਦ ਕਰਨੀ ਹੈ?",
-    "confirmRequestBody": "ਕੀ ${formatDateTime(start)} ਤੋਂ ${formatDateTime(end)} ਤੱਕ ਲਈ ${type.replace(/_/g, ' ')} ਦੀ ਬੇਨਤੀ ਕਰਨੀ ਹੈ? ਇਸ ਦੇ ਲਾਗੂ ਹੋਣ ਤੋਂ ਪਹਿਲਾਂ ਤੁਹਾਡੇ ਕੈਰੀਅਰ ਦੀ ਮਨਜ਼ੂਰੀ ਜ਼ਰੂਰੀ ਹੈ।"
+    "confirmCancelBody": "ਕੀ {{start}} ਤੋਂ {{end}} ਤੱਕ ਦੀ ਤੁਹਾਡੀ {{type}} ਐਂਟਰੀ ਰੱਦ ਕਰਨੀ ਹੈ?",
+    "confirmRequestBody": "ਕੀ {{start}} ਤੋਂ {{end}} ਤੱਕ ਲਈ {{type}} ਦੀ ਬੇਨਤੀ ਕਰਨੀ ਹੈ? ਇਸ ਦੇ ਲਾਗੂ ਹੋਣ ਤੋਂ ਪਹਿਲਾਂ ਤੁਹਾਡੇ ਕੈਰੀਅਰ ਦੀ ਮਨਜ਼ੂਰੀ ਜ਼ਰੂਰੀ ਹੈ।"
   },
   "drivers": {
     "title": "ਡਰਾਈਵਰ",
@@ -289,7 +289,7 @@
     "rejectionReasonLabel": "ਰੱਦ ਕਰਨ ਦਾ ਕਾਰਨ",
     "rejectionReasonPlaceholder": "ਜਿਵੇਂ ਕਿ ਇਸ ਮਿਆਦ ਦੌਰਾਨ ਫਲੀਟ ਦੀ ਨਾਕਾਫ਼ੀ ਉਪਲਬਧਤਾ",
     "rejectionReasonRequired": "ਰੱਦ ਕਰਨ ਦਾ ਕਾਰਨ ਲੋੜੀਂਦਾ ਹੈ।",
-    "rejectModalDesc": "${rejectTarget.driver?.user?.name || 'this driver'} ਦੀ ਛੁੱਟੀ ਦੀ ਬੇਨਤੀ ਨੂੰ ਰੱਦ ਕਰਨ ਦਾ ਕਾਰਨ ਦਿਓ:",
+    "rejectModalDesc": "{{driver}} ਦੀ ਛੁੱਟੀ ਦੀ ਬੇਨਤੀ ਨੂੰ ਰੱਦ ਕਰਨ ਦਾ ਕਾਰਨ ਦਿਓ:",
     "rejectModalTitle": "ਛੁੱਟੀ ਦੀ ਬੇਨਤੀ ਰੱਦ ਕਰੋ",
     "scheduleApprove": "ਮਨਜ਼ੂਰ ਕਰੋ",
     "scheduleApproved": "ਛੁੱਟੀ ਦੀ ਬੇਨਤੀ ਮਨਜ਼ੂਰ ਕੀਤੀ ਗਈ",

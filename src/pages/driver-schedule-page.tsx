@@ -241,6 +241,9 @@ export function DriverSchedulePage() {
     const ok = await confirm({
       title: t('driverSchedule.confirmRequestTitle', { defaultValue: 'Submit Time-Off Request' }),
       description: t('driverSchedule.confirmRequestBody', {
+        type: type.replace(/_/g, ' '),
+        start: formatDateTime(start),
+        end: formatDateTime(end),
         defaultValue: `Request ${type.replace(/_/g, ' ')} from ${formatDateTime(start)} to ${formatDateTime(end)}? Your carrier must approve this before it takes effect.`,
       }),
       confirmLabel: t('driverSchedule.confirmRequestCta', { defaultValue: 'Submit Request' }),
@@ -254,6 +257,9 @@ export function DriverSchedulePage() {
     const ok = await confirm({
       title: t('driverSchedule.confirmCancelTitle', { defaultValue: 'Cancel Schedule Entry' }),
       description: t('driverSchedule.confirmCancelBody', {
+        type: entry.type.replace(/_/g, ' '),
+        start: formatDateTime(entry.startAt),
+        end: formatDateTime(entry.endAt),
         defaultValue: `Cancel your ${entry.type.replace(/_/g, ' ')} entry from ${formatDateTime(entry.startAt)} to ${formatDateTime(entry.endAt)}?`,
       }),
       confirmLabel: t('driverSchedule.confirmCancelCta', { defaultValue: 'Cancel Entry' }),

@@ -159,8 +159,8 @@
       "PERSONAL": "Personal / Emergency",
       "OVERTIME_AVAILABLE": "Overtime / Priority Shift"
     },
-    "confirmCancelBody": "Cancel your ${entry.type.replace(/_/g, ' ')} entry from ${formatDateTime(entry.startAt)} to ${formatDateTime(entry.endAt)}?",
-    "confirmRequestBody": "Request ${type.replace(/_/g, ' ')} from ${formatDateTime(start)} to ${formatDateTime(end)}? Your carrier must approve this before it takes effect."
+    "confirmCancelBody": "Cancel your {{type}} entry from {{start}} to {{end}}?",
+    "confirmRequestBody": "Request {{type}} from {{start}} to {{end}}? Your carrier must approve this before it takes effect."
   },
   "drivers": {
     "title": "Drivers",
@@ -289,7 +289,7 @@
     "rejectionReasonLabel": "Rejection Reason",
     "rejectionReasonPlaceholder": "e.g. Insufficient fleet coverage during this period",
     "rejectionReasonRequired": "A rejection reason is required.",
-    "rejectModalDesc": "Provide a reason for rejecting ${rejectTarget.driver?.user?.name || 'this driver'}'s leave request:",
+    "rejectModalDesc": "Provide a reason for rejecting {{driver}}'s leave request:",
     "rejectModalTitle": "Reject Time-Off Request",
     "scheduleApprove": "Approve",
     "scheduleApproved": "Time-off request approved",

@@ -168,7 +168,7 @@
       "stripeTransferId": "Stripe ਟ੍ਰਾਂਸਫਰ ID",
       "amountDisbursed": "ਸੰਵਿਤਰਿਤ ਰਕਮ",
       "carrierFleet": "ਕੈਰੀਅਰ ਫਲੀਟ",
-      "gstBreakdown": "GST ਤੋਂ ਬਿਨਾਂ ${formatDollars(Math.round(data.summary.totalEarnedCents / 1.1))} + 10% GST ${formatDollars(data.summary.totalEarnedCents - Math.round(data.summary.totalEarnedCents / 1.1))}",
+      "gstBreakdown": "GST ਤੋਂ ਬਿਨਾਂ {{exGst}} + 10% GST {{gst}}",
       "manageBank": "ਬੈਂਕ ਖਾਤਾ ਪ੍ਰਬੰਧਿਤ ਕਰੋ",
       "manageBankTitle": "Stripe 'ਤੇ ਆਪਣਾ ਪੇਆਊਟ ਬੈਂਕ ਖਾਤਾ ਦੇਖੋ ਜਾਂ ਬਦਲੋ"
     },

@@ -243,7 +243,7 @@ export function CompanyRevenuePolicyPanel({ companyId, companyType }: Props) {
               {bonusPoints > 0
                 ? t('companies.sourceOverride', {
                     defaultValue: `Source: custom carrier share override${latestUplift ? ` from ${formatDateTime(latestUplift.effectiveFrom)}` : ''}`,
-                    at: latestUplift ? formatDateTime(latestUplift.effectiveFrom) : '',
+                    atSuffix: latestUplift ? ` from ${formatDateTime(latestUplift.effectiveFrom)}` : '',
                   })
                 : t('companies.sourceNational', {
                     defaultValue: 'Source: standard national split (no override)',
@@ -260,6 +260,7 @@ export function CompanyRevenuePolicyPanel({ companyId, companyType }: Props) {
               hint={t('companies.bonusPercentHint', {
                 defaultValue: `Added directly to the ${nationalCarrier}% standard share (e.g. entering 5 gives ${nationalCarrier}% + 5% = ${Math.min(100 - minPlatformPercent, nationalCarrier + 5)}% to carrier). CLOX minimum stays ≥ ${minPlatformPercent}%.`,
                 nationalCarrier,
+                exampleTotal: Math.min(100 - minPlatformPercent, nationalCarrier + 5),
                 min: minPlatformPercent,
                 maxBonus,
               })}
@@ -352,6 +353,7 @@ export function CompanyRevenuePolicyPanel({ companyId, companyType }: Props) {
                 ? t('companies.senderEffectiveOverride', {
                     defaultValue: `Fee ${effectiveFee}% (custom override)${effectiveFee === 0 ? ' — exempt' : ''}`,
                     fee: effectiveFee,
+                    exemptSuffix: effectiveFee === 0 ? ' — exempt' : '',
                   })
                 : t('companies.senderEffectiveDefault', {
                     defaultValue: `Fee ${nationalFeePercent}% (platform default)`,
@@ -362,7 +364,7 @@ export function CompanyRevenuePolicyPanel({ companyId, companyType }: Props) {
               {hasActiveFeeOverride && latestFee
                 ? t('companies.sourceOverride', {
                     defaultValue: `Source: published override from ${formatDateTime(latestFee.effectiveFrom)}`,
-                    at: formatDateTime(latestFee.effectiveFrom),
+                    atSuffix: ` from ${formatDateTime(latestFee.effectiveFrom)}`,
                   })
                 : t('companies.sourcePlatformFee', {
                     defaultValue: 'Source: Platform Settings sender fee',

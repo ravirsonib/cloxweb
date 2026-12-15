@@ -83,6 +83,7 @@ export function OpsExceptionsPage() {
       const ok = await confirm({
         title: t('exceptions.confirmReleaseTitle', { defaultValue: 'Release Job to Marketplace?' }),
         description: t('exceptions.confirmReleaseDesc', {
+          job: jobTitle || id,
           defaultValue: `This will unassign the current carrier and re-list job "${jobTitle || id}" to the live marketplace with priority rescue discount.`,
         }),
         confirmLabel: t('exceptions.releaseAction', { defaultValue: 'Release to Marketplace' }),

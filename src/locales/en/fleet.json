@@ -299,7 +299,7 @@
       "mostProfitable": "Most profitable",
       "hint": "Tap a suggestion to assign that vehicle."
     },
-    "upgradeSuccess": "Fleet+ ${tier} activated."
+    "upgradeSuccess": "Fleet+ {{tier}} activated."
   },
   "adminVehicleClasses": {
     "freightRatesTitle": "Freight rates (AUD, ex-GST guidance → Ops quote)",

@@ -4164,20 +4164,21 @@ export function JobDraftForm({
                 })}
               >
                 <p>
-                  {t('jobs.hourlyMinimumBody', {
-                    defaultValue: `Minimum hourly base charge: $${(
-                      (routeEstimate?.minChargeIncGstCents ??
-                        Math.max(
-                          routeEstimate?.minBaseCents ?? 20_000,
-                          (routeEstimate?.minBillableHours ?? 4) *
-                            (routeEstimate?.hourlyRateCents ?? 8_000),
-                        )) / 100
-                    ).toFixed(2)} inc GST (${routeEstimate?.minBillableHours ?? 4}-hour minimum @ $${(
-                      (routeEstimate?.hourlyRateCents ?? 8_000) / 100
-                    ).toFixed(2)}/hr inc GST; platform base floor $${(
-                      (routeEstimate?.minBaseCents ?? 20_000) / 100
-                    ).toFixed(2)} inc GST). After ${routeEstimate?.minBillableHours ?? 4} hours, time is billed in 15-minute increments.`,
-                  })}
+                  {(() => {
+                    const minHours = routeEstimate?.minBillableHours ?? 4;
+                    const hourlyRateCents = routeEstimate?.hourlyRateCents ?? 8_000;
+                    const minBaseCents = routeEstimate?.minBaseCents ?? 20_000;
+                    const minChargeCents =
+                      routeEstimate?.minChargeIncGstCents ??
+                      Math.max(minBaseCents, minHours * hourlyRateCents);
+                    return t('jobs.hourlyMinimumBody', {
+                      minCharge: (minChargeCents / 100).toFixed(2),
+                      hours: minHours,
+                      hourlyRate: (hourlyRateCents / 100).toFixed(2),
+                      baseFloor: (minBaseCents / 100).toFixed(2),
+                      defaultValue: `Minimum hourly base charge: $${(minChargeCents / 100).toFixed(2)} inc GST (${minHours}-hour minimum @ $${(hourlyRateCents / 100).toFixed(2)}/hr inc GST; platform base floor $${(minBaseCents / 100).toFixed(2)} inc GST). After ${minHours} hours, time is billed in 15-minute increments.`,
+                    });
+                  })()}
                 </p>
                 <p className="mt-1.5 text-xs">
                   {routeEstimate?.billableHours != null ? (
@@ -5136,22 +5137,25 @@ export function JobDraftForm({
                         })}`}
                     {pricingModel === 'HOURLY' ? (
                       <span className="mt-0.5 block text-xs font-normal text-clox-faint">
-                        {t('jobs.hourlyMinSummaryLine', {
-                          defaultValue: `Minimum hourly base charge: $${(
-                            (routeEstimate?.minChargeIncGstCents ??
-                              Math.max(
-                                routeEstimate?.minBaseCents ?? 20_000,
-                                (routeEstimate?.minBillableHours ?? 4) *
-                                  (routeEstimate?.hourlyRateCents ?? 8_000),
-                              )) / 100
-                          ).toFixed(2)} inc GST (${routeEstimate?.minBillableHours ?? 4} hrs @ $${(
-                            (routeEstimate?.hourlyRateCents ?? 8_000) / 100
-                          ).toFixed(2)}/hr)${
+                        {(() => {
+                          const minHours = routeEstimate?.minBillableHours ?? 4;
+                          const hourlyRateCents = routeEstimate?.hourlyRateCents ?? 8_000;
+                          const minBaseCents = routeEstimate?.minBaseCents ?? 20_000;
+                          const minChargeCents =
+                            routeEstimate?.minChargeIncGstCents ??
+                            Math.max(minBaseCents, minHours * hourlyRateCents);
+                          const estSuffix =
                             routeEstimate?.estimateIncGstCents != null
                               ? ` · Est. ${formatDollars(routeEstimate.estimateIncGstCents)} inc GST`
-                              : ''
-                          }`,
-                        })}
+                              : '';
+                          return t('jobs.hourlyMinSummaryLine', {
+                            minCharge: (minChargeCents / 100).toFixed(2),
+                            hours: minHours,
+                            hourlyRate: (hourlyRateCents / 100).toFixed(2),
+                            estSuffix,
+                            defaultValue: `Minimum hourly base charge: $${(minChargeCents / 100).toFixed(2)} inc GST (${minHours} hrs @ $${(hourlyRateCents / 100).toFixed(2)}/hr)${estSuffix}`,
+                          });
+                        })()}
                       </span>
                     ) : null}
                   </dd>

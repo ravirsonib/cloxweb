@@ -299,7 +299,7 @@
       "mostProfitable": "सबसे अधिक लाभदायक",
       "hint": "वाहन असाइन करने के लिए किसी सुझाव पर टैप करें।"
     },
-    "upgradeSuccess": "Fleet+ ${tier} सक्रिय हो गया।"
+    "upgradeSuccess": "Fleet+ {{tier}} सक्रिय हो गया।"
   },
   "adminVehicleClasses": {
     "title": "वाहन श्रेणियां",

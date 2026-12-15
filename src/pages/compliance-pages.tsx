@@ -1004,9 +1004,13 @@ export function ComplianceCasePage({ caseId }: { caseId: string }) {
           itemReasonModal
             ? itemReasonModal.action === 'reject'
               ? t('confirm.rejectReasonPrompt', {
+                  itemType: itemReasonModal.itemType,
+                  itemName: itemReasonModal.itemName,
                   defaultValue: `Reason for rejecting ${itemReasonModal.itemType} (${itemReasonModal.itemName}):`,
                 })
               : t('confirm.infoReasonPrompt', {
+                  itemType: itemReasonModal.itemType,
+                  itemName: itemReasonModal.itemName,
                   defaultValue: `Details requested for ${itemReasonModal.itemType} (${itemReasonModal.itemName}):`,
                 })
             : undefined

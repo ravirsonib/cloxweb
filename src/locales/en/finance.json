@@ -168,7 +168,7 @@
       "stripeTransferId": "Stripe Transfer ID",
       "amountDisbursed": "Amount Disbursed",
       "carrierFleet": "Carrier Fleet",
-      "gstBreakdown": "Ex-GST ${formatDollars(Math.round(data.summary.totalEarnedCents / 1.1))} + 10% GST ${formatDollars(data.summary.totalEarnedCents - Math.round(data.summary.totalEarnedCents / 1.1))}",
+      "gstBreakdown": "Ex-GST {{exGst}} + 10% GST {{gst}}",
       "manageBank": "Manage Bank Account",
       "manageBankTitle": "View or change your payout bank account on Stripe"
     },

@@ -299,7 +299,7 @@
       "mostProfitable": "ਸਭ ਤੋਂ ਵੱਧ ਲਾਭਕਾਰੀ",
       "hint": "ਵਾਹਨ ਨਿਯੁਕਤ ਕਰਨ ਲਈ ਕਿਸੇ ਸੁਝਾਅ 'ਤੇ ਟੈਪ ਕਰੋ।"
     },
-    "upgradeSuccess": "Fleet+ ${tier} ਸਰਗਰਮ ਹੋ ਗਿਆ।"
+    "upgradeSuccess": "Fleet+ {{tier}} ਸਰਗਰਮ ਹੋ ਗਿਆ।"
   },
   "adminVehicleClasses": {
     "title": "ਵਾਹਨ ਸ਼੍ਰੇਣੀਆਂ",

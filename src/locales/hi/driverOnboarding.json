@@ -159,8 +159,8 @@
       "PERSONAL": "व्यक्तिगत / आपातकालीन",
       "OVERTIME_AVAILABLE": "ओवरटाइम / प्राथमिकता शिफ्ट"
     },
-    "confirmCancelBody": "क्या ${formatDateTime(entry.startAt)} से ${formatDateTime(entry.endAt)} तक की आपकी ${entry.type.replace(/_/g, ' ')} प्रविष्टि रद्द करें?",
-    "confirmRequestBody": "क्या ${formatDateTime(start)} से ${formatDateTime(end)} तक के लिए ${type.replace(/_/g, ' ')} का अनुरोध करें? इसके प्रभावी होने से पहले आपके कैरियर की स्वीकृति आवश्यक है।"
+    "confirmCancelBody": "क्या {{start}} से {{end}} तक की आपकी {{type}} प्रविष्टि रद्द करें?",
+    "confirmRequestBody": "क्या {{start}} से {{end}} तक के लिए {{type}} का अनुरोध करें? इसके प्रभावी होने से पहले आपके कैरियर की स्वीकृति आवश्यक है।"
   },
   "drivers": {
     "title": "ड्राइवर",
@@ -289,7 +289,7 @@
     "rejectionReasonLabel": "अस्वीकृति का कारण",
     "rejectionReasonPlaceholder": "उदा. इस अवधि के दौरान फ़्लीट की अपर्याप्त उपलब्धता",
     "rejectionReasonRequired": "अस्वीकृति का कारण आवश्यक है।",
-    "rejectModalDesc": "${rejectTarget.driver?.user?.name || 'this driver'} के अवकाश अनुरोध को अस्वीकृत करने का कारण दर्ज करें:",
+    "rejectModalDesc": "{{driver}} के अवकाश अनुरोध को अस्वीकृत करने का कारण दर्ज करें:",
     "rejectModalTitle": "अवकाश अनुरोध अस्वीकृत करें",
     "scheduleApprove": "स्वीकृत करें",
     "scheduleApproved": "अवकाश अनुरोध स्वीकृत किया गया",

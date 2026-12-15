@@ -286,6 +286,9 @@ function CarrierDriversContent() {
     const ok = await confirm({
       title: t('confirm.approveScheduleTitle', { defaultValue: 'Approve Time-Off Request' }),
       description: t('confirm.approveScheduleBody', {
+        driver: item.driver?.user?.name || 'this driver',
+        start: formatDateTime(item.startAt),
+        end: formatDateTime(item.endAt),
         defaultValue: `Approve time-off for ${item.driver?.user?.name || 'this driver'} from ${formatDateTime(item.startAt)} to ${formatDateTime(item.endAt)}? The driver will be marked unavailable for job matching during this window.`,
       }),
       confirmLabel: t('confirm.approve', { defaultValue: 'Approve Request' }),
@@ -311,6 +314,8 @@ function CarrierDriversContent() {
     const ok = await confirm({
       title: t('confirm.rejectScheduleTitle', { defaultValue: 'Reject Time-Off Request' }),
       description: t('confirm.rejectScheduleBody', {
+        driver: rejectTarget.driver?.user?.name || 'this driver',
+        reason: rejectionReason.trim(),
         defaultValue: `Reject time-off request for ${rejectTarget.driver?.user?.name || 'this driver'} with note: "${rejectionReason.trim()}"?`,
       }),
       confirmLabel: t('confirm.reject', { defaultValue: 'Reject' }),
@@ -364,6 +369,9 @@ function CarrierDriversContent() {
     const ok = await confirm({
       title: t('confirm.createScheduleTitle', { defaultValue: 'Confirm Schedule Block-out' }),
       description: t('confirm.createScheduleBody', {
+        driver: selectedDrv?.user?.name || selectedDrv?.user?.email || 'selected driver',
+        start: formatDateTime(start),
+        end: formatDateTime(end),
         defaultValue: `Block out schedule for ${selectedDrv?.user?.name || selectedDrv?.user?.email || 'selected driver'} from ${formatDateTime(start)} to ${formatDateTime(end)}? This will auto-approve the block-out.`,
       }),
       confirmLabel: t('confirm.confirmBlockout', { defaultValue: 'Create Block-out' }),
@@ -1810,6 +1818,7 @@ function CarrierDriversContent() {
             </h2>
             <p className="mt-2 text-sm text-clox-mute">
               {t('drivers.rejectModalDesc', {
+                driver: rejectTarget.driver?.user?.name || 'this driver',
                 defaultValue: `Provide a reason for rejecting ${rejectTarget.driver?.user?.name || 'this driver'}'s leave request:`,
               })}
             </p>

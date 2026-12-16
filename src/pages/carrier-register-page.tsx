@@ -25,6 +25,7 @@ export function CarrierRegisterPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const inviteToken = searchParams.get('invite')?.trim() || undefined;
+  const emailPrefill = searchParams.get('email')?.trim().toLowerCase() || '';
 
   const invitePeek = useQuery({
     queryKey: ['public', 'company-invite', inviteToken],
@@ -57,7 +58,7 @@ export function CarrierRegisterPage() {
     resolver: zodResolver(schema) as any,
     defaultValues: {
       name: '',
-      email: '',
+      email: emailPrefill,
       phone: '',
       alternateEmail: '',
       alternatePhone: '',

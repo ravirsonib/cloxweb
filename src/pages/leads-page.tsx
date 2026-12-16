@@ -9,7 +9,9 @@ import {
   DataCardList,
   DataTable,
   EmailLink,
+  Field,
   IconButton,
+  Modal,
   Notice,
   PaginationBar,
   PhoneLink,
@@ -21,8 +23,17 @@ import {
   useDataViewMode,
   useToast,
 } from '@/components/ui';
-import { Trash2 } from 'lucide-react';
-import { deleteLead, exportLeadsCsv, getErrorDetail, listLeads, updateLead } from '@/lib/api';
+import { Mail, Plus, Send, Trash2 } from 'lucide-react';
+import {
+  createAdminLead,
+  deleteLead,
+  exportLeadsCsv,
+  getErrorDetail,
+  listLeads,
+  sendBulkLeadLaunchInvites,
+  sendLeadLaunchInvite,
+  updateLead,
+} from '@/lib/api';
 import {
   LEAD_STATUS_KEYS,
   LEAD_TYPE_KEYS,
@@ -48,6 +59,24 @@ export function LeadsPage() {
 
   const [viewMode, setViewMode] = useDataViewMode('leads', 'list');
   const [searchDraft, setSearchDraft] = useState(q);
+  const [testLeadOpen, setTestLeadOpen] = useState(false);
+  const [bulkInviteOpen, setBulkInviteOpen] = useState(false);
+  const [includeAlreadyInvited, setIncludeAlreadyInvited] = useState(false);
+  const [newLeadForm, setNewLeadForm] = useState<{
+    type: LeadType;
+    email: string;
+    companyName: string;
+    phone: string;
+    state: string;
+    territory: string;
+  }>({
+    type: LeadType.REGISTRY_SENDER,
+    email: '',
+    companyName: '',
+    phone: '',
+    state: 'VIC',
+    territory: '',
+  });
 
   const query = useMemo(
     () => ({
@@ -86,10 +115,118 @@ export function LeadsPage() {
     onError: (err) => toast.error(getErrorDetail(err)),
   });
 
+  const createLeadMutation = useMutation({
+    mutationFn: () =>
+      createAdminLead({
+        type: newLeadForm.type,
+        email: newLeadForm.email.trim(),
+        companyName: newLeadForm.companyName.trim() || undefined,
+        phone: newLeadForm.phone.trim() || undefined,
+        state: newLeadForm.state || undefined,
+        territory: newLeadForm.territory.trim() || undefined,
+        source: 'admin-test-lead',
+      }),
+    onSuccess: async () => {
+      toast.success(
+        t('admin.testLeadCreated', { defaultValue: 'Test lead added to Leads.' }),
+      );
+      setTestLeadOpen(false);
+      setNewLeadForm({
+        type: LeadType.REGISTRY_SENDER,
+        email: '',
+        companyName: '',
+        phone: '',
+        state: 'VIC',
+        territory: '',
+      });
+      await qc.invalidateQueries({ queryKey: ['admin', 'leads'] });
+      await qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
+    },
+    onError: (err) => toast.error(getErrorDetail(err)),
+  });
+
+  const singleInviteMutation = useMutation({
+    mutationFn: (id: string) => sendLeadLaunchInvite(id),
+    onSuccess: async (res) => {
+      if (res.emailSkipped) {
+        toast.warn(
+          t('admin.inviteSmtpSkipped', {
+            defaultValue:
+              'Lead marked Invited, but SMTP is not configured — email was skipped.',
+          }),
+        );
+      } else {
+        toast.success(
+          t('admin.inviteSentSingle', {
+            defaultValue: 'Launch invite email sent to {{email}}.',
+            email: res.email,
+          }),
+        );
+      }
+      await qc.invalidateQueries({ queryKey: ['admin', 'leads'] });
+      await qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
+    },
+    onError: (err) => toast.error(getErrorDetail(err)),
+  });
+
+  const bulkInviteMutation = useMutation({
+    mutationFn: () =>
+      sendBulkLeadLaunchInvites({
+        type: type || undefined,
+        status: status || undefined,
+        q: q || undefined,
+        includeAlreadyInvited,
+      }),
+    onSuccess: async (res) => {
+      setBulkInviteOpen(false);
+      if (res.sent === 0 && res.failed === 0) {
+        toast.warn(
+          t('admin.bulkInviteNoneEligible', {
+            defaultValue: 'No eligible leads found ({{skipped}} skipped).',
+            skipped: res.skipped,
+          }),
+        );
+      } else if (res.emailSkippedCount > 0) {
+        toast.warn(
+          t('admin.bulkInviteSmtpSkipped', {
+            defaultValue:
+              'Processed {{sent}} lead(s) ({{skipped}} skipped), but SMTP is not configured so emails were skipped.',
+            sent: res.sent,
+            skipped: res.skipped,
+          }),
+        );
+      } else if (res.failed > 0) {
+        toast.warn(
+          t('admin.bulkInvitePartial', {
+            defaultValue: 'Sent {{sent}}, skipped {{skipped}}, failed {{failed}}.',
+            sent: res.sent,
+            skipped: res.skipped,
+            failed: res.failed,
+          }),
+        );
+      } else {
+        toast.success(
+          t('admin.bulkInviteSuccess', {
+            defaultValue: 'Launch invite emails sent to {{sent}} lead(s) ({{skipped}} skipped).',
+            sent: res.sent,
+            skipped: res.skipped,
+          }),
+        );
+      }
+      await qc.invalidateQueries({ queryKey: ['admin', 'leads'] });
+      await qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
+    },
+    onError: (err) => toast.error(getErrorDetail(err)),
+  });
+
   const items = leadsQuery.data?.items ?? [];
   const totalPages = leadsQuery.data?.totalPages ?? 1;
   const total = leadsQuery.data?.total ?? 0;
-  const busy = statusMutation.isPending || deleteMutation.isPending;
+  const busy =
+    statusMutation.isPending ||
+    deleteMutation.isPending ||
+    singleInviteMutation.isPending ||
+    bulkInviteMutation.isPending;
 
   function updateFilter(key: string, value: string) {
     const next = new URLSearchParams(searchParams);
@@ -139,6 +276,59 @@ export function LeadsPage() {
     });
     if (!ok) return;
     deleteMutation.mutate(lead.id);
+  }
+
+  async function onSendInvite(lead: LeadListItem) {
+    const isResend = lead.status === LeadStatus.INVITED;
+    const ok = await confirm({
+      title: isResend
+        ? t('admin.resendInviteTitle', { defaultValue: 'Resend launch invite email?' })
+        : t('admin.sendInviteTitle', { defaultValue: 'Send launch invite email?' }),
+      description: t('admin.sendInviteBody', {
+        defaultValue:
+          'Send the {{type}} launch invitation email to {{email}} and mark this lead as Invited.',
+        type: formatLeadType(lead.type),
+        email: lead.email,
+      }),
+      confirmLabel: isResend
+        ? t('admin.resendInvite', { defaultValue: 'Resend invite' })
+        : t('admin.sendInvite', { defaultValue: 'Send invite' }),
+    });
+    if (!ok) return;
+    singleInviteMutation.mutate(lead.id);
+  }
+
+  function sendInviteButton(lead: LeadListItem) {
+    const disabled =
+      busy ||
+      lead.status === LeadStatus.REJECTED ||
+      lead.status === LeadStatus.DUPLICATE;
+    const isResend = lead.status === LeadStatus.INVITED;
+    const label = isResend
+      ? t('admin.resendInvite', { defaultValue: 'Resend launch invite' })
+      : t('admin.sendInvite', { defaultValue: 'Send launch invite' });
+    return (
+      <IconButton
+        type="button"
+        icon={Mail}
+        label={label}
+        tooltip={
+          lead.status === LeadStatus.REJECTED || lead.status === LeadStatus.DUPLICATE
+            ? t('admin.inviteDisabledStatus', {
+                defaultValue: 'Cannot invite rejected or duplicate leads',
+              })
+            : label
+        }
+        variant="secondary"
+        size="sm"
+        disabled={disabled}
+        onMouseDown={stopRowNav}
+        onClick={(event) => {
+          stopRowNav(event);
+          void onSendInvite(lead);
+        }}
+      />
+    );
   }
 
   function stopRowNav(event: MouseEvent) {
@@ -222,7 +412,7 @@ export function LeadsPage() {
             </span>
             <span>{formatDateTime(lead.createdAt)}</span>
           </div>
-          <ActionGroup>{deleteButton(lead)}</ActionGroup>
+          <ActionGroup>{sendInviteButton(lead)}{deleteButton(lead)}</ActionGroup>
         </div>
       </div>
     );
@@ -237,10 +427,31 @@ export function LeadsPage() {
           </h1>
           <p className="mt-2 text-sm text-clox-mute">{t('totalCount', { count: total })}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {items.length > 0 ? (
             <ViewModeToggle value={viewMode} onChange={setViewMode} />
           ) : null}
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setTestLeadOpen(true)}
+            disabled={busy}
+          >
+            <Plus className="mr-1.5 h-4 w-4" aria-hidden />
+            {t('admin.addTestLead', { defaultValue: 'Add test lead' })}
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            onClick={() => {
+              setIncludeAlreadyInvited(false);
+              setBulkInviteOpen(true);
+            }}
+            disabled={busy || total === 0}
+          >
+            <Send className="mr-1.5 h-4 w-4" aria-hidden />
+            {t('admin.sendInviteAll', { defaultValue: 'Send invite to all' })}
+          </Button>
           <Button variant="secondary" onClick={() => void onExport()} disabled={exporting}>
             {exporting ? t('loading') : t('admin.exportCsv')}
           </Button>
@@ -378,7 +589,7 @@ export function LeadsPage() {
                         {formatDateTime(lead.createdAt)}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <ActionGroup>{deleteButton(lead)}</ActionGroup>
+                        <ActionGroup>{sendInviteButton(lead)}{deleteButton(lead)}</ActionGroup>
                       </td>
                     </tr>
                   ))}
@@ -398,6 +609,163 @@ export function LeadsPage() {
           onPageChange={(p) => updateFilter('page', String(p))}
         />
       ) : null}
+
+      {/* Add Test Lead Modal */}
+      <Modal
+        open={testLeadOpen}
+        onClose={() => setTestLeadOpen(false)}
+        title={t('admin.addTestLeadTitle', { defaultValue: 'Add test lead' })}
+        description={t('admin.addTestLeadDesc', {
+          defaultValue:
+            'Create a test lead (e.g. using your own email) to verify launch invitation emails before importing pre-launch data.',
+        })}
+        busy={createLeadMutation.isPending}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={createLeadMutation.isPending}
+              onClick={() => setTestLeadOpen(false)}
+            >
+              {t('cancel')}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={createLeadMutation.isPending || !newLeadForm.email.trim()}
+              onClick={() => createLeadMutation.mutate()}
+            >
+              {createLeadMutation.isPending
+                ? t('loading')
+                : t('admin.createLeadBtn', { defaultValue: 'Add lead' })}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <Select
+            label={t('admin.colType')}
+            value={newLeadForm.type}
+            onChange={(e) =>
+              setNewLeadForm((prev) => ({ ...prev, type: e.target.value as LeadType }))
+            }
+          >
+            {LEAD_TYPE_KEYS.map((value) => (
+              <option key={value} value={value}>
+                {t(`leadTypes.${value}`)}
+              </option>
+            ))}
+          </Select>
+
+          <Field
+            label="Email *"
+            type="email"
+            placeholder="you@example.com"
+            value={newLeadForm.email}
+            onChange={(e) => setNewLeadForm((prev) => ({ ...prev, email: e.target.value }))}
+          />
+
+          <Field
+            label="Company name"
+            placeholder="Acme Freight Pty Ltd"
+            value={newLeadForm.companyName}
+            onChange={(e) =>
+              setNewLeadForm((prev) => ({ ...prev, companyName: e.target.value }))
+            }
+          />
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field
+              label="Phone"
+              placeholder="0412 345 678"
+              value={newLeadForm.phone}
+              onChange={(e) => setNewLeadForm((prev) => ({ ...prev, phone: e.target.value }))}
+            />
+            <Select
+              label="State"
+              value={newLeadForm.state}
+              onChange={(e) => setNewLeadForm((prev) => ({ ...prev, state: e.target.value }))}
+            >
+              <option value="">Select state</option>
+              {['VIC', 'NSW', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT'].map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <Field
+            label="Territory (optional)"
+            placeholder="Melbourne Metro"
+            value={newLeadForm.territory}
+            onChange={(e) =>
+              setNewLeadForm((prev) => ({ ...prev, territory: e.target.value }))
+            }
+          />
+        </div>
+      </Modal>
+
+      {/* Bulk Send Launch Invites Modal */}
+      <Modal
+        open={bulkInviteOpen}
+        onClose={() => setBulkInviteOpen(false)}
+        title={t('admin.bulkInviteTitle', { defaultValue: 'Send launch invites to all leads' })}
+        description={t('admin.bulkInviteDesc', {
+          defaultValue:
+            'Sends role-tailored CLOX launch invitation emails to matching leads and marks them as Invited.',
+        })}
+        busy={bulkInviteMutation.isPending}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={bulkInviteMutation.isPending}
+              onClick={() => setBulkInviteOpen(false)}
+            >
+              {t('cancel')}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={bulkInviteMutation.isPending}
+              onClick={() => bulkInviteMutation.mutate()}
+            >
+              {bulkInviteMutation.isPending
+                ? t('admin.sendingInvites', { defaultValue: 'Sending invites…' })
+                : t('admin.confirmSendAll', { defaultValue: 'Send invites now' })}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-sm text-clox-ink">
+          <div className="rounded-clox-sm border border-clox-border bg-clox-surface-alt/50 p-3 text-xs space-y-1">
+            <p>
+              <strong>Active scope:</strong> {total} lead(s) matched
+              {type ? ` · Type: ${formatLeadType(type)}` : ' · All types'}
+              {status ? ` · Status: ${formatLeadStatus(status)}` : ' · All statuses'}
+              {q ? ` · Search: "${q}"` : ''}
+            </p>
+            <p className="text-clox-mute">
+              Leads already Onboarded, Provisioned, Rejected, or Duplicate are always skipped.
+            </p>
+          </div>
+
+          <label className="flex items-start gap-2 text-xs text-clox-ink cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 accent-clox-orange"
+              checked={includeAlreadyInvited}
+              onChange={(e) => setIncludeAlreadyInvited(e.target.checked)}
+            />
+            <span>
+              Include leads already marked <strong>Invited</strong> (resend launch email)
+            </span>
+          </label>
+        </div>
+      </Modal>
     </div>
   );
 }

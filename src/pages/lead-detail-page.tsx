@@ -24,6 +24,7 @@ import {
   getLead,
   inviteAdminPartner,
   listOpsGeography,
+  sendLeadLaunchInvite,
   updateLead,
 } from '@/lib/api';
 import { formatAuditAction } from '@/lib/audit-format';
@@ -107,6 +108,31 @@ export function LeadDetailPage() {
       await queryClient.invalidateQueries({ queryKey: ['admin', 'leads'] });
       await queryClient.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
       navigate('/leads', { replace: true });
+    },
+    onError: (err) => toast.error(getErrorDetail(err)),
+  });
+
+  const launchInviteMutation = useMutation({
+    mutationFn: () => sendLeadLaunchInvite(id),
+    onSuccess: async (res) => {
+      if (res.emailSkipped) {
+        toast.warn(
+          t('admin.inviteSmtpSkipped', {
+            defaultValue:
+              'Lead marked Invited, but SMTP is not configured — email was skipped.',
+          }),
+        );
+      } else {
+        toast.success(
+          t('admin.inviteSentSingle', {
+            defaultValue: 'Launch invite email sent to {{email}}.',
+            email: res.email,
+          }),
+        );
+      }
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'lead', id] });
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'leads'] });
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
     },
     onError: (err) => toast.error(getErrorDetail(err)),
   });
@@ -195,25 +221,63 @@ export function LeadDetailPage() {
           ← {t('admin.leadsTitle')}
         </Link>
         {lead ? (
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            disabled={deleteMutation.isPending}
-            onClick={() => {
-              void (async () => {
-                const ok = await confirm({
-                  title: t('confirm.deleteLeadTitle'),
-                  description: t('confirm.deleteLeadBody'),
-                  confirmLabel: t('admin.deleteLead'),
-                  tone: 'destructive',
-                });
-                if (ok) deleteMutation.mutate();
-              })();
-            }}
-          >
-            {t('admin.deleteLead')}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={
+                launchInviteMutation.isPending ||
+                lead.status === LeadStatus.REJECTED ||
+                lead.status === LeadStatus.DUPLICATE
+              }
+              onClick={() => {
+                void (async () => {
+                  const isResend = lead.status === LeadStatus.INVITED;
+                  const ok = await confirm({
+                    title: isResend
+                      ? t('admin.resendInviteTitle', { defaultValue: 'Resend launch invite email?' })
+                      : t('admin.sendInviteTitle', { defaultValue: 'Send launch invite email?' }),
+                    description: t('admin.sendInviteBody', {
+                      defaultValue:
+                        'Send the {{type}} launch invitation email to {{email}} and mark this lead as Invited.',
+                      type: formatLeadType(lead.type),
+                      email: lead.email,
+                    }),
+                    confirmLabel: isResend
+                      ? t('admin.resendInvite', { defaultValue: 'Resend invite' })
+                      : t('admin.sendInvite', { defaultValue: 'Send invite' }),
+                  });
+                  if (ok) launchInviteMutation.mutate();
+                })();
+              }}
+            >
+              {launchInviteMutation.isPending
+                ? t('loading')
+                : lead.status === LeadStatus.INVITED
+                  ? t('admin.resendInvite', { defaultValue: 'Resend launch invite' })
+                  : t('admin.sendInvite', { defaultValue: 'Send launch invite' })}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={deleteMutation.isPending}
+              onClick={() => {
+                void (async () => {
+                  const ok = await confirm({
+                    title: t('confirm.deleteLeadTitle'),
+                    description: t('confirm.deleteLeadBody'),
+                    confirmLabel: t('admin.deleteLead'),
+                    tone: 'destructive',
+                  });
+                  if (ok) deleteMutation.mutate();
+                })();
+              }}
+            >
+              {t('admin.deleteLead')}
+            </Button>
+          </div>
         ) : null}
       </div>
 

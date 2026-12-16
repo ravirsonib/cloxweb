@@ -849,6 +849,79 @@ export function addLeadNote(
     .then((res) => res.data);
 }
 
+export type CreateAdminLeadPayload = {
+  type: LeadType;
+  email: string;
+  companyName?: string;
+  phone?: string;
+  abn?: string;
+  state?: string;
+  territory?: string;
+  source?: string;
+  priority?: boolean;
+};
+
+export function createAdminLead(
+  payload: CreateAdminLeadPayload,
+  options?: { signal?: AbortSignal },
+) {
+  return http
+    .post<LeadListItem>('/admin/leads', payload, {
+      signal: options?.signal,
+    })
+    .then((res) => res.data);
+}
+
+export type LeadLaunchInviteResult = {
+  leadId: string;
+  email: string;
+  type: LeadType;
+  status: LeadStatus;
+  emailSkipped: boolean;
+  ctaUrl: string;
+  subject: string;
+};
+
+export function sendLeadLaunchInvite(
+  id: string,
+  options?: { signal?: AbortSignal },
+) {
+  return http
+    .post<LeadLaunchInviteResult>(`/admin/leads/${id}/send-invite`, undefined, {
+      signal: options?.signal,
+    })
+    .then((res) => res.data);
+}
+
+export type BulkLeadLaunchInvitePayload = {
+  type?: LeadType;
+  status?: LeadStatus;
+  q?: string;
+  leadIds?: string[];
+  includeAlreadyInvited?: boolean;
+};
+
+export type BulkLeadLaunchInviteResult = {
+  totalMatched: number;
+  eligible: number;
+  sent: number;
+  skipped: number;
+  failed: number;
+  emailSkippedCount: number;
+  errors: Array<{ leadId: string; email: string; error: string }>;
+};
+
+export function sendBulkLeadLaunchInvites(
+  payload: BulkLeadLaunchInvitePayload = {},
+  options?: { signal?: AbortSignal },
+) {
+  return http
+    .post<BulkLeadLaunchInviteResult>('/admin/leads/send-invites', payload, {
+      signal: options?.signal,
+    })
+    .then((res) => res.data);
+}
+
 export function listAudit(
   query: Partial<AdminAuditQuery> = {},
   options?: { signal?: AbortSignal },

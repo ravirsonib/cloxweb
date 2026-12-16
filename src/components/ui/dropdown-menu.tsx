@@ -137,7 +137,7 @@ export function DropdownMenu({
             ref={popoverRef}
             role="menu"
             aria-label={label}
-            className={cn('clox-select-popover z-[100] py-1', menuClassName)}
+            className={cn('clox-select-popover py-1', menuClassName)}
             style={style}
           >
             {visibleItems.map((item) => {

@@ -768,15 +768,18 @@ export function PlatformSettingsPage() {
           <div className="border-b border-clox-border pb-3">
             <h2 className="font-display text-base font-semibold text-clox-ink">
               {t('platformSettings.pricingTitle', {
-                defaultValue: 'Freight pricing policy (global floors)',
+                defaultValue: 'Default freight pricing & minimums',
               })}
             </h2>
-            <p className="text-xs text-clox-mute">
+            <Notice tone="error" className="mt-2.5 text-xs">
+              <strong className="font-semibold">
+                {t('note', { defaultValue: 'Note:' })}
+              </strong>{' '}
               {t('platformSettings.pricingSubtitle', {
                 defaultValue:
-                  'Global hard floors, GST, and hourly min hours. Per-vehicle $/km and $/hr live on Vehicle Classes. Legacy global rates below remain a fallback if a class has no rate card.',
+                  'Platform-wide minimum charges, GST, and minimum hourly booking duration. Rates for individual vehicle types are managed under Vehicle Classes — the default rates below are only used if a vehicle class doesn’t have its own rates set.',
               })}
-            </p>
+            </Notice>
           </div>
 
           <div className="grid gap-6 md:grid-cols-2">

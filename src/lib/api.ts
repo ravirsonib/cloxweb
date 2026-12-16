@@ -13,10 +13,17 @@ export {
 } from '@/lib/api/auth';
 export {
   addLeadNote,
+  createAdminLead,
   deleteCompany,
   deleteLead,
   disableCompany,
   exportLeadsCsv,
+  sendBulkLeadLaunchInvites,
+  sendLeadLaunchInvite,
+  type BulkLeadLaunchInvitePayload,
+  type BulkLeadLaunchInviteResult,
+  type CreateAdminLeadPayload,
+  type LeadLaunchInviteResult,
   getDashboardStats,
   getAdminJob,
   getCompany,

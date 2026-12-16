@@ -8,6 +8,8 @@ import type {
   CompanyType,
   CreateLeadNoteInput,
   FinanceQuery,
+  LeadStatus,
+  LeadType,
   UpdateLeadInput,
   VehicleClassCreateInput,
   VehicleClassDto,

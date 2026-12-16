@@ -934,6 +934,37 @@ export type AdminJobDocMeta = {
   originalFilename: string | null;
 };
 
+export type AdminEstimateBreakdown = {
+  version: 1;
+  isReconstructed: boolean;
+  storedMismatch?: boolean;
+  pricingModel: 'PER_KM' | 'HOURLY';
+  pricingVehicleClass: string;
+  usedLegacyFallback: boolean;
+  quantity: number;
+  unit: 'km' | 'hr';
+  unitRateExGstCents: number;
+  rawLineExGstCents: number;
+  classMinBaseExGstCents: number;
+  globalMinBaseExGstCents: number;
+  baseSource: 'RATE' | 'CLASS_MIN_BASE' | 'GLOBAL_MIN_BASE';
+  baseExGstCents: number;
+  labourAddExGstCents: number;
+  bodyLoadingPct: number;
+  bodyLoadingExGstCents: number;
+  modifiedMarketExGstCents: number;
+  modifiedMarketIncGstCents: number;
+  rateFloorIncGstCents: number | null;
+  floorApplied: boolean;
+  gstPercent: number;
+  finalExGstCents: number;
+  finalGstCents: number;
+  finalIncGstCents: number;
+  hourlyMinFloorHours?: number;
+  routeDurationMinutes?: number | null;
+  routeFatigueBreakMinutes?: number | null;
+};
+
 export type AdminJobDetail = AdminJobListItem & {
   minVehicleClass?: string | null;
   receiverPhone?: string | null;
@@ -1061,11 +1092,13 @@ export type AdminJobDetail = AdminJobListItem & {
     distanceKm: number | null;
     billableHours: number | null;
     minVehicleClass: string | null;
+    pricingVehicleClass?: string | null;
     nationalCarrierPercent: number;
     estimate: {
       exGstCents: number | null;
       gstCents: number | null;
       incGstCents: number | null;
+      breakdown?: AdminEstimateBreakdown | null;
     };
     rateFloor: {
       versionId: string | null;

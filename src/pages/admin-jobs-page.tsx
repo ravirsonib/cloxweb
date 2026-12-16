@@ -46,6 +46,7 @@ import {
   type AdminJobDocMeta,
   type AdminJobListItem,
 } from '@/lib/api';
+import type { AdminEstimateBreakdown } from '@/lib/api/admin';
 import type { TripDocumentKind, TripStopDocumentKind } from '@/lib/api/trips';
 import { cn } from '@/lib/cn';
 import { formatDollars } from '@/lib/currency';
@@ -139,6 +140,196 @@ const JOB_STATUSES = [
 function estimateLabel(cents: number | null | undefined, dash: string) {
   if (cents == null) return dash;
   return formatDollars(cents);
+}
+
+function formatQty(value: number, unit: 'km' | 'hr'): string {
+  const rounded = Math.round(value * 100) / 100;
+  return unit === 'hr' ? `${rounded} hr${rounded === 1 ? '' : 's'}` : `${rounded} km`;
+}
+
+function EstimateBreakdownPanel({
+  breakdown,
+  storedEstimateIncGstCents,
+}: {
+  breakdown: AdminEstimateBreakdown;
+  storedEstimateIncGstCents: number | null;
+}) {
+  const { t } = useTranslation('common');
+  const unitLabel = breakdown.unit === 'hr' ? '/hr' : '/km';
+  const baseSourceLabel =
+    breakdown.baseSource === 'CLASS_MIN_BASE'
+      ? t('adminJobs.ebClassMinApplied', { defaultValue: 'Class minimum base applied' })
+      : breakdown.baseSource === 'GLOBAL_MIN_BASE'
+        ? t('adminJobs.ebGlobalMinApplied', { defaultValue: 'Platform minimum base applied' })
+        : t('adminJobs.ebRateApplied', { defaultValue: 'Distance / hours rate applied' });
+
+  return (
+    <div className="mt-4 rounded-clox-sm border border-clox-border bg-clox-surface-alt/40 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-clox-ink">
+            {t('adminJobs.ebTitle', { defaultValue: 'Estimate Calculation Breakdown' })}
+          </p>
+          <p className="mt-0.5 text-xs text-clox-mute">
+            {t('adminJobs.ebSubtitle', {
+              defaultValue: 'Pricing class: {{cls}} · {{model}}',
+              cls: breakdown.pricingVehicleClass,
+              model: breakdown.pricingModel,
+            })}
+            {breakdown.usedLegacyFallback ? ' · platform fallback rate' : ''}
+            {breakdown.pricingModel === 'HOURLY' && breakdown.routeFatigueBreakMinutes
+              ? ` · includes ${breakdown.routeFatigueBreakMinutes}m fatigue break`
+              : ''}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {breakdown.floorApplied ? (
+            <StatusPill tone="warn">
+              {t('adminJobs.ebFloorAppliedPill', { defaultValue: 'Hard floor applied' })}
+            </StatusPill>
+          ) : null}
+          {breakdown.isReconstructed ? (
+            <StatusPill tone="neutral">
+              {t('adminJobs.ebReconstructedPill', {
+                defaultValue: 'Reconstructed (pre-snapshot)',
+              })}
+            </StatusPill>
+          ) : (
+            <StatusPill tone="ok">
+              {t('adminJobs.ebSnapshotPill', { defaultValue: 'Saved snapshot' })}
+            </StatusPill>
+          )}
+        </div>
+      </div>
+
+      {breakdown.storedMismatch && storedEstimateIncGstCents != null ? (
+        <p className="mt-2 rounded border border-amber-300 bg-amber-50/80 px-2.5 py-1.5 text-xs text-amber-900">
+          {t('adminJobs.ebMismatchNote', {
+            defaultValue:
+              'Class rates have changed since this job was created. Reconstructed total is {{reconstructed}}, while the stored job estimate is {{stored}}.',
+            reconstructed: formatDollars(breakdown.finalIncGstCents),
+            stored: formatDollars(storedEstimateIncGstCents),
+          })}
+        </p>
+      ) : null}
+
+      <div className="mt-3 divide-y divide-clox-border-soft text-xs">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+          <div>
+            <span className="font-medium text-clox-ink">
+              {t('adminJobs.ebStepBaseRate', { defaultValue: '1. Base rate' })}
+            </span>
+            <span className="ml-2 font-mono text-clox-mute">
+              {formatQty(breakdown.quantity, breakdown.unit)} ×{' '}
+              {formatDollars(breakdown.unitRateExGstCents)}
+              {unitLabel} ex GST
+            </span>
+          </div>
+          <span className="font-mono font-medium tabular-nums text-clox-ink">
+            {formatDollars(breakdown.rawLineExGstCents)} ex GST
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+          <div>
+            <span className="font-medium text-clox-ink">
+              {t('adminJobs.ebStepMinBase', { defaultValue: '2. Minimum base check' })}
+            </span>
+            <span className="ml-2 text-clox-mute">
+              {baseSourceLabel} (class min {formatDollars(breakdown.classMinBaseExGstCents)},
+              platform min {formatDollars(breakdown.globalMinBaseExGstCents)})
+            </span>
+          </div>
+          <span className="font-mono font-medium tabular-nums text-clox-ink">
+            {formatDollars(breakdown.baseExGstCents)} ex GST
+          </span>
+        </div>
+
+        {breakdown.labourAddExGstCents > 0 ? (
+          <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+            <div>
+              <span className="font-medium text-clox-ink">
+                {t('adminJobs.ebStepLabour', {
+                  defaultValue: 'After-hours / weekend labour uplift',
+                })}
+              </span>
+            </div>
+            <span className="font-mono font-medium tabular-nums text-clox-ink">
+              +{formatDollars(breakdown.labourAddExGstCents)} ex GST
+            </span>
+          </div>
+        ) : null}
+
+        {breakdown.bodyLoadingPct > 0 ? (
+          <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+            <div>
+              <span className="font-medium text-clox-ink">
+                {t('adminJobs.ebStepBodyLoading', {
+                  defaultValue: 'Specialised body / load loading',
+                })}
+              </span>
+              <span className="ml-2 font-mono text-clox-mute">+{breakdown.bodyLoadingPct}%</span>
+            </div>
+            <span className="font-mono font-medium tabular-nums text-clox-ink">
+              +{formatDollars(breakdown.bodyLoadingExGstCents)} ex GST
+            </span>
+          </div>
+        ) : null}
+
+        <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+          <div>
+            <span className="font-medium text-clox-ink">
+              {t('adminJobs.ebStepMarketSubtotal', {
+                defaultValue: '3. Market estimate (with {{gst}}% GST)',
+                gst: breakdown.gstPercent,
+              })}
+            </span>
+            <span className="ml-2 font-mono text-clox-mute">
+              {formatDollars(breakdown.modifiedMarketExGstCents)} ex GST
+            </span>
+          </div>
+          <span className="font-mono font-medium tabular-nums text-clox-ink">
+            {formatDollars(breakdown.modifiedMarketIncGstCents)} inc GST
+          </span>
+        </div>
+
+        {breakdown.rateFloorIncGstCents != null ? (
+          <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+            <div>
+              <span className="font-medium text-clox-ink">
+                {t('adminJobs.ebStepRateFloor', { defaultValue: '4. Hard rate floor check' })}
+              </span>
+              <span className="ml-2 text-clox-mute">
+                {breakdown.floorApplied
+                  ? t('adminJobs.ebFloorLifted', {
+                      defaultValue: 'Floor exceeded market estimate — estimate lifted to floor',
+                    })
+                  : t('adminJobs.ebFloorCleared', {
+                      defaultValue: 'Market estimate clears hard rate floor',
+                    })}
+              </span>
+            </div>
+            <span className="font-mono font-medium tabular-nums text-clox-ink">
+              {formatDollars(breakdown.rateFloorIncGstCents)} inc GST
+            </span>
+          </div>
+        ) : null}
+
+        <div className="flex flex-wrap items-baseline justify-between gap-2 pt-2.5 font-semibold">
+          <div className="text-clox-ink">
+            {t('adminJobs.ebStepFinal', { defaultValue: 'Final Sender Estimate' })}
+            <span className="ml-2 font-mono text-[11px] font-normal text-clox-mute">
+              {formatDollars(breakdown.finalExGstCents)} ex GST +{' '}
+              {formatDollars(breakdown.finalGstCents)} GST ({breakdown.gstPercent}%)
+            </span>
+          </div>
+          <span className="font-mono text-sm font-bold tabular-nums text-clox-ink">
+            {formatDollars(breakdown.finalIncGstCents)} inc GST
+          </span>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function AdminJobsPage() {
@@ -1531,6 +1722,13 @@ export function AdminJobDetailPage() {
               </p>
             </div>
           </div>
+
+          {job.pricingBreakdown.estimate.breakdown ? (
+            <EstimateBreakdownPanel
+              breakdown={job.pricingBreakdown.estimate.breakdown}
+              storedEstimateIncGstCents={job.pricingBreakdown.estimate.incGstCents}
+            />
+          ) : null}
 
           {job.pricingBreakdown.rateFloor.breakdown ? (
             <details className="mt-3 rounded-clox-sm border border-clox-border-soft bg-clox-surface-alt/30 px-3 py-2 text-xs">

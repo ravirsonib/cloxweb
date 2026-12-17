@@ -23,6 +23,7 @@ import {
   updateRegionEnabled,
 } from '@/lib/api';
 import { Button, Field, Notice, Select, StatusPill, useConfirm, useToast } from '@/components/ui';
+import { CloxTaxInvoicingPanel } from '@/components/clox-tax-invoicing-panel';
 import { LoadingBlock } from '@/components/status-blocks';
 import { RevenueSplitStages } from '@/components/revenue-split-stages';
 import { grossAdminToCloxPool } from '@/components/revenue-split-tree';
@@ -108,6 +109,11 @@ export function PlatformSettingsPage() {
   const [senderFeeMode, setSenderFeeMode] = useState<'EXCLUSIVE' | 'INCLUSIVE'>('EXCLUSIVE');
   const [minPlatformPercent, setMinPlatformPercent] = useState('10');
 
+  // Waiting & detention policy (geofence.v1)
+  const [freeWaitPickupMins, setFreeWaitPickupMins] = useState('30');
+  const [freeWaitDropMins, setFreeWaitDropMins] = useState('60');
+  const [waitingRateDollarsPerMin, setWaitingRateDollarsPerMin] = useState('1.00');
+
   useEffect(() => {
     if (!settings.data) return;
     setDiscount(String(settings.data.rescueDiscountPercent));
@@ -146,6 +152,15 @@ export function PlatformSettingsPage() {
       settings.data.senderPlatformFeeMode === 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE',
     );
     setMinPlatformPercent(String(settings.data.minPlatformPercent ?? 10));
+    if (settings.data.freeWaitPickupMinutes != null) {
+      setFreeWaitPickupMins(String(settings.data.freeWaitPickupMinutes));
+    }
+    if (settings.data.freeWaitDropMinutes != null) {
+      setFreeWaitDropMins(String(settings.data.freeWaitDropMinutes));
+    }
+    if (settings.data.waitingCentsPerMinuteIncGst != null) {
+      setWaitingRateDollarsPerMin((settings.data.waitingCentsPerMinuteIncGst / 100).toFixed(2));
+    }
   }, [settings.data]);
 
   useEffect(() => {
@@ -198,6 +213,9 @@ export function PlatformSettingsPage() {
       const cycleCutoff = Number(cutoffHour);
       const feePct = Number(senderFeePercent);
       const minPlat = Number(minPlatformPercent);
+      const waitPickup = Number(freeWaitPickupMins);
+      const waitDrop = Number(freeWaitDropMins);
+      const waitRateCents = Math.round(Number(waitingRateDollarsPerMin) * 100);
 
       if (
         !Number.isFinite(rescueDiscountPercent) ||
@@ -230,7 +248,16 @@ export function PlatformSettingsPage() {
         feePct > 30 ||
         !Number.isFinite(minPlat) ||
         minPlat < 1 ||
-        minPlat > 50
+        minPlat > 50 ||
+        !Number.isFinite(waitPickup) ||
+        waitPickup < 1 ||
+        waitPickup > 240 ||
+        !Number.isFinite(waitDrop) ||
+        waitDrop < 1 ||
+        waitDrop > 240 ||
+        !Number.isFinite(waitRateCents) ||
+        waitRateCents < 0 ||
+        waitRateCents > 50_000
       ) {
         throw new Error(
           t('platformSettings.invalid', {
@@ -256,11 +283,17 @@ export function PlatformSettingsPage() {
         senderPlatformFeePercent: Math.round(feePct),
         senderPlatformFeeMode: senderFeeMode,
         minPlatformPercent: Math.round(minPlat),
+        freeWaitPickupMinutes: Math.round(waitPickup),
+        freeWaitDropMinutes: Math.round(waitDrop),
+        waitingCentsPerMinuteIncGst: waitRateCents,
       });
     },
     onSuccess: async () => {
       toast.success(t('platformSettings.saveSuccess'));
-      await qc.invalidateQueries({ queryKey: ['admin', 'platform-settings'] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['admin', 'platform-settings'] }),
+        qc.invalidateQueries({ queryKey: ['jobs', 'meta', 'wait-policy'] }),
+      ]);
     },
     onError: (err) => toast.error(getErrorDetail(err)),
   });
@@ -906,6 +939,63 @@ export function PlatformSettingsPage() {
           </div>
         </section>
 
+        {/* ─── Waiting & Detention Policy (geofence.v1) ─── */}
+        <section className="clox-card space-y-5 p-6 shadow-clox-1">
+          <div className="border-b border-clox-border pb-3">
+            <h2 className="font-display text-base font-semibold text-clox-ink">
+              {t('platformSettings.waitingPolicyTitle', {
+                defaultValue: 'Waiting & Detention Policy (Loading / Unloading)',
+              })}
+            </h2>
+            <p className="text-xs text-clox-mute">
+              {t('platformSettings.waitingPolicySubtitle', {
+                defaultValue:
+                  'Free waiting time per stop before automatic per-minute Waiting Surcharges apply (100% carrier-bound, no CLOX platform fee).',
+              })}
+            </p>
+          </div>
+
+          <div className="grid gap-6 sm:grid-cols-3">
+            <Field
+              label={t('platformSettings.freeWaitPickupLabel', {
+                defaultValue: 'Free Loading Time — Pickup (mins)',
+              })}
+              hint={t('platformSettings.freeWaitPickupHint', {
+                defaultValue: 'Default: 30 minutes free per pickup stop.',
+              })}
+              value={freeWaitPickupMins}
+              onChange={(e) => setFreeWaitPickupMins(e.target.value)}
+              inputMode="numeric"
+              required
+            />
+            <Field
+              label={t('platformSettings.freeWaitDropLabel', {
+                defaultValue: 'Free Unloading Time — Drop-off (mins)',
+              })}
+              hint={t('platformSettings.freeWaitDropHint', {
+                defaultValue: 'Default: 60 minutes free per drop-off stop.',
+              })}
+              value={freeWaitDropMins}
+              onChange={(e) => setFreeWaitDropMins(e.target.value)}
+              inputMode="numeric"
+              required
+            />
+            <Field
+              label={t('platformSettings.waitingRateLabel', {
+                defaultValue: 'Waiting Rate ($ AUD / min inc GST)',
+              })}
+              hint={t('platformSettings.waitingRateHint', {
+                hourly: (Math.max(0, Number(waitingRateDollarsPerMin) || 0) * 60).toFixed(2),
+                defaultValue: `Equivalent to $${(Math.max(0, Number(waitingRateDollarsPerMin) || 0) * 60).toFixed(2)}/hr inc GST (AU benchmark: $80–$120/hr).`,
+              })}
+              value={waitingRateDollarsPerMin}
+              onChange={(e) => setWaitingRateDollarsPerMin(e.target.value)}
+              inputMode="decimal"
+              required
+            />
+          </div>
+        </section>
+
         {/* ─── Part C: Settlement Cycle & Payout Schedule ─── */}
         <section className="clox-card space-y-5 p-6 shadow-clox-1">
           <div className="border-b border-clox-border pb-3">
@@ -1095,6 +1185,8 @@ export function PlatformSettingsPage() {
           </div>
         )}
       </section>
+
+      <CloxTaxInvoicingPanel settings={settings.data} />
     </div>
   );
 }

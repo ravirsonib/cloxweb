@@ -566,6 +566,9 @@ const vehicleClassRateFieldsSchema = z.object({
   perKmGuidanceMaxCents: z.number().int().positive().max(100_000).optional().nullable(),
   hourlyGuidanceMinCents: z.number().int().positive().max(1_000_000).optional().nullable(),
   hourlyGuidanceMaxCents: z.number().int().positive().max(1_000_000).optional().nullable(),
+  freeWaitPickupMinutes: z.number().int().min(1).max(240).optional().nullable(),
+  freeWaitDropMinutes: z.number().int().min(1).max(240).optional().nullable(),
+  waitingCentsPerMinuteIncGst: z.number().int().min(0).max(50_000).optional().nullable(),
 });
 
 export const vehicleClassCreateSchema = z
@@ -627,6 +630,9 @@ export type VehicleClassDto = {
   perKmGuidanceMaxCents: number | null;
   hourlyGuidanceMinCents: number | null;
   hourlyGuidanceMaxCents: number | null;
+  freeWaitPickupMinutes?: number | null;
+  freeWaitDropMinutes?: number | null;
+  waitingCentsPerMinuteIncGst?: number | null;
   createdAt: string;
   updatedAt: string;
 };

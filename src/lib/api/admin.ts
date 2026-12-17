@@ -262,6 +262,18 @@ export type PlatformSettings = {
   senderPlatformFeePercent?: number;
   senderPlatformFeeMode?: 'EXCLUSIVE' | 'INCLUSIVE';
   minPlatformPercent?: number;
+  freeWaitPickupMinutes?: number;
+  freeWaitDropMinutes?: number;
+  waitingCentsPerMinuteIncGst?: number;
+  cloxLegalName?: string;
+  cloxAbn?: string;
+  cloxGstRegistered?: boolean;
+  cloxAddress?: string | null;
+  cloxInvoiceEmail?: string | null;
+  cloxPaymentTermsUrl?: string | null;
+  cloxGoverningState?: string;
+  surchargesIncludedInSplit?: boolean;
+  serrExportEnabled?: boolean;
   updatedAt: string;
 };
 
@@ -283,6 +295,18 @@ export type PlatformSettingsPatch = {
   senderPlatformFeePercent?: number;
   senderPlatformFeeMode?: 'EXCLUSIVE' | 'INCLUSIVE';
   minPlatformPercent?: number;
+  freeWaitPickupMinutes?: number;
+  freeWaitDropMinutes?: number;
+  waitingCentsPerMinuteIncGst?: number;
+  cloxLegalName?: string;
+  cloxAbn?: string;
+  cloxGstRegistered?: boolean;
+  cloxAddress?: string | null;
+  cloxInvoiceEmail?: string | null;
+  cloxPaymentTermsUrl?: string | null;
+  cloxGoverningState?: string;
+  surchargesIncludedInSplit?: boolean;
+  serrExportEnabled?: boolean;
 };
 
 export function getPlatformSettings(options?: { signal?: AbortSignal }) {
@@ -1252,6 +1276,35 @@ export function softDeleteAdminJob(id: string, options?: { signal?: AbortSignal 
     .post<{ id: string; deleted: false; mode: 'soft'; status: string }>(
       `/admin/jobs/${id}/soft-delete`,
       undefined,
+      { signal: options?.signal },
+    )
+    .then((res) => res.data);
+}
+
+export type RevealJobCarrierResponse = {
+  jobId: string;
+  revealedAt: string;
+  reason: string;
+  carrier: {
+    id: string;
+    legalName: string;
+    tradingName: string | null;
+    abn: string | null;
+    email: string | null;
+    phone: string | null;
+    address: string | null;
+  };
+};
+
+export function revealAdminJobCarrier(
+  id: string,
+  reason: string,
+  options?: { signal?: AbortSignal },
+) {
+  return http
+    .post<RevealJobCarrierResponse>(
+      `/admin/jobs/${id}/reveal-carrier`,
+      { reason },
       { signal: options?.signal },
     )
     .then((res) => res.data);

@@ -359,8 +359,6 @@ export function PostJobWizard({
   }, [regionsMeta.data?.enabledCodes]);
 
   const defaultState = regionsMeta.data?.enabledCodes?.[0] || 'VIC';
-  const freeWaitPickupMinutes = waitPolicyMeta.data?.freeWaitPickupMinutes ?? 30;
-  const freeWaitDropMinutes = waitPolicyMeta.data?.freeWaitDropMinutes ?? 60;
 
   const form = useForm<JobCreateForm>({
     defaultValues: buildInitialDefaults(defaultState),
@@ -716,6 +714,14 @@ export function PostJobWizard({
     () => vehicleSpecs.find((v) => v.code === effectiveVehicleClass) ?? vehicleSpecs[0],
     [vehicleSpecs, effectiveVehicleClass],
   );
+  const selectedWaitClass = useMemo(() => {
+    const code = effectiveVehicleClass.trim().toUpperCase();
+    return vehicleMeta.data?.classes?.find((c) => c.code === code) ?? null;
+  }, [effectiveVehicleClass, vehicleMeta.data?.classes]);
+  const freeWaitPickupMinutes =
+    selectedWaitClass?.freeWaitPickupMinutes ?? waitPolicyMeta.data?.freeWaitPickupMinutes ?? 30;
+  const freeWaitDropMinutes =
+    selectedWaitClass?.freeWaitDropMinutes ?? waitPolicyMeta.data?.freeWaitDropMinutes ?? 60;
 
   // Sync recommended vehicle class when cargo or load types change if current selection is undersized or incompatible
   useEffect(() => {

@@ -376,8 +376,6 @@ export function JobDraftForm({
     enabled: canUsePublicPreviews,
     staleTime: 60_000,
   });
-  const freeWaitPickupMinutes = waitPolicyMeta.data?.freeWaitPickupMinutes ?? 30;
-  const freeWaitDropMinutes = waitPolicyMeta.data?.freeWaitDropMinutes ?? 60;
   const senderCompanyId = senderOnboarding.data?.company.id;
   const company = senderOnboarding.data?.company;
   const enabledStateCodes = useMemo(() => {
@@ -1663,6 +1661,19 @@ export function JobDraftForm({
     () => ({ ...VEHICLE_CLASS_RANK, ...(vehicleClassesMeta.data?.ranks ?? {}) }),
     [vehicleClassesMeta.data?.ranks],
   );
+
+  const selectedWaitClass = useMemo(() => {
+    const activeCode = (minVehicleClass || recommend.data?.recommendedVehicleClass || '')
+      .trim()
+      .toUpperCase();
+    if (!activeCode) return null;
+    return vehicleClassesMeta.data?.classes?.find((c) => c.code === activeCode) ?? null;
+  }, [minVehicleClass, recommend.data?.recommendedVehicleClass, vehicleClassesMeta.data?.classes]);
+
+  const freeWaitPickupMinutes =
+    selectedWaitClass?.freeWaitPickupMinutes ?? waitPolicyMeta.data?.freeWaitPickupMinutes ?? 30;
+  const freeWaitDropMinutes =
+    selectedWaitClass?.freeWaitDropMinutes ?? waitPolicyMeta.data?.freeWaitDropMinutes ?? 60;
 
   const [vehicleRevalidatedNotice, setVehicleRevalidatedNotice] = useState<string | null>(null);
 

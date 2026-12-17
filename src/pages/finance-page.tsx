@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { SuperAdminAtoExportsPanel } from '@/components/ato-exports-panel';
 import {
   AlertOctagon,
   AlertTriangle,
@@ -1551,7 +1552,7 @@ export function FinancePage() {
                     <h2 className="mt-1 font-display text-xl font-bold">
                       {reconcileQuery.data.status === 'HEALTHY'
                         ? t('finance.reconciliation.healthyHeadline', {
-                            defaultValue: 'Stripe Escrow & Internal Ledger in 100% Balance',
+                            defaultValue: 'Protected Payment Hold & Internal Ledger in 100% Balance',
                           })
                         : reconcileQuery.data.status === 'WARNING'
                         ? t('finance.reconciliation.warningHeadline', {
@@ -2200,6 +2201,8 @@ export function FinancePage() {
           </div>
         </div>
       ) : null}
+
+      <SuperAdminAtoExportsPanel />
     </div>
   );
 }

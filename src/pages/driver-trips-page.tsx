@@ -324,6 +324,7 @@ export function DriverTripDetailPage() {
   const confirm = useConfirm();
   const [msg, setMsg] = useState<string | null>(null);
   const [inductionRef, setInductionRef] = useState('');
+  const [stopInductionRefs, setStopInductionRefs] = useState<Record<string, string>>({});
   const [pendingOfflineInductions, setPendingOfflineInductions] = useState<
     Array<{ jobStopId: string | null; inductionReference: string | null; queuedAt: string }>
   >(() => {
@@ -963,6 +964,7 @@ export function DriverTripDetailPage() {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       const remaining: typeof pendingOfflineInductions = [];
       let syncedCount = 0;
+      let droppedInvalid = false;
       for (const item of pendingOfflineInductions) {
         try {
           await confirmTripInduction(tripId, {
@@ -970,19 +972,30 @@ export function DriverTripDetailPage() {
             inductionReference: item.inductionReference,
           });
           syncedCount += 1;
-        } catch {
-          remaining.push(item);
+        } catch (err) {
+          const status =
+            err && typeof err === 'object' && 'response' in err
+              ? (err as { response?: { status?: number } }).response?.status
+              : undefined;
+          if (status != null && status >= 400 && status < 500) {
+            droppedInvalid = true;
+            reportTripError(err);
+          } else {
+            remaining.push(item);
+          }
         }
       }
-      if (syncedCount > 0) {
+      if (syncedCount > 0 || droppedInvalid) {
         persistOfflineQueue(remaining);
-        setMsg(
-          t('jobs.induction.offlineSynced', {
-            defaultValue: 'Offline site induction confirmation synced.',
-          }),
-        );
-        await qc.invalidateQueries({ queryKey: ['trips', tripId] });
-        await qc.invalidateQueries({ queryKey: ['trips', 'mine'] });
+        if (syncedCount > 0) {
+          setMsg(
+            t('jobs.induction.offlineSynced', {
+              defaultValue: 'Offline site induction confirmation synced.',
+            }),
+          );
+          await qc.invalidateQueries({ queryKey: ['trips', tripId] });
+          await qc.invalidateQueries({ queryKey: ['trips', 'mine'] });
+        }
       }
     };
     void flush();
@@ -1022,8 +1035,16 @@ export function DriverTripDetailPage() {
         throw err;
       }
     },
-    onSuccess: async (res) => {
-      setInductionRef('');
+    onSuccess: async (res, vars) => {
+      if (vars?.jobStopId) {
+        setStopInductionRefs((prev) => {
+          const next = { ...prev };
+          delete next[vars.jobStopId!];
+          return next;
+        });
+      } else {
+        setInductionRef('');
+      }
       if (res.queuedOffline) {
         setMsg(
           t('jobs.induction.queuedOfflineNotice', {
@@ -1741,8 +1762,14 @@ export function DriverTripDetailPage() {
                         {s.siteInductionNotes ? (
                           <p className="text-clox-mute">{s.siteInductionNotes}</p>
                         ) : null}
+                        {stProg?.driverInductionConfirmedAt && stProg.driverInductionReference ? (
+                          <p className="font-mono text-[11px] text-clox-mute">
+                            {t('jobs.induction.refPrefix', { defaultValue: 'Ref:' })}{' '}
+                            {stProg.driverInductionReference}
+                          </p>
+                        ) : null}
                       </div>
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-end">
                         <a
                           href={s.siteInductionUrl!}
                           target="_blank"
@@ -1756,17 +1783,47 @@ export function DriverTripDetailPage() {
                         s.id &&
                         tripData.status !== 'COMPLETED' &&
                         tripData.status !== 'CANCELLED' ? (
-                          <Button
-                            type="button"
-                            variant="primary"
-                            size="sm"
-                            disabled={confirmInductionMut.isPending}
-                            onClick={() => confirmInductionMut.mutate({ jobStopId: s.id })}
-                          >
-                            {t('jobs.induction.markCompletedCta', {
-                              defaultValue: 'Mark Induction Completed',
-                            })}
-                          </Button>
+                          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                            <div className="min-w-[12rem] flex-1">
+                              <Field
+                                className="mb-0"
+                                required
+                                label={t('jobs.induction.refRequiredLabel', {
+                                  defaultValue: 'Induction ID / Card / Reference #',
+                                })}
+                                placeholder={t('jobs.induction.refPortalPlaceholder', {
+                                  defaultValue: 'e.g. RG-12345 / Site card #',
+                                })}
+                                maxLength={120}
+                                value={stopInductionRefs[s.id] ?? ''}
+                                onChange={(e) =>
+                                  setStopInductionRefs((prev) => ({
+                                    ...prev,
+                                    [s.id!]: e.target.value,
+                                  }))
+                                }
+                              />
+                            </div>
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              disabled={
+                                confirmInductionMut.isPending ||
+                                (stopInductionRefs[s.id] ?? '').trim().length < 2
+                              }
+                              onClick={() =>
+                                confirmInductionMut.mutate({
+                                  jobStopId: s.id,
+                                  inductionReference: (stopInductionRefs[s.id!] ?? '').trim(),
+                                })
+                              }
+                            >
+                              {t('jobs.induction.markCompletedCta', {
+                                defaultValue: 'Mark Induction Completed',
+                              })}
+                            </Button>
+                          </div>
                         ) : null}
                       </div>
                     </li>
@@ -1777,33 +1834,58 @@ export function DriverTripDetailPage() {
             !pendingOfflineInductions.some((q) => q.jobStopId === null) &&
             tripData.status !== 'COMPLETED' &&
             tripData.status !== 'CANCELLED' ? (
-            <div className="mt-3 flex flex-col gap-2 border-t border-clox-border-soft pt-3 sm:flex-row sm:items-end">
-              <div className="flex-1">
-                <Field
-                  className="mb-0"
-                  label={t('jobs.induction.refLabel', {
-                    defaultValue: 'Induction card / reference # (optional)',
-                  })}
-                  placeholder="e.g. SI-88421"
-                  maxLength={120}
-                  value={inductionRef}
-                  onChange={(e) => setInductionRef(e.target.value)}
-                />
-              </div>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                disabled={confirmInductionMut.isPending}
-                onClick={() => confirmInductionMut.mutate({})}
-              >
-                {confirmInductionMut.isPending
-                  ? t('loading')
-                  : t('jobs.induction.markCompletedCta', {
-                      defaultValue: 'Mark Induction Completed',
-                    })}
-              </Button>
-            </div>
+            (() => {
+              const requiresRef = Boolean(tripData.siteAccess?.inductionUrl);
+              const canSubmit = !requiresRef || inductionRef.trim().length >= 2;
+              return (
+                <div className="mt-3 flex flex-col gap-2 border-t border-clox-border-soft pt-3 sm:flex-row sm:items-end">
+                  <div className="flex-1">
+                    <Field
+                      className="mb-0"
+                      required={requiresRef}
+                      label={
+                        requiresRef
+                          ? t('jobs.induction.refRequiredLabel', {
+                              defaultValue: 'Induction ID / Card / Reference #',
+                            })
+                          : t('jobs.induction.refGateOptionalLabel', {
+                              defaultValue: 'Gatehouse sign-in / card # (optional)',
+                            })
+                      }
+                      placeholder={
+                        requiresRef
+                          ? t('jobs.induction.refPortalPlaceholder', {
+                              defaultValue: 'e.g. RG-12345 / Site card #',
+                            })
+                          : t('jobs.induction.refGatePlaceholder', {
+                              defaultValue: 'e.g. Gatehouse sign-in or card #',
+                            })
+                      }
+                      maxLength={120}
+                      value={inductionRef}
+                      onChange={(e) => setInductionRef(e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    disabled={confirmInductionMut.isPending || !canSubmit}
+                    onClick={() =>
+                      confirmInductionMut.mutate({
+                        inductionReference: inductionRef.trim() || null,
+                      })
+                    }
+                  >
+                    {confirmInductionMut.isPending
+                      ? t('loading')
+                      : t('jobs.induction.markCompletedCta', {
+                          defaultValue: 'Mark Induction Completed',
+                        })}
+                  </Button>
+                </div>
+              );
+            })()
           ) : null}
         </div>
       ) : null}

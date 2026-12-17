@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { CarrierStatementsAndRctiPanel } from '@/components/ato-exports-panel';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -405,7 +406,7 @@ export function CarrierEarningsPage() {
                 })}
               </span>
               <span className="font-semibold text-sky-700">
-                {t('finance.sender.inEscrowStatus', { defaultValue: 'In escrow' })}
+                {t('finance.sender.inEscrowStatus', { defaultValue: 'Payment Held' })}
               </span>
             </div>
           </div>
@@ -413,6 +414,7 @@ export function CarrierEarningsPage() {
       ) : null}
 
       {/* ─── Settlement Policy Banner ─── */}
+      <CarrierStatementsAndRctiPanel />
       <div className="rounded-clox-md border border-clox-border bg-clox-surface p-5 shadow-clox-1">
         <h3 className="font-display text-sm font-bold text-clox-ink">
           {t('finance.carrier.howItWorksTitle', {

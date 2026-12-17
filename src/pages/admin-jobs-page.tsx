@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { RevealCarrierButton } from '@/components/reveal-carrier-button';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -595,6 +596,7 @@ export function AdminJobsPage() {
                   >
                     {t('adminJobs.view')}
                   </Link>
+                  {job.assignment ? <RevealCarrierButton jobId={job.id} /> : null}
                   <Button
                     type="button"
                     variant="warn"

@@ -50,6 +50,10 @@ interface FormData {
   perKmGuidanceMaxDollars: string;
   hourlyGuidanceMinDollars: string;
   hourlyGuidanceMaxDollars: string;
+  /** Optional per-class waiting/detention overrides (blank = use global Platform Settings). */
+  freeWaitPickupMinutes: string;
+  freeWaitDropMinutes: string;
+  waitingRateDollarsPerMin: string;
 }
 
 const INITIAL_FORM: FormData = {
@@ -72,6 +76,9 @@ const INITIAL_FORM: FormData = {
   perKmGuidanceMaxDollars: '3.00',
   hourlyGuidanceMinDollars: '70.00',
   hourlyGuidanceMaxDollars: '100.00',
+  freeWaitPickupMinutes: '',
+  freeWaitDropMinutes: '',
+  waitingRateDollarsPerMin: '',
 };
 
 function centsToDollars(cents: number | null | undefined, fallback: string): string {
@@ -85,6 +92,22 @@ function dollarsToCents(value: string): number | null {
   return Math.round(n * 100);
 }
 
+function optionalPositiveInt(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const n = Number(trimmed);
+  if (!Number.isFinite(n) || n < 1) return null;
+  return Math.round(n);
+}
+
+function optionalNonNegativeCents(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const n = Number(trimmed);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.round(n * 100);
+}
+
 function formRatesToApi(form: FormData) {
   return {
     perKmRateCents: dollarsToCents(form.perKmRateDollars),
@@ -95,6 +118,9 @@ function formRatesToApi(form: FormData) {
     perKmGuidanceMaxCents: dollarsToCents(form.perKmGuidanceMaxDollars),
     hourlyGuidanceMinCents: dollarsToCents(form.hourlyGuidanceMinDollars),
     hourlyGuidanceMaxCents: dollarsToCents(form.hourlyGuidanceMaxDollars),
+    freeWaitPickupMinutes: optionalPositiveInt(form.freeWaitPickupMinutes),
+    freeWaitDropMinutes: optionalPositiveInt(form.freeWaitDropMinutes),
+    waitingCentsPerMinuteIncGst: optionalNonNegativeCents(form.waitingRateDollarsPerMin),
   };
 }
 
@@ -129,8 +155,13 @@ export function AdminVehicleClassesPage() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: Partial<FormData> }) =>
-      updateAdminVehicleClass(id, data),
+    mutationFn: ({
+      id,
+      data,
+    }: {
+      id: string;
+      data: Parameters<typeof updateAdminVehicleClass>[1];
+    }) => updateAdminVehicleClass(id, data),
     onSuccess: async () => {
       toast.success(t('adminVehicleClasses.updateSuccess', { defaultValue: 'Vehicle class updated successfully' }));
       setModalMode(null);
@@ -231,6 +262,14 @@ export function AdminVehicleClassesPage() {
         item.hourlyGuidanceMaxCents,
         INITIAL_FORM.hourlyGuidanceMaxDollars,
       ),
+      freeWaitPickupMinutes:
+        item.freeWaitPickupMinutes != null ? String(item.freeWaitPickupMinutes) : '',
+      freeWaitDropMinutes:
+        item.freeWaitDropMinutes != null ? String(item.freeWaitDropMinutes) : '',
+      waitingRateDollarsPerMin:
+        item.waitingCentsPerMinuteIncGst != null
+          ? (item.waitingCentsPerMinuteIncGst / 100).toFixed(2)
+          : '',
     });
     setFormError(null);
     setModalMode('EDIT');
@@ -243,6 +282,41 @@ export function AdminVehicleClassesPage() {
     if (!formValues.name.trim()) {
       setFormError(t('adminVehicleClasses.errNameRequired', { defaultValue: 'Display name is required.' }));
       return;
+    }
+
+    const validateWaitMinutes = (raw: string, label: string): string | null => {
+      const trimmed = raw.trim();
+      if (!trimmed) return null;
+      const n = Number(trimmed);
+      if (!Number.isInteger(n) || n < 1 || n > 240) {
+        return `${label} must be a whole number between 1 and 240 minutes (or leave blank for global default).`;
+      }
+      return null;
+    };
+    const pickupWaitErr = validateWaitMinutes(
+      formValues.freeWaitPickupMinutes,
+      'Free wait at pickup',
+    );
+    if (pickupWaitErr) {
+      setFormError(pickupWaitErr);
+      return;
+    }
+    const dropWaitErr = validateWaitMinutes(
+      formValues.freeWaitDropMinutes,
+      'Free wait at drop-off',
+    );
+    if (dropWaitErr) {
+      setFormError(dropWaitErr);
+      return;
+    }
+    if (formValues.waitingRateDollarsPerMin.trim()) {
+      const rate = Number(formValues.waitingRateDollarsPerMin.trim());
+      if (!Number.isFinite(rate) || rate < 0 || rate > 500) {
+        setFormError(
+          'Waiting rate must be between $0.00 and $500.00 per minute (or leave blank for global default).',
+        );
+        return;
+      }
     }
 
     if (modalMode === 'CREATE') {
@@ -270,10 +344,18 @@ export function AdminVehicleClassesPage() {
       });
       if (!ok) return;
 
-      const { perKmRateDollars: _a, hourlyRateDollars: _b, perKmMinBaseDollars: _c, hourlyMinBaseDollars: _d, perKmGuidanceMinDollars: _e, perKmGuidanceMaxDollars: _f, hourlyGuidanceMinDollars: _g, hourlyGuidanceMaxDollars: _h, ...rest } = formValues;
       createMutation.mutate({
-        ...rest,
         code: codeClean,
+        name: formValues.name,
+        rank: Number(formValues.rank),
+        maxChargeableWeightKg: Number(formValues.maxChargeableWeightKg),
+        maxLengthCm: Number(formValues.maxLengthCm),
+        maxWidthCm: Number(formValues.maxWidthCm),
+        maxHeightCm: Number(formValues.maxHeightCm),
+        minLicenceClass: formValues.minLicenceClass,
+        suggestedGvmKg: Number(formValues.suggestedGvmKg),
+        suggestedTareKg: Number(formValues.suggestedTareKg),
+        isActive: formValues.isActive,
         ...formRatesToApi(formValues),
       });
     } else if (modalMode === 'EDIT' && selectedClass) {
@@ -481,13 +563,28 @@ export function AdminVehicleClassesPage() {
                 </span>
               </td>
               <td className="px-4 py-3 text-right font-mono tabular-nums text-xs text-clox-ink whitespace-nowrap">
-                {cls.perKmRateCents != null
-                  ? `$${(cls.perKmRateCents / 100).toFixed(2)}`
-                  : '—'}{' '}
-                ·{' '}
-                {cls.hourlyRateCents != null
-                  ? `$${(cls.hourlyRateCents / 100).toFixed(2)}`
-                  : '—'}
+                <div>
+                  {cls.perKmRateCents != null
+                    ? `$${(cls.perKmRateCents / 100).toFixed(2)}`
+                    : '—'}{' '}
+                  ·{' '}
+                  {cls.hourlyRateCents != null
+                    ? `$${(cls.hourlyRateCents / 100).toFixed(2)}`
+                    : '—'}
+                </div>
+                {(cls.freeWaitPickupMinutes != null ||
+                  cls.freeWaitDropMinutes != null ||
+                  cls.waitingCentsPerMinuteIncGst != null) && (
+                  <div className="mt-0.5 text-[11px] font-sans text-clox-mute">
+                    Wait:{' '}
+                    {cls.freeWaitPickupMinutes != null ? `${cls.freeWaitPickupMinutes}m` : 'Global'}
+                    {' / '}
+                    {cls.freeWaitDropMinutes != null ? `${cls.freeWaitDropMinutes}m` : 'Global'}
+                    {cls.waitingCentsPerMinuteIncGst != null
+                      ? ` · $${(cls.waitingCentsPerMinuteIncGst / 100).toFixed(2)}/m`
+                      : ''}
+                  </div>
+                )}
               </td>
               <td className="px-4 py-3 text-right font-mono tabular-nums text-xs text-clox-mute">
                 {cls.suggestedGvmKg.toLocaleString()} / {cls.suggestedTareKg.toLocaleString()} kg
@@ -812,6 +909,65 @@ export function AdminVehicleClassesPage() {
                     inputMode="decimal"
                     onChange={(e) =>
                       setFormValues((prev) => ({ ...prev, hourlyGuidanceMaxDollars: e.target.value }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-clox-md border border-clox-border bg-clox-surface-alt/50 p-4 space-y-3">
+                <div>
+                  <h4 className="text-xs font-semibold uppercase tracking-wide text-clox-ink">
+                    {t('adminVehicleClasses.waitingOverridesTitle', {
+                      defaultValue: 'Waiting & Detention Overrides (Optional)',
+                    })}
+                  </h4>
+                  <p className="mt-0.5 text-[11px] text-clox-mute">
+                    {t('adminVehicleClasses.waitingOverridesHint', {
+                      defaultValue:
+                        'Leave blank to use global Platform Settings defaults (e.g. 30 min pickup, 60 min drop-off, $1.00/min). Override for heavy classes like Semi or B-Double.',
+                    })}
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <Field
+                    label={t('adminVehicleClasses.freeWaitPickupLabel', {
+                      defaultValue: 'Free pickup (mins)',
+                    })}
+                    placeholder="Global default"
+                    value={formValues.freeWaitPickupMinutes}
+                    inputMode="numeric"
+                    onChange={(e) =>
+                      setFormValues((prev) => ({ ...prev, freeWaitPickupMinutes: e.target.value }))
+                    }
+                  />
+                  <Field
+                    label={t('adminVehicleClasses.freeWaitDropLabel', {
+                      defaultValue: 'Free drop-off (mins)',
+                    })}
+                    placeholder="Global default"
+                    value={formValues.freeWaitDropMinutes}
+                    inputMode="numeric"
+                    onChange={(e) =>
+                      setFormValues((prev) => ({ ...prev, freeWaitDropMinutes: e.target.value }))
+                    }
+                  />
+                  <Field
+                    label={t('adminVehicleClasses.waitingRateLabel', {
+                      defaultValue: 'Waiting rate ($/min inc GST)',
+                    })}
+                    placeholder="Global default"
+                    hint={
+                      formValues.waitingRateDollarsPerMin.trim()
+                        ? `$${(Math.max(0, Number(formValues.waitingRateDollarsPerMin) || 0) * 60).toFixed(2)}/hr inc GST`
+                        : undefined
+                    }
+                    value={formValues.waitingRateDollarsPerMin}
+                    inputMode="decimal"
+                    onChange={(e) =>
+                      setFormValues((prev) => ({
+                        ...prev,
+                        waitingRateDollarsPerMin: e.target.value,
+                      }))
                     }
                   />
                 </div>

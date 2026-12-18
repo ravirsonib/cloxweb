@@ -23,8 +23,11 @@ function SenderPaymentElementInner({ onPaymentMethodReady, submitting }: InnerPr
     setError(null);
     setBusy(true);
     try {
+      const returnUrl = new URL(window.location.href);
+      returnUrl.searchParams.set('setup_return', '1');
       const result = await stripe.confirmSetup({
         elements,
+        confirmParams: { return_url: returnUrl.toString() },
         redirect: 'if_required',
       });
       if (result.error) {

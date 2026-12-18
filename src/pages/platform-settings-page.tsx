@@ -950,7 +950,7 @@ export function PlatformSettingsPage() {
             <p className="text-xs text-clox-mute">
               {t('platformSettings.waitingPolicySubtitle', {
                 defaultValue:
-                  'Free waiting time per stop before automatic per-minute Waiting Surcharges apply (100% carrier-bound, no CLOX platform fee).',
+                  'Free waiting time per stop before automatic per-minute Waiting Surcharges apply (surcharge split follows the platform surcharge policy below).',
               })}
             </p>
           </div>

@@ -42,6 +42,11 @@ function humanizeApiMessage(raw: string): string {
   ) {
     return i18n.t('errors.unsupportedFileType');
   }
+  if (/ThrottlerException|Too Many Requests/i.test(message)) {
+    return i18n.t('errors.tooManyRequests', {
+      defaultValue: 'Too many requests. Please wait a minute and try again.',
+    });
+  }
   if (/Missing file upload|multipart field/i.test(message)) {
     return i18n.t('errors.uploadMissingFile');
   }
@@ -89,6 +94,11 @@ function isUploadRequest(error: AxiosError): boolean {
 export function getErrorDetail(error: unknown): string {
   if (error instanceof ApiError) return humanizeApiMessage(error.detail);
   if (isAxiosError(error)) {
+    if (error.response?.status === 429) {
+      return i18n.t('errors.tooManyRequests', {
+        defaultValue: 'Too many requests. Please wait a minute and try again.',
+      });
+    }
     const data = error.response?.data as ProblemBody | undefined;
     if (typeof data?.detail === 'string') return humanizeApiMessage(data.detail);
     if (typeof data?.message === 'string') return humanizeApiMessage(data.message);

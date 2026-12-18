@@ -425,8 +425,10 @@ export {
 export {
   listSenderSurcharges,
   paySurcharge,
+  syncSurchargePayment,
   waiveSurcharge,
   listCarrierExceptions,
+  type PaySurchargeResult,
   type SurchargeRow,
 } from '@/lib/api/surcharges';
 export {

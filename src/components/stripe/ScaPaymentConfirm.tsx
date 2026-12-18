@@ -28,8 +28,11 @@ function PaymentElementConfirmForm({
     setError(null);
     setBusy(true);
     try {
+      const returnUrl = new URL(window.location.href);
+      returnUrl.searchParams.set('payment_return', '1');
       const result = await stripe.confirmPayment({
         elements,
+        confirmParams: { return_url: returnUrl.toString() },
         redirect: 'if_required',
       });
       if (result.error) {
@@ -127,7 +130,8 @@ export function ScaPaymentConfirm({
   const showPaymentElement =
     useNewCard || stripeStatus !== 'requires_action';
   const isMockClientSecret =
-    clientSecret.startsWith('pi_mock_') || clientSecret.endsWith('_secret_mock');
+    import.meta.env.DEV &&
+    (clientSecret.startsWith('pi_mock_') || clientSecret.endsWith('_secret_mock'));
   const isValidStripeClientSecret = /^pi_[A-Za-z0-9]+_secret_[A-Za-z0-9]+$/.test(
     clientSecret,
   );

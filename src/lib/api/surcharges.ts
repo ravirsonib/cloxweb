@@ -18,8 +18,19 @@ export function listSenderSurcharges() {
   return http.get<SurchargeRow[]>('/payments/surcharges').then((r) => r.data);
 }
 
+export type PaySurchargeResult = SurchargeRow & {
+  clientSecret?: string | null;
+  publishableKey?: string;
+  stripeStatus?: string;
+  mock?: boolean;
+};
+
 export function paySurcharge(id: string) {
-  return http.post(`/payments/surcharges/${id}/pay`).then((r) => r.data);
+  return http.post<PaySurchargeResult>(`/payments/surcharges/${id}/pay`).then((r) => r.data);
+}
+
+export function syncSurchargePayment(id: string) {
+  return http.post<SurchargeRow>(`/payments/surcharges/${id}/sync`).then((r) => r.data);
 }
 
 export function waiveSurcharge(id: string) {

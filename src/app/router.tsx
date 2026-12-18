@@ -46,6 +46,10 @@ import { OpsTeamDetailPage, OpsTeamPage } from '@/pages/ops-team-page';
 import { DriverTripsPage, DriverTripDetailPage } from '@/pages/driver-trips-page';
 import { DriverSchedulePage } from '@/pages/driver-schedule-page';
 import { DriverEwdPage } from '@/pages/driver-ewd-page';
+import { DriverGetAppPage } from '@/pages/driver-get-app-page';
+import { isDriverMobileAppOnly } from '@/lib/driver-mobile-handoff';
+import { useQuery } from '@tanstack/react-query';
+import { getDriverOnboarding } from '@/lib/api';
 import { SenderTrackPage } from '@/pages/sender-track-page';
 import { SenderRegisterPage } from '@/pages/sender-register-page';
 import { GuestJobPage } from '@/pages/guest-job-page';
@@ -121,6 +125,35 @@ function OpsOnly({ children }: { children: ReactNode }) {
   return children;
 }
 
+/**
+ * Non-destructive Driver mobile-app handoff gate:
+ * When VITE_DRIVER_MOBILE_APP_ONLY=true, onboarded drivers are guided to /driver/get-app
+ * while un-onboarded drivers can still complete /driver/onboarding on web.
+ * Flip VITE_DRIVER_MOBILE_APP_ONLY=false to restore full driver web functionality instantly.
+ */
+function DriverWebGate({ children }: { children: ReactNode }) {
+  const role = useAuthStore((s) => s.role);
+  const mobileOnly = role === AppRole.DRIVER && isDriverMobileAppOnly();
+  const onboarding = useQuery({
+    queryKey: ['driver', 'onboarding'],
+    queryFn: () => getDriverOnboarding(),
+    enabled: mobileOnly,
+    staleTime: 60_000,
+  });
+
+  if (!mobileOnly) {
+    return children;
+  }
+  if (onboarding.isLoading) {
+    return <AppBootScreen />;
+  }
+  // Fail safe to /driver/onboarding if onboarding check errors or is incomplete (never falsely claim "Registration Complete").
+  if (onboarding.isError || !onboarding.data || onboarding.data.step !== 'complete') {
+    return <Navigate to="/driver/onboarding" replace />;
+  }
+  return <Navigate to="/driver/get-app" replace />;
+}
+
 function LegacyCustomerDetailRedirect() {
   const { id } = useParams();
   return <Navigate to={id ? `/customers/${id}` : '/customers?type=CARRIER'} replace />;
@@ -155,7 +188,14 @@ export function AppRouter() {
       <Route path="/driver/invite/:token" element={<DriverInvitePage />} />
       <Route path="/admin/invite/:token" element={<AdminInvitePage />} />
       <Route element={<ProtectedShell />}>
-        <Route path="/" element={<HomePage />} />
+        <Route
+          path="/"
+          element={
+            <DriverWebGate>
+              <HomePage />
+            </DriverWebGate>
+          }
+        />
         <Route
           path="/leads"
           element={
@@ -455,10 +495,20 @@ export function AppRouter() {
           }
         />
         <Route
+          path="/driver/get-app"
+          element={
+            <RequireRoles roles={[AppRole.DRIVER]}>
+              <DriverGetAppPage />
+            </RequireRoles>
+          }
+        />
+        <Route
           path="/trips"
           element={
             <RequireRoles roles={[AppRole.DRIVER]}>
-              <DriverTripsPage />
+              <DriverWebGate>
+                <DriverTripsPage />
+              </DriverWebGate>
             </RequireRoles>
           }
         />
@@ -466,7 +516,9 @@ export function AppRouter() {
           path="/trips/:tripId"
           element={
             <RequireRoles roles={[AppRole.DRIVER]}>
-              <DriverTripDetailPage />
+              <DriverWebGate>
+                <DriverTripDetailPage />
+              </DriverWebGate>
             </RequireRoles>
           }
         />
@@ -474,7 +526,9 @@ export function AppRouter() {
           path="/driver/schedule"
           element={
             <RequireRoles roles={[AppRole.DRIVER]}>
-              <DriverSchedulePage />
+              <DriverWebGate>
+                <DriverSchedulePage />
+              </DriverWebGate>
             </RequireRoles>
           }
         />
@@ -482,7 +536,9 @@ export function AppRouter() {
           path="/driver/ewd"
           element={
             <RequireRoles roles={[AppRole.DRIVER]}>
-              <DriverEwdPage />
+              <DriverWebGate>
+                <DriverEwdPage />
+              </DriverWebGate>
             </RequireRoles>
           }
         />

@@ -24,6 +24,7 @@ import { Button, RefCodeBadge, RoleBadge, useConfirm } from '@/components/ui';
 import { getIdentityMe, logout } from '@/lib/api';
 import { markIntentionalLogoutRedirect } from '@/lib/auth-session';
 import { cn } from '@/lib/cn';
+import { isDriverMobileAppOnly } from '@/lib/driver-mobile-handoff';
 import { DRIVER_DOCS_ICON, navIconForPath } from '@/lib/nav-icons';
 import {
   isCabTheme,
@@ -616,25 +617,43 @@ function DriverCabShell({ children }: { children?: ReactNode }) {
       */}
       <main className="cab-main">
         <div className="cab-main-inner space-y-3">
-          <EwdStatusStrip />
+          {!isDriverMobileAppOnly() ? <EwdStatusStrip /> : null}
           <PageErrorBoundary>{children ?? <Outlet />}</PageErrorBoundary>
         </div>
       </main>
 
       <nav className="cab-tabbar" aria-label={t('nav.main')}>
-        <CabTab to="/" end label={t('nav.cabHome')} icon={navIconForPath('/')} />
-        <CabTab to="/trips" label={t('nav.cabTrips')} icon={navIconForPath('/trips')} />
-        <CabTab
-          to="/driver/ewd"
-          label={t('nav.cabEwd', { defaultValue: 'Diary' })}
-          icon={navIconForPath('/driver/ewd')}
-        />
-        <CabTab
-          to="/driver/schedule"
-          label={t('nav.cabSchedule', { defaultValue: 'Roster' })}
-          icon={navIconForPath('/driver/schedule')}
-        />
-        <CabTab to="/account" label={t('nav.cabAccount')} icon={navIconForPath('/account')} />
+        {isDriverMobileAppOnly() ? (
+          <>
+            <CabTab
+              to="/driver/get-app"
+              label={t('nav.cabMobileApp', { defaultValue: 'Driver App' })}
+              icon={navIconForPath('/trips')}
+            />
+            <CabTab
+              to="/driver/onboarding"
+              label={t('nav.cabOnboarding', { defaultValue: 'Profile' })}
+              icon={navIconForPath('/')}
+            />
+            <CabTab to="/account" label={t('nav.cabAccount')} icon={navIconForPath('/account')} />
+          </>
+        ) : (
+          <>
+            <CabTab to="/" end label={t('nav.cabHome')} icon={navIconForPath('/')} />
+            <CabTab to="/trips" label={t('nav.cabTrips')} icon={navIconForPath('/trips')} />
+            <CabTab
+              to="/driver/ewd"
+              label={t('nav.cabEwd', { defaultValue: 'Diary' })}
+              icon={navIconForPath('/driver/ewd')}
+            />
+            <CabTab
+              to="/driver/schedule"
+              label={t('nav.cabSchedule', { defaultValue: 'Roster' })}
+              icon={navIconForPath('/driver/schedule')}
+            />
+            <CabTab to="/account" label={t('nav.cabAccount')} icon={navIconForPath('/account')} />
+          </>
+        )}
       </nav>
     </div>
   );

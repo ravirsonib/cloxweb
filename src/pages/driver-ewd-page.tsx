@@ -131,9 +131,13 @@ export function DriverEwdPage() {
 
   const signMut = useMutation({
     mutationFn: () => {
+      // Never fall back to UTC date (QA-UX-07): AU drivers signing at 09:00 AEDT would sign yesterday's sheet.
+      const auToday = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Australia/Melbourne',
+      }).format(new Date());
       const date = sheetQuery.data?.date
         ? dateIsoFromSheetDate(String(sheetQuery.data.date))
-        : new Date().toISOString().slice(0, 10);
+        : auToday;
       return signEwdDailySheet({ date, signature: signature.trim() });
     },
     onSuccess: async () => {

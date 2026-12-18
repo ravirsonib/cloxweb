@@ -7,8 +7,10 @@ import {
   getErrorDetail,
   listSenderSurcharges,
   paySurcharge,
+  syncSurchargePayment,
   waiveSurcharge,
 } from '@/lib/api';
+import { ScaPaymentConfirm } from '@/components/stripe/ScaPaymentConfirm';
 import {
   Button,
   DataCard,
@@ -55,14 +57,32 @@ export function SurchargesPage() {
     enabled: canAccess,
   });
 
+  const [scaChallenge, setScaChallenge] = useState<{
+    surchargeId: string;
+    clientSecret: string;
+    publishableKey: string;
+    stripeStatus?: string;
+    amountIncGstCents?: number;
+  } | null>(null);
+
   const pay = useMutation({
     mutationFn: (id: string) => paySurcharge(id),
-    onSuccess: async (res: { stripeStatus?: string; status?: string } | undefined) => {
+    onSuccess: async (res, surchargeId) => {
       await qc.invalidateQueries({ queryKey: ['payments', 'surcharges'] });
       const needsAction =
         res?.stripeStatus === 'requires_action' ||
         res?.stripeStatus === 'requires_payment_method' ||
         res?.status === 'PENDING_PAYMENT';
+      if (needsAction && res?.clientSecret) {
+        setScaChallenge({
+          surchargeId,
+          clientSecret: res.clientSecret,
+          publishableKey: res.publishableKey ?? '',
+          stripeStatus: res.stripeStatus,
+          amountIncGstCents: res.amountIncGstCents,
+        });
+        return;
+      }
       if (needsAction) {
         toast.error(
           t('surcharges.payActionRequired', {
@@ -298,6 +318,24 @@ export function SurchargesPage() {
           />
         </div>
       </Modal>
+      {scaChallenge ? (
+        <ScaPaymentConfirm
+          clientSecret={scaChallenge.clientSecret}
+          publishableKey={scaChallenge.publishableKey}
+          stripeStatus={scaChallenge.stripeStatus}
+          amountIncGstCents={scaChallenge.amountIncGstCents}
+          onSucceeded={async () => {
+            try {
+              await syncSurchargePayment(scaChallenge.surchargeId);
+              toast.success(t('surcharges.paySuccess'));
+              await qc.invalidateQueries({ queryKey: ['payments', 'surcharges'] });
+            } finally {
+              setScaChallenge(null);
+            }
+          }}
+          onCancel={() => setScaChallenge(null)}
+        />
+      ) : null}
     </div>
   );
 }

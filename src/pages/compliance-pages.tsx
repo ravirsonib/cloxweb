@@ -695,9 +695,20 @@ export function ComplianceCasePage({ caseId }: { caseId: string }) {
       {c.abrAssist ? (
         <div className="clox-card mt-4 p-4 text-sm">
           <p className="font-semibold text-clox-ink">{t('compliance.abrTitle')}</p>
-          <p className="mt-1 text-clox-mute">{c.abrAssist.message}</p>
+          <p className="mt-1 text-clox-mute">
+            {/ABR_GUID/i.test(c.abrAssist.message ?? '')
+              ? t('compliance.abrNotConfigured', {
+                  defaultValue: 'Automated ABR lookup is not configured in this environment — verify ABN manually on abr.business.gov.au.',
+                })
+              : c.abrAssist.message}
+          </p>
           <p className="mt-1 text-xs text-clox-faint">
-            active={String(c.abrAssist.active)} · {c.abrAssist.entityName ?? t('dash')}
+            {c.abrAssist.active === true
+              ? t('compliance.abrStatusActive', { defaultValue: 'ABN Active' })
+              : c.abrAssist.active === false
+                ? t('compliance.abrStatusInactive', { defaultValue: 'ABN Inactive' })
+                : t('compliance.abrStatusUnavailable', { defaultValue: 'Status unavailable' })}{' '}
+            · {c.abrAssist.entityName ?? t('dash')}
           </p>
         </div>
       ) : null}

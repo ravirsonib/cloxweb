@@ -27,6 +27,7 @@ import {
 } from '@/components/ui';
 import { LoadingBlock } from '@/components/status-blocks';
 import { driverScopeShortLabel, driverScopeTone, normalizeDriverScope } from '@/lib/driver-scope';
+import { isDriverMobileAppOnly } from '@/lib/driver-mobile-handoff';
 import { formatCalendarDate, minDateInputValue } from '@/lib/datetime';
 import {
   AU_STATES,
@@ -210,9 +211,15 @@ export function DriverOnboardingPage() {
             </ul>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Link to="/trips" className="clox-btn clox-btn-cta inline-flex">
-              {t('driverOnboarding.goToTrips')}
-            </Link>
+            {isDriverMobileAppOnly() ? (
+              <Link to="/driver/get-app" className="clox-btn clox-btn-cta inline-flex">
+                {t('driverOnboarding.openDriverApp', { defaultValue: 'Open CLOX Driver App' })}
+              </Link>
+            ) : (
+              <Link to="/trips" className="clox-btn clox-btn-cta inline-flex">
+                {t('driverOnboarding.goToTrips')}
+              </Link>
+            )}
             <Button
               type="button"
               variant="secondary"

@@ -95,9 +95,31 @@ export function applyAuthTokensToStore(tokens: AuthTokens) {
   });
 }
 
+function purgeScopedLocalStorage() {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('clox.trip.')) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      localStorage.removeItem(key);
+    }
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem('clox.driver.webBypass');
+    }
+  } catch {
+    // ignore storage access errors
+  }
+}
+
 /** Drop local (+ server) session so email deep-links can sign in as the intended role. */
 export async function clearBrowserSession() {
   const { accessToken, refreshToken, clearSession } = useAuthStore.getState();
+  purgeScopedLocalStorage();
   if (!accessToken && !refreshToken) {
     clearSession();
     return;
@@ -114,6 +136,7 @@ export async function clearBrowserSession() {
   } catch {
     // still clear local session
   }
+  purgeScopedLocalStorage();
   clearSession();
 }
 

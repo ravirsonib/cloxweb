@@ -108,7 +108,19 @@ async function refreshAccessToken(): Promise<string | null> {
 
 function queueRefresh(): Promise<string | null> {
   if (!refreshPromise) {
-    refreshPromise = refreshAccessToken().finally(() => {
+    const run = async (): Promise<string | null> => {
+      // Coordinate rotating refresh token across open tabs via Web Locks API (QA-UX-04).
+      if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+        return navigator.locks.request('clox-auth-refresh', async () => {
+          const before = useAuthStore.getState().refreshToken;
+          const adopted = before ? adoptPersistedSessionIfNewer(before) : null;
+          if (adopted) return adopted;
+          return refreshAccessToken();
+        });
+      }
+      return refreshAccessToken();
+    };
+    refreshPromise = run().finally(() => {
       refreshPromise = null;
     });
   }
@@ -126,7 +138,14 @@ http.interceptors.request.use((config) => {
 
   config.headers.set('Accept-Language', locale);
   config.headers.set('X-Client-App', 'clox-admin');
-  config.headers.set('X-Request-Id', crypto.randomUUID());
+  const reqId = crypto.randomUUID();
+  config.headers.set('X-Request-Id', reqId);
+  if (
+    config.method?.toUpperCase() === 'POST' &&
+    !config.headers.get('Idempotency-Key')
+  ) {
+    config.headers.set('Idempotency-Key', reqId);
+  }
 
   if (accessToken) {
     config.headers.set('Authorization', `Bearer ${accessToken}`);

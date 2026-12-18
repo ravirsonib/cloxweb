@@ -38,9 +38,11 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const descId = useId();
   const confirmBtnRef = useRef<HTMLButtonElement>(null);
   const cancelBtnRef = useRef<HTMLButtonElement>(null);
+  const settledRef = useRef(false);
 
   const confirm = useCallback((options: ConfirmOptions) => {
     return new Promise<boolean>((resolve) => {
+      settledRef.current = false;
       setState((prev) => {
         prev?.resolve(false);
         return { ...options, resolve };
@@ -49,6 +51,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const close = useCallback((value: boolean) => {
+    if (settledRef.current) return;
+    settledRef.current = true;
     setState((prev) => {
       prev?.resolve(value);
       return null;

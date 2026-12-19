@@ -732,6 +732,13 @@ export function JobDetailPage() {
                           {[s.receiverName, s.receiverEmail].filter(Boolean).join(' · ')}
                         </span>
                       ) : null}
+                      {s.pickupContactName || s.pickupContactEmail || s.pickupContactPhone ? (
+                        <span className="text-xs text-clox-faint">
+                          {[s.pickupContactName, s.pickupContactEmail, s.pickupContactPhone]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      ) : null}
                     </li>
                   );
                 })}

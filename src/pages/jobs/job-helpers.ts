@@ -212,6 +212,9 @@ export type ExtraPickupStopForm = {
   state: string;
   postcode: string;
   weightKg?: number;
+  pickupContactName?: string;
+  pickupContactEmail?: string;
+  pickupContactPhone?: string;
 };
 
 export type ExtraDropoffStopForm = {
@@ -237,6 +240,9 @@ export type JobCreateForm = {
   pickupState: string;
   pickupPostcode: string;
   pickupWeightKg: number;
+  pickupContactName?: string;
+  pickupContactEmail?: string;
+  pickupContactPhone?: string;
   extraPickups: ExtraPickupStopForm[];
   dropoffAddressLine: string;
   dropoffSuburb: string;
@@ -338,7 +344,17 @@ export function buildStopsFromForm(
     | 'receiverName'
     | 'receiverEmail'
   > &
-    Partial<Pick<JobCreateForm, 'deadWeightKg' | 'siteInductionUrl' | 'dropoffInductionUrl'>>,
+    Partial<
+      Pick<
+        JobCreateForm,
+        | 'deadWeightKg'
+        | 'siteInductionUrl'
+        | 'dropoffInductionUrl'
+        | 'pickupContactName'
+        | 'pickupContactEmail'
+        | 'pickupContactPhone'
+      >
+    >,
   coordsMap?: StopCoordsMap,
 ) {
   const pickupState = values.pickupState?.trim() || 'VIC';
@@ -364,6 +380,9 @@ export function buildStopsFromForm(
     lng: number;
     receiverName?: string;
     receiverEmail?: string;
+    pickupContactName?: string;
+    pickupContactEmail?: string;
+    pickupContactPhone?: string;
     siteInductionUrl?: string;
   }> = [
     {
@@ -375,6 +394,15 @@ export function buildStopsFromForm(
       postcode: pickupPostcode,
       lat: pickupCoords.lat,
       lng: pickupCoords.lng,
+      ...(values.pickupContactName?.trim()
+        ? { pickupContactName: values.pickupContactName.trim() }
+        : {}),
+      ...(values.pickupContactEmail?.trim()
+        ? { pickupContactEmail: values.pickupContactEmail.trim() }
+        : {}),
+      ...(values.pickupContactPhone?.trim()
+        ? { pickupContactPhone: values.pickupContactPhone.trim() }
+        : {}),
       ...(values.dropoffInductionUrl?.trim() && values.siteInductionUrl?.trim()
         ? { siteInductionUrl: values.siteInductionUrl.trim() }
         : {}),
@@ -399,6 +427,15 @@ export function buildStopsFromForm(
         postcode: pPostcode,
         lat: Number(pCoords.lat.toFixed(5)),
         lng: Number(pCoords.lng.toFixed(5)),
+        ...(p.pickupContactName?.trim()
+          ? { pickupContactName: p.pickupContactName.trim() }
+          : {}),
+        ...(p.pickupContactEmail?.trim()
+          ? { pickupContactEmail: p.pickupContactEmail.trim() }
+          : {}),
+        ...(p.pickupContactPhone?.trim()
+          ? { pickupContactPhone: p.pickupContactPhone.trim() }
+          : {}),
       });
     });
   }

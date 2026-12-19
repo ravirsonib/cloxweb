@@ -19,6 +19,7 @@ export function JobReceiverForm({ jobId, job }: { jobId: string; job: JobSummary
   const qc = useQueryClient();
 
   const dropoffs = (job.stops ?? []).filter((s) => s.stopType === 'DROPOFF' && s.id);
+  const pickups = (job.stops ?? []).filter((s) => s.stopType === 'PICKUP' && s.id);
   const hasMultiDropoffs = dropoffs.length > 1;
   const [step, setStep] = useState<ReceiverWizardStep>('primary');
 
@@ -76,22 +77,66 @@ export function JobReceiverForm({ jobId, job }: { jobId: string; job: JobSummary
     return initial;
   });
 
+  const [stopPickups, setStopPickups] = useState<
+    Record<string, { pickupContactName: string; pickupContactEmail: string; pickupContactPhone: string }>
+  >(() => {
+    const initial: Record<
+      string,
+      { pickupContactName: string; pickupContactEmail: string; pickupContactPhone: string }
+    > = {};
+    for (const s of pickups) {
+      if (!s.id) continue;
+      initial[s.id] = {
+        pickupContactName: s.pickupContactName || '',
+        pickupContactEmail: s.pickupContactEmail || '',
+        pickupContactPhone: s.pickupContactPhone || '',
+      };
+    }
+    return initial;
+  });
+
   const mutation = useMutation({
-    mutationFn: (values: ReceiverForm) =>
-      updateJobReceiver(jobId, {
+    mutationFn: (values: ReceiverForm) => {
+      const dropoffPatches = dropoffs
+        .filter((s): s is typeof s & { id: string } => Boolean(s.id))
+        .map((s) => ({
+          id: s.id,
+          receiverName: stopReceivers[s.id]?.receiverName?.trim() || null,
+          receiverEmail: stopReceivers[s.id]?.receiverEmail?.trim() || null,
+        }));
+      // Only include PICKUP stop patches when actually changed (avoids touching already-completed pickups).
+      const pickupPatches = pickups
+        .filter((s): s is typeof s & { id: string } => Boolean(s.id))
+        .flatMap((s) => {
+          const cur = stopPickups[s.id];
+          if (!cur) return [];
+          const nextName = cur.pickupContactName.trim() || null;
+          const nextEmail = cur.pickupContactEmail.trim() || null;
+          const nextPhone = cur.pickupContactPhone.trim() || null;
+          const changed =
+            nextName !== (s.pickupContactName?.trim() || null) ||
+            nextEmail !== (s.pickupContactEmail?.trim() || null) ||
+            nextPhone !== (s.pickupContactPhone?.trim() || null);
+          return changed
+            ? [
+                {
+                  id: s.id,
+                  pickupContactName: nextName,
+                  pickupContactEmail: nextEmail,
+                  pickupContactPhone: nextPhone,
+                },
+              ]
+            : [];
+        });
+      return updateJobReceiver(jobId, {
         receiverName: values.receiverName.trim(),
         receiverEmail: values.receiverEmail.trim(),
         receiverPhone: values.receiverPhone.trim(),
         receiverAltEmail: values.receiverAltEmail?.trim() || null,
         receiverAltPhone: values.receiverAltPhone?.trim() || null,
-        stops: dropoffs
-          .filter((s): s is typeof s & { id: string } => Boolean(s.id))
-          .map((s) => ({
-            id: s.id,
-            receiverName: stopReceivers[s.id]?.receiverName?.trim() || null,
-            receiverEmail: stopReceivers[s.id]?.receiverEmail?.trim() || null,
-          })),
-      }),
+        stops: [...dropoffPatches, ...pickupPatches],
+      });
+    },
     onSuccess: async () => {
       toast.success(t('jobs.receiverUpdated'));
       await qc.invalidateQueries({ queryKey: ['jobs', jobId] });
@@ -173,6 +218,76 @@ export function JobReceiverForm({ jobId, job }: { jobId: string; job: JobSummary
           {...form.register('receiverAltPhone')}
         />
       </div>
+      {pickups.length > 0 ? (
+        <div className="mt-4 space-y-3 border-t border-clox-border-soft pt-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-clox-mute">
+            {t('jobs.pickupContactOptionalTitle', {
+              defaultValue: 'Third-party warehouse / pickup contacts (optional)',
+            })}
+          </p>
+          {pickups.map((s) =>
+            s.id ? (
+              <div
+                key={s.id}
+                className="rounded-clox-md border border-clox-border bg-clox-surface-alt p-3"
+              >
+                <p className="mb-2 text-xs font-semibold text-clox-ink">
+                  {t('jobs.pickupStopLabel', {
+                    defaultValue: 'Pickup: {{suburb}}',
+                    suburb: s.suburb ?? `#${s.sequence + 1}`,
+                  })}
+                </p>
+                <div className="grid grid-cols-1 gap-0 sm:grid-cols-3 sm:gap-2">
+                  <Field
+                    label={t('jobs.pickupContactNameLabel', { defaultValue: 'Site contact name' })}
+                    value={stopPickups[s.id]?.pickupContactName ?? ''}
+                    onChange={(e) =>
+                      setStopPickups((prev) => ({
+                        ...prev,
+                        [s.id!]: {
+                          pickupContactName: e.target.value,
+                          pickupContactEmail: prev[s.id!]?.pickupContactEmail ?? '',
+                          pickupContactPhone: prev[s.id!]?.pickupContactPhone ?? '',
+                        },
+                      }))
+                    }
+                  />
+                  <Field
+                    label={t('jobs.pickupContactEmailLabel', { defaultValue: 'Site contact email' })}
+                    type="email"
+                    value={stopPickups[s.id]?.pickupContactEmail ?? ''}
+                    onChange={(e) =>
+                      setStopPickups((prev) => ({
+                        ...prev,
+                        [s.id!]: {
+                          pickupContactName: prev[s.id!]?.pickupContactName ?? '',
+                          pickupContactEmail: e.target.value,
+                          pickupContactPhone: prev[s.id!]?.pickupContactPhone ?? '',
+                        },
+                      }))
+                    }
+                  />
+                  <Field
+                    label={t('jobs.pickupContactPhoneLabel', { defaultValue: 'Site contact phone' })}
+                    type="tel"
+                    value={stopPickups[s.id]?.pickupContactPhone ?? ''}
+                    onChange={(e) =>
+                      setStopPickups((prev) => ({
+                        ...prev,
+                        [s.id!]: {
+                          pickupContactName: prev[s.id!]?.pickupContactName ?? '',
+                          pickupContactEmail: prev[s.id!]?.pickupContactEmail ?? '',
+                          pickupContactPhone: e.target.value,
+                        },
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+            ) : null,
+          )}
+        </div>
+      ) : null}
     </>
   );
 

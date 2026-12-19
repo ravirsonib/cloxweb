@@ -435,6 +435,19 @@ export function JobDraftForm({
         positive: t('validation.weightPositive'),
         max: t('validation.weightMax', { max: MAX_JOB_DEAD_WEIGHT_KG }),
       }),
+      pickupContactName: z.string().trim().optional(),
+      pickupContactEmail: z
+        .string()
+        .trim()
+        .optional()
+        .refine((v) => !v || z.string().email().safeParse(v).success, {
+          message: t('validation.receiverEmailInvalid'),
+        }),
+      pickupContactPhone: optionalPhoneSchema(
+        t('validation.receiverPhoneInvalid', {
+          defaultValue: 'Enter a valid Australian phone number (e.g. 04xx xxx xxx or +61...)',
+        }),
+      ),
       extraPickups: z.array(
         z.object({
           addressLine: z.string().trim(),
@@ -442,6 +455,9 @@ export function JobDraftForm({
           state: z.string().trim(),
           postcode: z.string().trim(),
           weightKg: z.number().positive().max(MAX_JOB_DEAD_WEIGHT_KG).optional(),
+          pickupContactName: z.string().trim().optional(),
+          pickupContactEmail: z.string().trim().optional(),
+          pickupContactPhone: z.string().trim().optional(),
         }),
       ),
       dropoffAddressLine: z
@@ -698,6 +714,16 @@ export function JobDraftForm({
               message: auPostcodeErrorForState(pState),
             });
           }
+          if (
+            p.pickupContactEmail &&
+            !z.string().email().safeParse(p.pickupContactEmail).success
+          ) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['extraPickups', idx, 'pickupContactEmail'],
+              message: t('validation.receiverEmailInvalid'),
+            });
+          }
         });
 
         values.extraDropoffs.forEach((d, idx) => {
@@ -755,6 +781,9 @@ export function JobDraftForm({
       pickupState: senderDefaultState,
       pickupPostcode: initialStopDefaults.pickupPostcode,
       pickupWeightKg: DEFAULT_STOP_WEIGHT_KG,
+      pickupContactName: '',
+      pickupContactEmail: '',
+      pickupContactPhone: '',
       extraPickups: [],
       dropoffAddressLine: initialStopDefaults.dropoffAddressLine,
       dropoffSuburb: initialStopDefaults.dropoffSuburb,
@@ -906,6 +935,9 @@ export function JobDraftForm({
       state: s.state || resolvedPickupState,
       postcode: s.postcode || '',
       weightKg: Number(s.weightKg) > 0 ? Number(s.weightKg) : jobDead,
+      pickupContactName: s.pickupContactName || '',
+      pickupContactEmail: s.pickupContactEmail || '',
+      pickupContactPhone: s.pickupContactPhone || '',
     }));
     const dropoffStops = (existing.data.stops ?? []).filter((s) => s.stopType === 'DROPOFF');
     const drop1 = dropoffStops[0];
@@ -939,6 +971,9 @@ export function JobDraftForm({
       pickupPostcode: pickupStop?.postcode || pickupDefaults.pickupPostcode,
       pickupWeightKg:
         Number(pickupStop?.weightKg) > 0 ? Number(pickupStop?.weightKg) : jobDead,
+      pickupContactName: pickupStop?.pickupContactName || '',
+      pickupContactEmail: pickupStop?.pickupContactEmail || '',
+      pickupContactPhone: pickupStop?.pickupContactPhone || '',
       extraPickups: remainingPickups,
       dropoffAddressLine: drop1?.addressLine || dropoffDefaults.dropoffAddressLine,
       dropoffSuburb: drop1?.suburb || dropoffDefaults.dropoffSuburb,
@@ -1017,6 +1052,9 @@ export function JobDraftForm({
       state: s.state || resolvedPickupState,
       postcode: s.postcode || '',
       weightKg: Number(s.weightKg) > 0 ? Number(s.weightKg) : jobDead,
+      pickupContactName: s.pickupContactName || '',
+      pickupContactEmail: s.pickupContactEmail || '',
+      pickupContactPhone: s.pickupContactPhone || '',
     }));
     const dropoffStops = (src.stops ?? []).filter((s) => s.stopType === 'DROPOFF');
     const drop1 = dropoffStops[0];
@@ -1044,6 +1082,9 @@ export function JobDraftForm({
       pickupState: resolvedPickupState,
       pickupPostcode: pickupStop?.postcode || pickupDefaults.pickupPostcode,
       pickupWeightKg: Number(pickupStop?.weightKg) > 0 ? Number(pickupStop?.weightKg) : jobDead,
+      pickupContactName: pickupStop?.pickupContactName || '',
+      pickupContactEmail: pickupStop?.pickupContactEmail || '',
+      pickupContactPhone: pickupStop?.pickupContactPhone || '',
       extraPickups: remainingPickups,
       dropoffAddressLine: drop1?.addressLine || dropoffDefaults.dropoffAddressLine,
       dropoffSuburb: drop1?.suburb || dropoffDefaults.dropoffSuburb,
@@ -1987,6 +2028,9 @@ export function JobDraftForm({
       pickupState: senderDefaultState,
       pickupPostcode: defaults.pickupPostcode,
       pickupWeightKg: DEFAULT_STOP_WEIGHT_KG,
+      pickupContactName: '',
+      pickupContactEmail: '',
+      pickupContactPhone: '',
       extraPickups: [],
       dropoffAddressLine: defaults.dropoffAddressLine,
       dropoffSuburb: defaults.dropoffSuburb,
@@ -2694,6 +2738,41 @@ export function JobDraftForm({
                   {...form.register('pickupPostcode')}
                 />
               </div>
+              <CollapsibleSection
+                className="mt-3"
+                title={t('jobs.pickupContactOptionalTitle', {
+                  defaultValue: 'Third-party warehouse / pickup contact (optional)',
+                })}
+              >
+                <p className="mb-2 text-xs text-clox-mute">
+                  {t('jobs.pickupContactOptionalHint', {
+                    defaultValue:
+                      'Add a dock/supplier email if another site is loading this truck. They will get pickup-only booking & approaching alerts (no pricing or drop-off details).',
+                  })}
+                </p>
+                <div className="grid grid-cols-1 gap-0 sm:grid-cols-3 sm:gap-2">
+                  <Field
+                    label={t('jobs.pickupContactNameLabel', { defaultValue: 'Site contact name' })}
+                    placeholder={t('jobs.placeholderReceiverName')}
+                    error={form.formState.errors.pickupContactName?.message}
+                    {...form.register('pickupContactName')}
+                  />
+                  <Field
+                    type="email"
+                    label={t('jobs.pickupContactEmailLabel', { defaultValue: 'Site contact email' })}
+                    placeholder={t('jobs.placeholderReceiverEmail')}
+                    error={form.formState.errors.pickupContactEmail?.message}
+                    {...form.register('pickupContactEmail')}
+                  />
+                  <Field
+                    type="tel"
+                    label={t('jobs.pickupContactPhoneLabel', { defaultValue: 'Site contact phone' })}
+                    placeholder={t('jobs.placeholderReceiverPhone', { defaultValue: '+61 400 000 000' })}
+                    error={form.formState.errors.pickupContactPhone?.message}
+                    {...form.register('pickupContactPhone')}
+                  />
+                </div>
+              </CollapsibleSection>
             </div>
 
             <div className="mb-4 space-y-3">
@@ -2852,6 +2931,36 @@ export function JobDraftForm({
                         {...form.register(`extraPickups.${index}.postcode` as const)}
                       />
                     </div>
+                    <div className="mt-3 border-t border-clox-border-soft pt-3">
+                      <p className="mb-2 text-xs text-clox-mute">
+                        {t('jobs.extraPickupContactHint', {
+                          defaultValue:
+                            'Optional warehouse / supplier contact for this pickup (receives pickup-only booking, approaching & arrival alerts).',
+                        })}
+                      </p>
+                      <div className="grid grid-cols-1 gap-0 sm:grid-cols-3 sm:gap-2">
+                        <Field
+                          label={t('jobs.pickupContactNameLabel', { defaultValue: 'Site contact name' })}
+                          placeholder={t('jobs.placeholderReceiverName')}
+                          error={form.formState.errors.extraPickups?.[index]?.pickupContactName?.message}
+                          {...form.register(`extraPickups.${index}.pickupContactName` as const)}
+                        />
+                        <Field
+                          type="email"
+                          label={t('jobs.pickupContactEmailLabel', { defaultValue: 'Site contact email' })}
+                          placeholder={t('jobs.placeholderReceiverEmail')}
+                          error={form.formState.errors.extraPickups?.[index]?.pickupContactEmail?.message}
+                          {...form.register(`extraPickups.${index}.pickupContactEmail` as const)}
+                        />
+                        <Field
+                          type="tel"
+                          label={t('jobs.pickupContactPhoneLabel', { defaultValue: 'Site contact phone' })}
+                          placeholder={t('jobs.placeholderReceiverPhone', { defaultValue: '+61 400 000 000' })}
+                          error={form.formState.errors.extraPickups?.[index]?.pickupContactPhone?.message}
+                          {...form.register(`extraPickups.${index}.pickupContactPhone` as const)}
+                        />
+                      </div>
+                    </div>
                   </div>
                 );
               })}
@@ -2865,6 +2974,9 @@ export function JobDraftForm({
                       suburb: '',
                       state: pickupState || senderDefaultState,
                       postcode: '',
+                      pickupContactName: '',
+                      pickupContactEmail: '',
+                      pickupContactPhone: '',
                     });
                     if (pricingModel !== 'HOURLY') {
                       form.setValue('pricingModel', 'HOURLY', { shouldValidate: true, shouldDirty: true });

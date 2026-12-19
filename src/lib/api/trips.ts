@@ -81,6 +81,7 @@ export type TripSummary = {
     source: 'valhalla';
   } | null;
   etaMinutes?: number | null;
+  totalRemainingEtaMinutes?: number | null;
   distanceKmRemaining?: number | null;
   nextStopId?: string | null;
   stopsProgress?: Array<{
@@ -154,6 +155,7 @@ export type SenderTrack = {
     source: 'valhalla';
   } | null;
   etaMinutes?: number | null;
+  totalRemainingEtaMinutes?: number | null;
   distanceKmRemaining?: number | null;
   nextStopId?: string | null;
   job?: {

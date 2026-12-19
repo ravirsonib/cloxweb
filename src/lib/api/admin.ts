@@ -1146,6 +1146,9 @@ export type AdminJobDetail = AdminJobListItem & {
     receiverName: string | null;
     receiverEmail: string | null;
     receiverPhone?: string | null;
+    pickupContactName?: string | null;
+    pickupContactEmail?: string | null;
+    pickupContactPhone?: string | null;
     notes?: string | null;
     windowStart?: string | null;
     windowEnd?: string | null;

@@ -107,6 +107,7 @@ export function NotificationBell({ className }: { className?: string }) {
     const current = unread.data?.count;
     if (current == null) return;
     if (prevCountRef.current != null && current !== prevCountRef.current) {
+      void qc.invalidateQueries({ queryKey: ['notifications', 'list'] });
       void qc.invalidateQueries({ queryKey: ['carrier', 'vehicles'] });
       void qc.invalidateQueries({ queryKey: ['carrier', 'drivers'] });
       void qc.invalidateQueries({ queryKey: ['payments', 'assignments'] });

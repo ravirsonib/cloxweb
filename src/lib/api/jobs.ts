@@ -180,6 +180,9 @@ export type JobSummary = {
     lng?: number | null;
     receiverName?: string | null;
     receiverEmail?: string | null;
+    pickupContactName?: string | null;
+    pickupContactEmail?: string | null;
+    pickupContactPhone?: string | null;
     weightKg?: number | null;
     siteInductionUrl?: string | null;
     siteInductionNotes?: string | null;
@@ -427,6 +430,9 @@ export function updateJobReceiver(
       id: string;
       receiverName?: string | null;
       receiverEmail?: string | null;
+      pickupContactName?: string | null;
+      pickupContactEmail?: string | null;
+      pickupContactPhone?: string | null;
     }>;
   },
 ) {

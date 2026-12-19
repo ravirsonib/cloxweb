@@ -118,6 +118,13 @@ export function SenderTrackPage() {
     return null;
   }, [data?.visible, effectiveOnBreak, data?.latest, socket.latestLocation]);
 
+  const effectiveNextStop = useMemo(() => {
+    if (!effectiveNextStopId || !data?.job?.stops?.length) return null;
+    return data.job.stops.find((s) => s.id === effectiveNextStopId) ?? null;
+  }, [effectiveNextStopId, data?.job?.stops]);
+
+  const isMultiStopJob = (data?.job?.stops?.length ?? 0) > 2;
+
   const mapStops = useMemo<MapStopPin[]>(() => {
     const stops = data?.job?.stops ?? [];
     return stops
@@ -377,15 +384,36 @@ export function SenderTrackPage() {
               })}
             </span>
             {effectiveEtaMinutes != null && !effectiveOnBreak && !isTerminalTrip ? (
-              <span className="font-semibold text-clox-ink">
-                {t('track.etaSummary', {
-                  defaultValue: 'ETA ~{{min}} min',
-                  min: effectiveEtaMinutes,
-                })}
-                {data.distanceKmRemaining != null
-                  ? ` (${data.distanceKmRemaining} km)`
-                  : ''}
-              </span>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="font-semibold text-clox-ink">
+                  {isMultiStopJob && effectiveNextStop?.suburb
+                    ? t('track.etaNextStopSummary', {
+                        defaultValue: 'Next stop ({{suburb}}) · ETA ~{{min}} min',
+                        suburb: effectiveNextStop.suburb,
+                        min: effectiveEtaMinutes,
+                      })
+                    : t('track.etaSummary', {
+                        defaultValue: 'ETA ~{{min}} min',
+                        min: effectiveEtaMinutes,
+                      })}
+                  {isMultiStopJob &&
+                  typeof data.totalRemainingEtaMinutes === 'number' &&
+                  data.totalRemainingEtaMinutes > effectiveEtaMinutes
+                    ? ` · ${t('track.etaTotalRoute', {
+                        defaultValue: 'Total route ~{{min}} min',
+                        min: data.totalRemainingEtaMinutes,
+                      })}`
+                    : ''}
+                  {data.distanceKmRemaining != null
+                    ? ` (${data.distanceKmRemaining} km)`
+                    : ''}
+                </span>
+                <span className="text-xs text-clox-faint">
+                  {t('track.etaDisclaimer', {
+                    defaultValue: 'Road estimate — excludes live traffic & NHVR rest breaks',
+                  })}
+                </span>
+              </div>
             ) : null}
           </div>
 

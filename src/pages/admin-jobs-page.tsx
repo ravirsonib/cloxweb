@@ -1321,6 +1321,24 @@ export function AdminJobDetailPage() {
                         ) : null}
                       </div>
                     ) : null}
+
+                    {/* Pickup Site / Warehouse Contact Details (for pickups) */}
+                    {(stop.pickupContactName || stop.pickupContactEmail || stop.pickupContactPhone) ? (
+                      <div className="mt-2 flex flex-wrap items-center gap-3 pt-1 text-xs text-clox-mute">
+                        {stop.pickupContactName ? (
+                          <span className="flex items-center gap-1 font-medium text-clox-ink">
+                            <User className="h-3 w-3 text-clox-faint" />
+                            {stop.pickupContactName}
+                          </span>
+                        ) : null}
+                        {stop.pickupContactEmail ? (
+                          <span>{stop.pickupContactEmail}</span>
+                        ) : null}
+                        {stop.pickupContactPhone ? (
+                          <span>{stop.pickupContactPhone}</span>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               );

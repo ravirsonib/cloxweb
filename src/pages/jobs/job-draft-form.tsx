@@ -153,7 +153,6 @@ export function JobCreatePage() {
   const [searchParams] = useSearchParams();
   const useClassicForm =
     searchParams.get(GUEST_CLAIM_QUERY) === '1' ||
-    Boolean(searchParams.get('cloneFrom')) ||
     searchParams.get('classic') === '1';
   if (useClassicForm) {
     return <JobDraftForm mode="create" />;

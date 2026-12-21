@@ -66,6 +66,7 @@ import {
   Select,
   useToast,
 } from '@/components/ui';
+import { LoadingBlock } from '@/components/status-blocks';
 import { cn } from '@/lib/cn';
 import { formatDollars } from '@/lib/currency';
 import {
@@ -275,6 +276,7 @@ export function PostJobWizard({
   const guest = mode === 'guest';
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const cloneFromId = !guest && !isEdit ? searchParams.get('cloneFrom') : null;
   const toast = useToast();
   const role = useAuthStore((s) => s.role);
   const authEmail = useAuthStore((s) => s.email);
@@ -282,6 +284,9 @@ export function PostJobWizard({
   const senderDraftScope = (principalId || authEmail || '').trim();
 
   const [stepId, setStepId] = useState<GuestPostStepId>('what');
+  const [farthestStepIdx, setFarthestStepIdx] = useState<number>(() =>
+    isEdit ? GUEST_POST_STEPS.length - 1 : 0,
+  );
   const [stepError, setStepError] = useState<string | null>(null);
   const [restoredDraft, setRestoredDraft] = useState(false);
   const [dgDocFilename, setDgDocFilename] = useState<string | null>(null);
@@ -312,6 +317,13 @@ export function PostJobWizard({
   const [routePreviewStops, setRoutePreviewStops] = useState<MapStopPin[]>([]);
   const pricingManuallySelectedRef = useRef(false);
   const hydratedRef = useRef(false);
+  const hydratedCloneIdRef = useRef<string | null>(null);
+
+  const cloneSourceQuery = useQuery({
+    queryKey: ['sender', 'job', cloneFromId],
+    queryFn: () => getSenderJob(cloneFromId!),
+    enabled: Boolean(cloneFromId) && role === AppRole.SENDER,
+  });
 
   const senderOnboarding = useQuery({
     queryKey: ['sender', 'onboarding'],
@@ -500,33 +512,32 @@ export function PostJobWizard({
     return { nextValues, pickups, dropoffs, pState, dState };
   };
 
-  // Hydrate existing job in edit mode (never touches localStorage draft)
-  useEffect(() => {
-    if (!isEdit || !initialJob || hydratedRef.current) return;
-    hydratedRef.current = true;
-    const { nextValues, pickups, dropoffs, pState, dState } = buildValuesFromJobDetail(
-      initialJob,
-      { keepPickupAt: true, keepPoReference: true },
-    );
+  const applyJobDetailToWizard = (
+    src: JobSummary,
+    opts: { keepPickupAt: boolean; keepPoReference: boolean },
+  ) => {
+    const { nextValues, pickups, dropoffs, pState, dState } = buildValuesFromJobDetail(src, opts);
     form.reset(nextValues);
     setStopCoords(hydrateStopCoordsFromStops(pickups, dropoffs, pState, dState));
     setHasMultiStops(pickups.length > 1 || dropoffs.length > 1);
-    setHasReceivingHours(Boolean(initialJob.dropoffWindowStart || initialJob.dropoffWindowEnd));
-    setHasSiteInduction(Boolean(initialJob.requiresSiteInduction || initialJob.siteInductionUrl));
-    setDgDocFilename(initialJob.dgDocumentFilename ?? null);
+    setHasReceivingHours(Boolean(src.dropoffWindowStart || src.dropoffWindowEnd));
+    setHasSiteInduction(
+      Boolean(
+        src.requiresSiteInduction || src.siteInductionUrl || nextValues.dropoffInductionUrl,
+      ),
+    );
+    setDgDocFilename(src.dgDocumentFilename ?? null);
     const tile = resolveActiveFreightTile(nextValues.loadTypes, nextValues.loadTypeSubtypes);
-    if (AU_FREIGHT_TILES.some((t) => t.id === tile && t.tier === 'specialised')) {
-      setShowSpecialisedTiles(true);
-    }
+    setShowSpecialisedTiles(
+      AU_FREIGHT_TILES.some((t) => t.id === tile && t.tier === 'specialised'),
+    );
     const matchesPreset = AU_PALLET_PRESETS.some(
       (p) =>
         p.lengthCm === nextValues.lengthCm &&
         p.widthCm === nextValues.widthCm &&
         p.heightCm === nextValues.heightCm,
     );
-    if (!matchesPreset) {
-      setShowCustomPalletDims(true);
-    }
+    setShowCustomPalletDims(!matchesPreset);
     if (nextValues.deadWeightKg % 500 === 0 && nextValues.deadWeightKg / 500 <= 30) {
       setUnitQty(nextValues.deadWeightKg / 500);
       setUnitWeightKg(500);
@@ -535,12 +546,38 @@ export function PostJobWizard({
       setUnitWeightKg(nextValues.deadWeightKg);
     }
     pricingManuallySelectedRef.current = true;
+    setFarthestStepIdx(GUEST_POST_STEPS.length - 1);
+  };
+
+  // Hydrate existing job in edit mode (never touches localStorage draft)
+  useEffect(() => {
+    if (!isEdit || !initialJob || hydratedRef.current) return;
+    hydratedRef.current = true;
+    applyJobDetailToWizard(initialJob, { keepPickupAt: true, keepPoReference: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate once per edit mount
   }, [isEdit, initialJob]);
 
+  // Hydrate cloned job when opened via Book again / Repost (?cloneFrom=<jobId>)
+  useEffect(() => {
+    if (!cloneFromId || !cloneSourceQuery.data || hydratedCloneIdRef.current === cloneFromId) return;
+    hydratedCloneIdRef.current = cloneFromId;
+    hydratedRef.current = true;
+    applyJobDetailToWizard(cloneSourceQuery.data, {
+      keepPickupAt: false,
+      keepPoReference: false,
+    });
+    setStepId('review');
+    toast.success(
+      t('jobs.wizard.toastRepeatLoaded', {
+        defaultValue: 'Loaded details from your past job — check pickup time and post.',
+      }),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional one-shot clone hydrate
+  }, [cloneFromId, cloneSourceQuery.data]);
+
   // Hydrate saved browser draft on mount (create / guest modes only)
   useEffect(() => {
-    if (isEdit || hydratedRef.current) return;
+    if (isEdit || cloneFromId || hydratedRef.current) return;
     if (!guest && !senderDraftScope) return;
     hydratedRef.current = true;
     const saved = guest ? loadGuestJobDraft() : loadSenderJobDraft(senderDraftScope);
@@ -569,10 +606,14 @@ export function PostJobWizard({
       setShowSpecialisedTiles(true);
     }
     if (saved.step && GUEST_POST_STEPS.some((s) => s.id === saved.step)) {
+      const restoredIdx = GUEST_POST_STEPS.findIndex((s) => s.id === saved.step);
       setStepId(saved.step as GuestPostStepId);
+      if (restoredIdx > 0) {
+        setFarthestStepIdx((prev) => Math.max(prev, restoredIdx));
+      }
     }
     setRestoredDraft(true);
-  }, [defaultState, form, guest, isEdit, senderDraftScope]);
+  }, [cloneFromId, defaultState, form, guest, isEdit, senderDraftScope]);
 
   const autoSaveTimerRef = useRef<number | undefined>(undefined);
   const suppressAutoSaveRef = useRef(false);
@@ -585,9 +626,9 @@ export function PostJobWizard({
     }
   };
 
-  // Debounced auto-save to localStorage (create / guest modes only — never overwrite draft during edit)
+  // Debounced auto-save to localStorage (create / guest modes only — never overwrite draft during edit or clone)
   useEffect(() => {
-    if (isEdit) return;
+    if (isEdit || cloneFromId) return;
     if (!guest && !senderDraftScope) return;
     const sub = form.watch((values) => {
       if (suppressAutoSaveRef.current || !form.formState.isDirty) return;
@@ -612,7 +653,7 @@ export function PostJobWizard({
       cancelPendingAutoSave();
       sub.unsubscribe();
     };
-  }, [form, stepId, guest, senderDraftScope]);
+  }, [cloneFromId, form, guest, isEdit, senderDraftScope, stepId]);
 
   const setPinnedStopCoord = (
     key: string,
@@ -1305,6 +1346,38 @@ export function PostJobWizard({
     return true;
   };
 
+  useEffect(() => {
+    setFarthestStepIdx((prev) => Math.max(prev, currentStepIndex));
+  }, [currentStepIndex]);
+
+  const handleJumpToStep = (targetId: GuestPostStepId) => {
+    const targetIdx = GUEST_POST_STEPS.findIndex((s) => s.id === targetId);
+    if (targetIdx < 0 || targetIdx === currentStepIndex) return;
+    if (targetIdx <= farthestStepIdx) {
+      setStepError(null);
+      setStepId(targetId);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    // Option A: when jumping forward to an unvisited step, validate intermediate steps in order.
+    for (let i = currentStepIndex; i < targetIdx; i++) {
+      const stepToCheck = GUEST_POST_STEPS[i]!;
+      const err = validateStep(stepToCheck.id);
+      if (err) {
+        if (stepToCheck.id !== stepId) {
+          setStepId(stepToCheck.id);
+        }
+        setStepError(err);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+    }
+    setStepError(null);
+    setFarthestStepIdx((prev) => Math.max(prev, targetIdx));
+    setStepId(targetId);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleNext = () => {
     const err = validateCurrentStep();
     if (err) {
@@ -1313,7 +1386,9 @@ export function PostJobWizard({
     }
     setStepError(null);
     if (currentStepIndex < GUEST_POST_STEPS.length - 1) {
-      const next = GUEST_POST_STEPS[currentStepIndex + 1]!.id;
+      const nextIdx = currentStepIndex + 1;
+      const next = GUEST_POST_STEPS[nextIdx]!.id;
+      setFarthestStepIdx((prev) => Math.max(prev, nextIdx));
       setStepId(next);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -1336,6 +1411,7 @@ export function PostJobWizard({
     }
     form.reset(buildInitialDefaults(defaultState));
     setStepId('what');
+    setFarthestStepIdx(0);
     setStepError(null);
     setRestoredDraft(false);
     setHasMultiStops(false);
@@ -1392,17 +1468,10 @@ export function PostJobWizard({
     setRepeatingJobId(pastJobId);
     try {
       const src = await getSenderJob(pastJobId);
-      const { nextValues, pickups, dropoffs, pState, dState } = buildValuesFromJobDetail(src, {
+      applyJobDetailToWizard(src, {
         keepPickupAt: false,
         keepPoReference: false,
       });
-      form.reset(nextValues);
-      setStopCoords(hydrateStopCoordsFromStops(pickups, dropoffs, pState, dState));
-      setHasMultiStops(pickups.length > 1 || dropoffs.length > 1);
-      setHasReceivingHours(Boolean(src.dropoffWindowStart || src.dropoffWindowEnd));
-      setHasSiteInduction(Boolean(src.requiresSiteInduction || src.siteInductionUrl));
-      setDgDocFilename(src.dgDocumentFilename ?? null);
-      pricingManuallySelectedRef.current = true;
       setStepId('review');
       toast.success(
         t('jobs.wizard.toastRepeatLoaded', {
@@ -1458,8 +1527,10 @@ export function PostJobWizard({
       }
       const job = await createJob(payload);
       cancelPendingAutoSave();
-      clearGuestJobDraft();
-      if (senderDraftScope) clearSenderJobDraft(senderDraftScope);
+      if (!cloneFromId) {
+        clearGuestJobDraft();
+        if (senderDraftScope) clearSenderJobDraft(senderDraftScope);
+      }
       if (!publishNow) return { job, publish: null, edited: false };
       try {
         return { job, publish: await requestPublishJob(job.id), edited: false };
@@ -1608,12 +1679,74 @@ export function PostJobWizard({
 
   const progressPct = Math.round(((currentStepIndex + 1) / GUEST_POST_STEPS.length) * 100);
 
+  const getStepSummary = (id: GuestPostStepId): string | null => {
+    switch (id) {
+      case 'what': {
+        const label = selectedTileMeta
+          ? t(`jobs.wizard.tiles.${selectedTileMeta.id}.title`, {
+              defaultValue: selectedTileMeta.title,
+            })
+          : activeNonDgParent;
+        return hasDg ? `${label} + DG` : label;
+      }
+      case 'size': {
+        if (deadWeightKg <= 0) return null;
+        const wStr =
+          deadWeightKg >= 1000
+            ? `${(deadWeightKg / 1000).toFixed(1).replace(/\.0$/, '')}t`
+            : `${deadWeightKg.toLocaleString()} kg`;
+        return isPalletMode && Number(unitQty) > 0 ? `${unitQty} pallets · ${wStr}` : wStr;
+      }
+      case 'route': {
+        const from = pickupSuburb?.trim();
+        const to = dropoffSuburb?.trim();
+        if (!from || !to) return null;
+        return routeEstimate?.distanceKm
+          ? `${from} → ${to} (${routeEstimate.distanceKm} km)`
+          : `${from} → ${to}`;
+      }
+      case 'timing': {
+        if (!pickupAt) return null;
+        const [d, tm] = pickupAt.split('T');
+        return d && tm ? `${d} · ${tm.slice(0, 5)}` : pickupAt;
+      }
+      case 'access': {
+        return siteFacility === 'FORKLIFT_REQUIRED'
+          ? 'Forklift'
+          : siteFacility === 'RAISED_DOCK'
+            ? 'Loading dock'
+            : siteFacility === 'GROUND_LEVEL'
+              ? 'Ground level'
+              : 'Site access';
+      }
+      case 'truck':
+        return effectiveVehicleSpec?.name ?? null;
+      case 'receiver':
+        return receiverName?.trim() || null;
+      case 'review':
+        return isEdit
+          ? t('jobs.wizard.saveChanges', { defaultValue: 'Save changes' })
+          : t('jobs.wizard.postJob', { defaultValue: 'Post job' });
+    }
+  };
+
   if (!guest && role !== AppRole.SENDER) {
     return <Navigate to="/" replace />;
   }
 
+  if (cloneFromId && cloneSourceQuery.isLoading) {
+    return <LoadingBlock label={t('jobs.loadingDetail')} />;
+  }
+
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-5xl">
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_252px] lg:items-start lg:gap-8">
+        <div className="mx-auto w-full max-w-2xl min-w-0 lg:mx-0">
+          {cloneFromId && cloneSourceQuery.isError ? (
+            <Notice tone="error" className="mb-4 text-xs">
+              {getErrorDetail(cloneSourceQuery.error)}
+            </Notice>
+          ) : null}
       {!guest ? (
         <div className="mb-3 flex items-center justify-between gap-2 text-xs">
           <Link
@@ -1743,6 +1876,53 @@ export function PostJobWizard({
             style={{ width: `${progressPct}%` }}
           />
         </div>
+
+        {/* Mobile / tablet compact connected-dot strip (desktop uses right-hand sticky rail) */}
+        <nav
+          aria-label={t('jobs.wizard.stepsNavLabel', { defaultValue: 'Job creation steps' })}
+          className="mt-3 flex items-center lg:hidden"
+        >
+          {GUEST_POST_STEPS.map((s, idx) => {
+            const isCurrent = idx === currentStepIndex;
+            const isVisited = idx <= farthestStepIdx;
+            const isCompleted = isVisited && !isCurrent;
+            const stepLabel = t(`jobs.wizard.steps.${s.id}.shortLabel`, {
+              defaultValue: s.shortLabel,
+            });
+            return (
+              <div
+                key={s.id}
+                className={cn('flex items-center', idx < GUEST_POST_STEPS.length - 1 ? 'flex-1' : '')}
+              >
+                <button
+                  type="button"
+                  onClick={() => handleJumpToStep(s.id)}
+                  title={`${idx + 1}. ${stepLabel}`}
+                  aria-label={`${idx + 1}. ${stepLabel}`}
+                  aria-current={isCurrent ? 'step' : undefined}
+                  className={cn(
+                    'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clox-orange',
+                    isCurrent
+                      ? 'bg-clox-orange text-white ring-4 ring-clox-orange/15'
+                      : isCompleted
+                        ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                        : 'border border-clox-border bg-clox-surface text-clox-mute hover:border-clox-orange/60',
+                  )}
+                >
+                  {isCompleted ? <Check className="h-3 w-3" /> : idx + 1}
+                </button>
+                {idx < GUEST_POST_STEPS.length - 1 ? (
+                  <div
+                    className={cn(
+                      'mx-1 h-0.5 flex-1 rounded-full transition-colors',
+                      idx < farthestStepIdx ? 'bg-emerald-500/70' : 'bg-clox-border',
+                    )}
+                  />
+                ) : null}
+              </div>
+            );
+          })}
+        </nav>
 
         {/* Clickable live summary pills */}
         {summaryPills.length > 0 && currentStepIndex > 0 ? (
@@ -4498,6 +4678,99 @@ export function PostJobWizard({
             </div>
           )}
         </div>
+      </div>
+        </div>
+
+        {/* Desktop right-hand sticky connected-dot stepper */}
+        <aside
+          aria-label={t('jobs.wizard.stepsNavLabel', { defaultValue: 'Job creation steps' })}
+          className="hidden lg:sticky lg:top-20 lg:block"
+        >
+          <div className="rounded-clox-md border border-clox-border bg-clox-surface p-4 shadow-clox-1">
+            <div className="mb-3 flex items-center justify-between gap-2 border-b border-clox-border/70 pb-2.5">
+              <span className="text-xs font-semibold uppercase tracking-wide text-clox-mute">
+                {t('jobs.wizard.stepsRailTitle', { defaultValue: 'Job steps' })}
+              </span>
+              <span className="font-mono text-[11px] font-semibold text-clox-ink">
+                {currentStepIndex + 1}/{GUEST_POST_STEPS.length}
+              </span>
+            </div>
+            <ol className="relative">
+              {GUEST_POST_STEPS.map((s, idx) => {
+                const isCurrent = idx === currentStepIndex;
+                const isVisited = idx <= farthestStepIdx;
+                const isCompleted = isVisited && !isCurrent;
+                const isLast = idx === GUEST_POST_STEPS.length - 1;
+                const summary = isVisited && !isCurrent ? getStepSummary(s.id) : null;
+                const stepLabel = t(`jobs.wizard.steps.${s.id}.shortLabel`, {
+                  defaultValue: s.shortLabel,
+                });
+
+                return (
+                  <li key={s.id} className="relative flex items-stretch">
+                    {/* Vertical connector line between dots */}
+                    {!isLast ? (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'pointer-events-none absolute left-[17px] top-8 -bottom-2.5 w-0.5 transition-colors',
+                          idx < farthestStepIdx ? 'bg-emerald-500/70' : 'bg-clox-border',
+                        )}
+                      />
+                    ) : null}
+
+                    <button
+                      type="button"
+                      onClick={() => handleJumpToStep(s.id)}
+                      aria-current={isCurrent ? 'step' : undefined}
+                      className={cn(
+                        'group relative flex w-full items-start gap-3 rounded-lg px-1.5 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clox-orange',
+                        isCurrent
+                          ? 'bg-clox-orange/5'
+                          : isVisited
+                            ? 'hover:bg-clox-surface-alt'
+                            : 'opacity-75 hover:bg-clox-surface-alt/60 hover:opacity-100',
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'relative z-10 mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold transition',
+                          isCurrent
+                            ? 'bg-clox-orange text-white ring-4 ring-clox-orange/15'
+                            : isCompleted
+                              ? 'bg-emerald-600 text-white group-hover:bg-emerald-700'
+                              : 'border-2 border-clox-border bg-clox-surface text-clox-mute group-hover:border-clox-orange/60',
+                        )}
+                      >
+                        {isCompleted ? <Check className="h-3.5 w-3.5" /> : idx + 1}
+                      </span>
+
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className={cn(
+                            'block truncate text-xs leading-snug',
+                            isCurrent
+                              ? 'font-semibold text-clox-orange'
+                              : isVisited
+                                ? 'font-medium text-clox-ink group-hover:text-clox-orange'
+                                : 'font-medium text-clox-mute',
+                          )}
+                        >
+                          {stepLabel}
+                        </span>
+                        {summary ? (
+                          <span className="mt-0.5 block truncate text-[11px] text-clox-mute">
+                            {summary}
+                          </span>
+                        ) : null}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        </aside>
       </div>
     </div>
   );

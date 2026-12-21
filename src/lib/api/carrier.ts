@@ -272,7 +272,7 @@ export type CarrierVehicleListItem = {
 export type CarrierDriverListItem = {
   id: string;
   status: string;
-  /** Carrier-defined operating scope: LOCAL (≤100 km), LINEHAUL (100 km+), or BOTH. */
+  /** Carrier-defined operating scope: LOCAL (≤100 km), LINEHAUL (>100 km), or BOTH. */
   operatingScope?: DriverOperatingScope;
   /** Live trip / bid commitment label (ON_BREAK, IN_TRANSIT, BID_COMMITTED, …). */
   activityStatus?: string | null;

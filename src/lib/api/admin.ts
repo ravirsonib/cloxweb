@@ -1122,6 +1122,8 @@ export type AdminJobDetail = AdminJobListItem & {
     podStorageKey?: string | null;
     taxInvoiceStorageKey?: string | null;
     runSheetStorageKey?: string | null;
+    ewdStorageKey?: string | null;
+    requiresNhvrEwd?: boolean;
     dropoffs?: Array<{
       jobStopId: string;
       sequence: number;

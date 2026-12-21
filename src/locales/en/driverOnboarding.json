@@ -65,7 +65,7 @@
     "errorNhvrRequired": "Please acknowledge the heavy vehicle safety and fatigue requirements.",
     "hasBfmLabel": "I hold a Basic Fatigue Management (BFM) certificate",
     "hasBfmHint": "Optional — only required if you drive under NHVAS BFM hours. Standard Hours drivers can leave this unchecked.",
-    "hasBfmLocalHint": "Optional — usually only needed for 100 km+ linehaul work. Local metro drivers can leave this unchecked.",
+    "hasBfmLocalHint": "Optional — usually only needed for >100 km linehaul work. Local metro drivers can leave this unchecked.",
     "bfmUploadLabel": "BFM Certificate (PDF or photo)",
     "errorBfmFileRequired": "Upload your BFM certificate or uncheck the BFM option.",
     "hasDgLabel": "I hold a Dangerous Goods (DG) driver licence",
@@ -178,7 +178,7 @@
     "colEmail": "Email",
     "colScope": "Scope",
     "scopeLabel": "Operating scope",
-    "scopeHint": "Helps filter drivers for metro (≤100 km) vs linehaul/interstate (100 km+) work. You can change this anytime.",
+    "scopeHint": "Helps filter drivers for metro (≤100 km) vs linehaul/interstate (>100 km) work. You can change this anytime.",
     "toolbarAllScopes": "All scopes",
     "scopeUpdated": "Driver operating scope updated.",
     "inductionsButton": "Inductions",
@@ -195,15 +195,15 @@
     "inductionSaveCta": "Save induction",
     "inductionSaved": "Site induction saved on driver profile.",
     "inductionDeleted": "Site induction removed.",
-    "localOnLongHaulWarning": "This driver is set to Local (≤100 km), while this job is ~{{km}} km. You can still assign them, and long-haul (100 km+) work & rest log rules will apply automatically.",
+    "localOnLongHaulWarning": "This driver is set to Local (≤100 km), while this job is ~{{km}} km. You can still assign them, and long-haul (>100 km) work & rest log rules will apply automatically.",
     "scope": {
       "LOCAL": "Local (≤100 km)",
-      "LINEHAUL": "Linehaul & Interstate (100 km+)",
+      "LINEHAUL": "Linehaul & Interstate (>100 km)",
       "BOTH": "Both (Local & Linehaul)"
     },
     "scopeShort": {
       "LOCAL": "Local ≤100 km",
-      "LINEHAUL": "Linehaul 100 km+",
+      "LINEHAUL": "Linehaul >100 km",
       "BOTH": "Local & Linehaul"
     },
     "colLicence": "Licence",

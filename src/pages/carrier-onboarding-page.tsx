@@ -1751,7 +1751,7 @@ function DriversStep({
             label={t('drivers.scopeLabel', { defaultValue: 'Operating scope' })}
             hint={t('drivers.scopeHint', {
               defaultValue:
-                'Helps filter drivers for metro (≤100 km) vs linehaul/interstate (100 km+) work. You can change this anytime.',
+                'Helps filter drivers for metro (≤100 km) vs linehaul/interstate (>100 km) work. You can change this anytime.',
             })}
             {...form.register('operatingScope')}
           >

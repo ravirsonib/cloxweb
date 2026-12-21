@@ -163,6 +163,11 @@ function AssignmentPodPanel({ tripId }: { tripId: string }) {
       label: t('trips.downloadRunSheet'),
       ready: Boolean(pod.data.runSheetStorageKey),
     },
+    {
+      kind: 'ewd',
+      label: t('trips.downloadEwd', { defaultValue: 'Trip EWD' }),
+      ready: Boolean(pod.data.ewdStorageKey),
+    },
   ];
   const readyDocs = docButtons.filter((d) => d.ready);
   if (!drop && readyDocs.length === 0 && !awaitingExit) return null;

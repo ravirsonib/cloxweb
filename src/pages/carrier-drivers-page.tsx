@@ -1042,7 +1042,7 @@ function CarrierDriversContent() {
             <p className="mt-1 text-xs text-clox-mute">
               {t('drivers.scopeHint', {
                 defaultValue:
-                  'Helps filter drivers for metro (≤100 km) vs linehaul/interstate (100 km+) work. You can change this anytime.',
+                  'Helps filter drivers for metro (≤100 km) vs linehaul/interstate (>100 km) work. You can change this anytime.',
               })}
             </p>
             {inviteMutation.isError ? (

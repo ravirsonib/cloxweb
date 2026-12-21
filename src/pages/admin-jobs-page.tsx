@@ -1441,6 +1441,11 @@ export function AdminJobDetailPage() {
                     ready: Boolean(job.trip.runSheetStorageKey),
                     label: t('trips.downloadRunSheet', { defaultValue: 'Run sheet' }),
                   },
+                  {
+                    kind: 'ewd' as const,
+                    ready: Boolean(job.trip.ewdStorageKey),
+                    label: t('trips.downloadEwd', { defaultValue: 'Trip EWD' }),
+                  },
                 ] as const
               ).map((doc) => (
                 <Button

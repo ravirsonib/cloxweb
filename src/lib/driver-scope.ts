@@ -1,5 +1,5 @@
 /**
- * Single choke-point for Australian driver operating scope (Local ≤100 km / Linehaul 100 km+ / Both).
+ * Single choke-point for Australian driver operating scope (Local ≤100 km / Linehaul >100 km / Both).
  * Used across Carrier Invite, Driver Management, Bidding, Reassignment, and Driver Onboarding.
  *
  * Note: Under NHVR (HVNL), Work Diary / EWD legality is always governed by actual trip distance
@@ -41,7 +41,7 @@ export function driverScopeLabel(
     case 'LOCAL':
       return t('drivers.scope.LOCAL', { defaultValue: 'Local (≤100 km)' });
     case 'LINEHAUL':
-      return t('drivers.scope.LINEHAUL', { defaultValue: 'Linehaul & Interstate (100 km+)' });
+      return t('drivers.scope.LINEHAUL', { defaultValue: 'Linehaul & Interstate (>100 km)' });
     case 'BOTH':
     default:
       return t('drivers.scope.BOTH', { defaultValue: 'Both (Local & Linehaul)' });
@@ -57,7 +57,7 @@ export function driverScopeShortLabel(
     case 'LOCAL':
       return t('drivers.scopeShort.LOCAL', { defaultValue: 'Local ≤100 km' });
     case 'LINEHAUL':
-      return t('drivers.scopeShort.LINEHAUL', { defaultValue: 'Linehaul 100 km+' });
+      return t('drivers.scopeShort.LINEHAUL', { defaultValue: 'Linehaul >100 km' });
     case 'BOTH':
     default:
       return t('drivers.scopeShort.BOTH', { defaultValue: 'Local & Linehaul' });

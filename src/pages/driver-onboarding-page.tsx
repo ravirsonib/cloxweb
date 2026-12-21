@@ -815,7 +815,7 @@ function LicenceStep({
                 {isLocalDriver
                   ? t('driverOnboarding.hasBfmLocalHint', {
                       defaultValue:
-                        'Optional — usually only needed for 100 km+ linehaul work. Local metro drivers can leave this unchecked.',
+                        'Optional — usually only needed for >100 km linehaul work. Local metro drivers can leave this unchecked.',
                     })
                   : t('driverOnboarding.hasBfmHint', {
                       defaultValue:

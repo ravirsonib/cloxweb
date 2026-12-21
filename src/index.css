@@ -468,6 +468,49 @@
     }
   }
 
+  /* Water-drop concentric ripple on active stepper dot */
+  .clox-step-ripple {
+    position: relative;
+  }
+
+  .clox-step-ripple::before,
+  .clox-step-ripple::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    border: 2px solid var(--clox-orange);
+    pointer-events: none;
+    animation: clox-water-drop 2.2s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+  }
+
+  .clox-step-ripple::after {
+    animation-delay: 1.1s;
+  }
+
+  @keyframes clox-water-drop {
+    0% {
+      transform: scale(1);
+      opacity: 0.72;
+    }
+    70% {
+      transform: scale(1.9);
+      opacity: 0.14;
+    }
+    100% {
+      transform: scale(2.15);
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .clox-step-ripple::before,
+    .clox-step-ripple::after {
+      animation: none;
+      opacity: 0;
+    }
+  }
+
   .clox-radio-card {
     @apply flex w-full min-w-0 flex-col items-start gap-0.5 border px-3 py-2.5 text-left transition sm:gap-1 sm:px-3.5 sm:py-3;
     border-color: var(--clox-border);

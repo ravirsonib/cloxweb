@@ -1903,7 +1903,7 @@ export function PostJobWizard({
                   className={cn(
                     'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clox-orange',
                     isCurrent
-                      ? 'bg-clox-orange text-white ring-4 ring-clox-orange/15'
+                      ? 'clox-step-ripple bg-clox-orange text-white ring-4 ring-clox-orange/15'
                       : isCompleted
                         ? 'bg-emerald-600 text-white hover:bg-emerald-700'
                         : 'border border-clox-border bg-clox-surface text-clox-mute hover:border-clox-orange/60',
@@ -4736,7 +4736,7 @@ export function PostJobWizard({
                         className={cn(
                           'relative z-10 mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold transition',
                           isCurrent
-                            ? 'bg-clox-orange text-white ring-4 ring-clox-orange/15'
+                            ? 'clox-step-ripple bg-clox-orange text-white ring-4 ring-clox-orange/15'
                             : isCompleted
                               ? 'bg-emerald-600 text-white group-hover:bg-emerald-700'
                               : 'border-2 border-clox-border bg-clox-surface text-clox-mute group-hover:border-clox-orange/60',

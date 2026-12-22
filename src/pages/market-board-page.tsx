@@ -308,14 +308,27 @@ export function MarketBoardPage() {
     staleTime: 10_000,
   });
 
+  const isFixedFareRescue = Boolean(
+    bidMinQuery.data?.isFixedFareRescue ?? selectedJob?.isFixedFareRescue,
+  );
+  const fixedRescuePayoutCents =
+    bidMinQuery.data?.fixedRescuePayoutCents ??
+    selectedJob?.fixedRescuePayoutCents ??
+    null;
+  const rescueCarrierBonusPercent =
+    bidMinQuery.data?.rescueCarrierBonusPercent ??
+    selectedJob?.rescueCarrierBonusPercent ??
+    0;
   const minBidNetCents =
-    bidMinQuery.data?.minBidNetToCarrierCents != null &&
-    bidMinQuery.data.minBidNetToCarrierCents > 0
-      ? bidMinQuery.data.minBidNetToCarrierCents
-      : selectedJob?.minBidNetToCarrierCents != null &&
-          selectedJob.minBidNetToCarrierCents > 0
-        ? selectedJob.minBidNetToCarrierCents
-        : null;
+    isFixedFareRescue && fixedRescuePayoutCents != null && fixedRescuePayoutCents > 0
+      ? fixedRescuePayoutCents
+      : bidMinQuery.data?.minBidNetToCarrierCents != null &&
+          bidMinQuery.data.minBidNetToCarrierCents > 0
+        ? bidMinQuery.data.minBidNetToCarrierCents
+        : selectedJob?.minBidNetToCarrierCents != null &&
+            selectedJob.minBidNetToCarrierCents > 0
+          ? selectedJob.minBidNetToCarrierCents
+          : null;
   const minBidAud =
     minBidNetCents != null && minBidNetCents > 0
       ? Math.round(minBidNetCents) / 100
@@ -326,16 +339,23 @@ export function MarketBoardPage() {
     ? t('market.card.incGst', { defaultValue: 'inc GST' })
     : t('market.card.noGst', { defaultValue: 'no GST' });
 
-  // Only auto-clamp up to minBidAud when the carrier has not started editing the input,
-  // so background refetches never overwrite mid-keystroke typing.
+  // On fixed-fare rescue jobs, always keep amountAud pinned to the guaranteed rescue payout.
+  // On normal jobs, only auto-clamp up to minBidAud when the carrier has not started editing.
   useEffect(() => {
+    if (isFixedFareRescue && fixedRescuePayoutCents != null && fixedRescuePayoutCents > 0) {
+      const fixedAud = Math.round(fixedRescuePayoutCents) / 100;
+      if (Math.abs((form.getValues('amountAud') ?? 0) - fixedAud) > 1e-6) {
+        form.setValue('amountAud', fixedAud, { shouldValidate: true, shouldDirty: false });
+      }
+      return;
+    }
     if (minBidAud == null) return;
     if (form.getFieldState('amountAud').isDirty) return;
     const current = form.getValues('amountAud');
     if (!Number.isFinite(current) || current + 1e-9 < minBidAud) {
       form.setValue('amountAud', minBidAud, { shouldValidate: true, shouldDirty: false });
     }
-  }, [minBidAud, form]);
+  }, [isFixedFareRescue, fixedRescuePayoutCents, minBidAud, form]);
 
   const minLicences = vehicleClassesMeta.data?.minLicences;
 
@@ -612,8 +632,9 @@ export function MarketBoardPage() {
       if (minBidNetCents != null && payoutCents + 1e-9 < minBidNetCents) {
         throw new Error(
           t('market.bidBelowFloor', {
-            defaultValue: `Your payout cannot be below the minimum {{amount}} ${taxSuffix}`,
+            defaultValue: 'Your payout cannot be below the minimum {{amount}} {{taxLabel}}',
             amount: formatDollars(minBidNetCents),
+            taxLabel: taxSuffix,
           }),
         );
       }
@@ -705,6 +726,10 @@ export function MarketBoardPage() {
   });
 
   const handleBidSubmit = (values: BidForm) => {
+    if (isFixedFareRescue) {
+      bid.mutate(values);
+      return;
+    }
     const payoutCents = Math.round(Number(values.amountAud) * 100);
     const estNetCents = selectedJob?.estimateNetToCarrierCents ?? null;
     if (
@@ -1830,12 +1855,34 @@ export function MarketBoardPage() {
             </Notice>
           ) : null}
 
-          {minBidNetCents != null && minBidNetCents > 0 ? (
+          {isFixedFareRescue && fixedRescuePayoutCents != null && fixedRescuePayoutCents > 0 ? (
+            <Notice tone="warn" className="mb-3">
+              <p className="text-sm font-semibold text-clox-ink">
+                {t('market.fixedRescueTitle', {
+                  defaultValue: `Urgent Rescue Load — Guaranteed payout: {{amount}} ${taxSuffix}`,
+                  amount: formatDollars(fixedRescuePayoutCents),
+                })}
+              </p>
+              <p className="mt-1 text-xs text-clox-mute">
+                {rescueCarrierBonusPercent > 0
+                  ? t('market.fixedRescueBodyWithBonus', {
+                      defaultValue:
+                        'Includes +{{bonus}}% rescue bonus from CLOX share on the held fare. Select your vehicle, driver, and fastest ETA to claim.',
+                      bonus: rescueCarrierBonusPercent,
+                    })
+                  : t('market.fixedRescueBody', {
+                      defaultValue:
+                        'Fixed payout on the sender’s held fare. Select your vehicle, driver, and fastest ETA to claim.',
+                    })}
+              </p>
+            </Notice>
+          ) : minBidNetCents != null && minBidNetCents > 0 ? (
             <Notice tone="info" className="mb-3">
               <p className="text-sm font-medium text-clox-ink">
                 {t('market.minPayoutNotice', {
-                  defaultValue: `Minimum payout (hard floor): {{amount}} ${taxSuffix} — bids cannot go below this.`,
+                  defaultValue: 'Minimum payout (hard floor): {{amount}} {{taxLabel}} — bids cannot go below this.',
                   amount: formatDollars(minBidNetCents),
+                  taxLabel: taxSuffix,
                 })}
               </p>
               <p className="mt-1 text-xs text-clox-mute">
@@ -1917,18 +1964,31 @@ export function MarketBoardPage() {
             type="number"
             step="0.01"
             min={minBidAud ?? undefined}
-            label={t('validation.carrierPayoutAudLabel', {
-              defaultValue: 'Your payout (AUD)',
-            })}
+            readOnly={isFixedFareRescue}
+            label={
+              isFixedFareRescue
+                ? t('validation.carrierRescuePayoutAudLabel', {
+                    defaultValue: 'Guaranteed rescue payout (AUD)',
+                  })
+                : t('validation.carrierPayoutAudLabel', {
+                    defaultValue: 'Your payout (AUD)',
+                  })
+            }
             hint={
-              minBidAud != null
-                ? t('market.minBidFieldHint', {
-                    defaultValue: `Minimum payout {{amount}} ${taxSuffix}`,
-                    amount: formatDollars(minBidNetCents ?? 0),
+              isFixedFareRescue
+                ? t('market.fixedRescueFieldHint', {
+                    defaultValue: `Fixed payout (${taxSuffix}) — locked to the held fare.`,
                   })
-                : t('market.payoutFieldHint', {
-                    defaultValue: `Enter what you want to receive for this job (${taxSuffix}).`,
-                  })
+                : minBidAud != null
+                  ? t('market.minBidFieldHint', {
+                      defaultValue: 'Minimum payout {{amount}} {{taxLabel}}',
+                      amount: formatDollars(minBidNetCents ?? 0),
+                      taxLabel: taxSuffix,
+                    })
+                  : t('market.payoutFieldHint', {
+                      defaultValue: 'Enter what you want to receive for this job ({{taxLabel}}).',
+                      taxLabel: taxSuffix,
+                    })
             }
             required
             error={form.formState.errors.amountAud?.message}
@@ -1986,7 +2046,8 @@ export function MarketBoardPage() {
               ) : null}
             </div>
           ) : null}
-          {selectedJob.estimateNetToCarrierCents != null &&
+          {!isFixedFareRescue &&
+          selectedJob.estimateNetToCarrierCents != null &&
           selectedJob.estimateNetToCarrierCents > 0 &&
           Number.isFinite(amountWatch) &&
           Math.round(Number(amountWatch) * 100) >

@@ -226,6 +226,9 @@ export type ProposalChargePreview = {
   feePercent: number;
   mode: 'EXCLUSIVE' | 'INCLUSIVE';
   senderFeeOverrideId: string | null;
+  /** True on marketplace rescue re-accept when the sender's prior captured fare is reused (no new card charge). */
+  reusesPriorCharge?: boolean;
+  priorChargeIncGstCents?: number | null;
 };
 
 export type CarrierAssignment = {
@@ -311,6 +314,9 @@ export type MarketBoardJob = {
   billableHours: number | null;
   marketplacePriority?: boolean;
   rescueDiscountPercent?: number | null;
+  rescueCarrierBonusPercent?: number | null;
+  isFixedFareRescue?: boolean;
+  fixedRescuePayoutCents?: number | null;
   /** Gross settlement floor (internal). Prefer minBidNetToCarrierCents in carrier UI. */
   minBidIncGstCents?: number | null;
   /** Carrier-facing minimum payout (net inc GST). */
@@ -629,6 +635,9 @@ export type BidMinimumPreview = {
   vehicleClass: string;
   /** Job's required vehicle class that anchors the enforced hard floor. */
   floorVehicleClass?: string;
+  isFixedFareRescue?: boolean;
+  rescueCarrierBonusPercent?: number;
+  fixedRescuePayoutCents?: number | null;
   minBidIncGstCents: number;
   minBidNetToCarrierCents: number;
   rateFloorIncGstCents: number | null;

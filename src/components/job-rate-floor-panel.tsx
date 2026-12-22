@@ -63,36 +63,53 @@ export function JobRateFloorPanel({
     estimateIncGstCents != null &&
     estimateIncGstCents > 0 &&
     estimateIncGstCents < inc;
-  const estimateAbove =
-    estimateIncGstCents != null &&
-    estimateIncGstCents > 0 &&
-    estimateIncGstCents > inc;
   const exDistinct =
     ex != null && ex > 0 && Math.abs(ex - inc) >= 1;
 
   return (
     <div className={cn('space-y-2', className)}>
       <Notice tone={below ? 'warn' : 'info'}>
-        <p className="text-sm font-medium text-clox-ink">
-          {exDistinct
-            ? `Minimum carrier rate: ${formatDollars(ex!)} ex GST (${formatDollars(inc)} inc GST)`
-            : `Minimum carrier rate: ${formatDollars(inc)} inc GST`}
-        </p>
         {below ? (
-          <p className="mt-1 text-xs">
-            Current estimate ({formatDollars(estimateIncGstCents ?? 0)}) is below the minimum
-            carrier rate for this vehicle class.
-          </p>
-        ) : null}
-        {estimateAbove ? (
-          <p className="mt-1 text-xs text-clox-mute">
-            Typical market estimate: {formatDollars(estimateIncGstCents ?? 0)} inc GST. Final price
-            is set by the verified carrier bid you choose.
-          </p>
+          <>
+            <p className="text-sm font-medium text-clox-ink">
+              {exDistinct
+                ? t('jobs.minCarrierRateExInc', {
+                    ex: formatDollars(ex!),
+                    inc: formatDollars(inc),
+                    defaultValue: 'Minimum carrier rate: {{ex}} ex GST ({{inc}} inc GST)',
+                  })
+                : t('jobs.minCarrierRateInc', {
+                    inc: formatDollars(inc),
+                    defaultValue: 'Minimum carrier rate: {{inc}} inc GST',
+                  })}
+            </p>
+            <p className="mt-1 text-xs">
+              {t('jobs.estimateBelowFloorWarning', {
+                estimate: formatDollars(estimateIncGstCents ?? 0),
+                defaultValue:
+                  'Current estimate ({{estimate}}) is below the minimum carrier rate for this vehicle class.',
+              })}
+            </p>
+          </>
         ) : (
-          <p className="mt-1 text-xs text-clox-mute">
-            Verified Australian carriers bid competitively at or above this fair minimum rate.
-          </p>
+          <>
+            <p className="text-sm font-medium text-clox-ink">
+              {estimateIncGstCents != null && estimateIncGstCents > 0
+                ? t('jobs.typicalMarketEstimateTitle', {
+                    amount: formatDollars(estimateIncGstCents),
+                    defaultValue: 'Typical market estimate: {{amount}} inc GST',
+                  })
+                : t('jobs.fairRateMarketplaceTitle', {
+                    defaultValue: 'Fair-rate marketplace pricing',
+                  })}
+            </p>
+            <p className="mt-1 text-xs text-clox-mute">
+              {t('jobs.fairRateMarketplaceHint', {
+                defaultValue:
+                  'Verified Australian carriers bid competitively above fair cost-recovery minimums. Final price is set by the carrier bid you choose.',
+              })}
+            </p>
+          </>
         )}
         <p className="mt-1 text-[11px] text-clox-mute">
           {t('jobs.estimateExclusionsNote', {

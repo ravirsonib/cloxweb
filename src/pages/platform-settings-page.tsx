@@ -77,7 +77,8 @@ export function PlatformSettingsPage() {
   });
 
   // Operational thresholds
-  const [discount, setDiscount] = useState('10');
+  const [rescueBonus, setRescueBonus] = useState('5');
+  const [rescueMinPlatform, setRescueMinPlatform] = useState('5');
   const [slaMinutes, setSlaMinutes] = useState('5');
   const [driverDelta, setDriverDelta] = useState('5');
   const [carrierDelta, setCarrierDelta] = useState('10');
@@ -116,7 +117,8 @@ export function PlatformSettingsPage() {
 
   useEffect(() => {
     if (!settings.data) return;
-    setDiscount(String(settings.data.rescueDiscountPercent));
+    setRescueBonus(String(settings.data.rescueCarrierBonusPercent ?? 5));
+    setRescueMinPlatform(String(settings.data.rescueMinPlatformPercent ?? 5));
     setSlaMinutes(String(Math.round(settings.data.marketplaceRelistSlaMs / 60_000)));
     setDriverDelta(String(settings.data.driverUnavailableScoreDelta));
     setCarrierDelta(String(settings.data.carrierMarketplaceReleaseScoreDelta));
@@ -196,7 +198,8 @@ export function PlatformSettingsPage() {
 
   const save = useMutation({
     mutationFn: () => {
-      const rescueDiscountPercent = Number(discount);
+      const rescueCarrierBonusPercent = Number(rescueBonus);
+      const rescueMinPlatformPercent = Number(rescueMinPlatform);
       const slaMin = Number(slaMinutes);
       const driverUnavailableScoreDelta = Number(driverDelta);
       const carrierMarketplaceReleaseScoreDelta = Number(carrierDelta);
@@ -218,7 +221,12 @@ export function PlatformSettingsPage() {
       const waitRateCents = Math.round(Number(waitingRateDollarsPerMin) * 100);
 
       if (
-        !Number.isFinite(rescueDiscountPercent) ||
+        !Number.isFinite(rescueCarrierBonusPercent) ||
+        rescueCarrierBonusPercent < 0 ||
+        rescueCarrierBonusPercent > 30 ||
+        !Number.isFinite(rescueMinPlatformPercent) ||
+        rescueMinPlatformPercent < 0 ||
+        rescueMinPlatformPercent > 20 ||
         !Number.isFinite(slaMin) ||
         !Number.isFinite(driverUnavailableScoreDelta) ||
         !Number.isFinite(carrierMarketplaceReleaseScoreDelta) ||
@@ -266,7 +274,8 @@ export function PlatformSettingsPage() {
         );
       }
       return patchPlatformSettings({
-        rescueDiscountPercent: Math.round(rescueDiscountPercent),
+        rescueCarrierBonusPercent: Math.round(rescueCarrierBonusPercent),
+        rescueMinPlatformPercent: Math.round(rescueMinPlatformPercent),
         marketplaceRelistSlaMs: Math.round(slaMin * 60_000),
         driverUnavailableScoreDelta: Math.round(driverUnavailableScoreDelta),
         carrierMarketplaceReleaseScoreDelta: Math.round(carrierMarketplaceReleaseScoreDelta),
@@ -308,7 +317,9 @@ export function PlatformSettingsPage() {
               defaultValue: 'State Master Tier enabled. 3-tier franchise governance active.',
             })
           : t('platformSettings.stateTierDisabledToast', {
-              defaultValue: 'State Master Tier disabled. 10% State split routed to Super Admin (HQ Holding). Direct 2-tier governance active.',
+              statePct: Number(cloxStateShare) || 0,
+              defaultValue:
+                'State Master Tier disabled. State share ({{statePct}}% of CLOX pool) routed to Super Admin (HQ Holding). Direct 2-tier governance active.',
             }),
       );
       await qc.invalidateQueries({ queryKey: ['admin', 'platform-settings'] });
@@ -328,12 +339,14 @@ export function PlatformSettingsPage() {
           }),
       description: nextVal
         ? t('platformSettings.confirmEnableStateTierDesc', {
+            statePct: Number(cloxStateShare) || 0,
             defaultValue:
-              'Enabling the State Master tier activates the 3-tier franchise model. Active State Masters will receive their designated 10% commission on origin freight, and Local BDEs will escalate disputes to State Masters before Super Admin.',
+              'Enabling the State Master tier activates the 3-tier franchise model. Active State Masters will receive their designated State share ({{statePct}}% of the CLOX pool) on origin freight, and Local BDEs will escalate disputes to State Masters before Super Admin.',
           })
         : t('platformSettings.confirmDisableStateTierDesc', {
+            statePct: Number(cloxStateShare) || 0,
             defaultValue:
-              'Disabling the State Master tier transitions the platform to a Direct 2-Tier governance model. The 10% State revenue split will automatically route directly to CLOX / Super Admin (HQ Holding). All Local BDE dispute escalations will bypass the State queue and go directly to Super Admin.',
+              'Disabling the State Master tier transitions the platform to a Direct 2-Tier governance model. The State revenue share ({{statePct}}% of the CLOX pool) will automatically route directly to CLOX / Super Admin (HQ Holding). All Local BDE dispute escalations will bypass the State queue and go directly to Super Admin.',
           }),
       confirmLabel: nextVal
         ? t('platformSettings.enableStateTierAction', { defaultValue: 'Enable State Tier' })
@@ -675,17 +688,24 @@ export function PlatformSettingsPage() {
           <div className="rounded-clox-md border border-clox-border bg-clox-surface-subtle p-3.5 space-y-1.5">
             <div className="flex items-center gap-1.5 font-semibold text-clox-ink">
               <Landmark className="h-4 w-4 text-clox-orange" />
-              <span>{t('platformSettings.revenueRoutingTitle', { defaultValue: 'Revenue Commission Routing (10%)' })}</span>
+              <span>
+                {t('platformSettings.revenueRoutingTitle', {
+                  statePct: Number(cloxStateShare) || 0,
+                  defaultValue: 'State Revenue Routing ({{statePct}}% of CLOX pool)',
+                })}
+              </span>
             </div>
             <p className="text-clox-mute leading-relaxed">
               {enableStateTier
                 ? t('platformSettings.revenueRoutingActiveDesc', {
+                    statePct: Number(cloxStateShare) || 0,
                     defaultValue:
-                      'Origin 10% commission is allocated to the active State Master seat assigned to the pickup state/region.',
+                      'Origin State share ({{statePct}}% of the CLOX pool) is allocated to the active State Master seat assigned to the pickup state/region.',
                   })
                 : t('platformSettings.revenueRoutingDisabledDesc', {
+                    statePct: Number(cloxStateShare) || 0,
                     defaultValue:
-                      'State Master tier is disabled. The 10% state commission automatically routes directly to CLOX / Super Admin (HQ Holding).',
+                      'State Master tier is disabled. The State share ({{statePct}}% of the CLOX pool) automatically routes directly to CLOX / Super Admin (HQ Holding).',
                   })}
             </p>
           </div>
@@ -734,12 +754,28 @@ export function PlatformSettingsPage() {
 
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             <Field
-              label={t('platformSettings.discountLabel', { defaultValue: 'Rescue Discount %' })}
-              hint={t('platformSettings.discountHint', {
-                defaultValue: 'Applied to carrier bid floor on re-listed jobs (0–50). Customer price unchanged.',
+              label={t('platformSettings.rescueBonusLabel', {
+                defaultValue: 'Rescue Carrier Bonus % (from CLOX)',
               })}
-              value={discount}
-              onChange={(e) => setDiscount(e.target.value)}
+              hint={t('platformSettings.rescueBonusHint', {
+                defaultValue:
+                  'Extra % shifted from CLOX share to the rescue carrier on pre-trip re-listed loads (0–30). Customer price unchanged.',
+              })}
+              value={rescueBonus}
+              onChange={(e) => setRescueBonus(e.target.value)}
+              inputMode="numeric"
+              required
+            />
+            <Field
+              label={t('platformSettings.rescueMinPlatformLabel', {
+                defaultValue: 'Rescue Min CLOX Share %',
+              })}
+              hint={t('platformSettings.rescueMinPlatformHint', {
+                defaultValue:
+                  'Floor for CLOX share on rescue jobs (0–20, default 5% to cover Stripe fees; separate from normal 10% cap).',
+              })}
+              value={rescueMinPlatform}
+              onChange={(e) => setRescueMinPlatform(e.target.value)}
               inputMode="numeric"
               required
             />

@@ -246,6 +246,8 @@ export type CompanyListItem = {
 export type PlatformSettings = {
   id: string;
   rescueDiscountPercent: number;
+  rescueCarrierBonusPercent?: number;
+  rescueMinPlatformPercent?: number;
   marketplaceRelistSlaMs: number;
   driverUnavailableScoreDelta: number;
   carrierMarketplaceReleaseScoreDelta: number;
@@ -279,6 +281,8 @@ export type PlatformSettings = {
 
 export type PlatformSettingsPatch = {
   rescueDiscountPercent?: number;
+  rescueCarrierBonusPercent?: number;
+  rescueMinPlatformPercent?: number;
   marketplaceRelistSlaMs?: number;
   driverUnavailableScoreDelta?: number;
   carrierMarketplaceReleaseScoreDelta?: number;

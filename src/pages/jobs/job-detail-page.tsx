@@ -1275,10 +1275,20 @@ export function JobDetailPage() {
                             try {
                               let feeLine = '';
                               let totalChargeCents = p.amountIncGstCents;
+                              let reusesPriorCharge = false;
                               try {
                                 const preview = await previewProposalCharge(id, p.id);
                                 totalChargeCents = preview.chargeIncGstCents;
-                                if (preview.feePercent > 0) {
+                                reusesPriorCharge = Boolean(preview.reusesPriorCharge);
+                                if (reusesPriorCharge) {
+                                  feeLine = `\n\n${t('jobs.rescueReusePriorChargeNotice', {
+                                    defaultValue:
+                                      'No additional card charge — your previously paid fare ({{total}} inc GST) will be reused for this rescue carrier.',
+                                    total: formatDollars(
+                                      preview.priorChargeIncGstCents ?? preview.chargeIncGstCents,
+                                    ),
+                                  })}`;
+                                } else if (preview.feePercent > 0) {
                                   feeLine =
                                     preview.mode === 'EXCLUSIVE'
                                       ? `\n\n${t('jobs.feeExclusiveBreakdown', {
@@ -1314,7 +1324,11 @@ export function JobDetailPage() {
                               const ok = await confirm({
                                 title: t('confirm.acceptProposalTitle'),
                                 description: `${t('confirm.acceptProposalBody')}${feeLine}${gstSummary}`,
-                                confirmLabel: t('jobs.acceptAndCharge'),
+                                confirmLabel: reusesPriorCharge
+                                  ? t('jobs.acceptRescueNoNewCharge', {
+                                      defaultValue: 'Accept rescue carrier (no new charge)',
+                                    })
+                                  : t('jobs.acceptAndCharge'),
                               });
                               if (ok) accept.mutate(p.id);
                             } finally {

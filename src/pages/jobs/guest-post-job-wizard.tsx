@@ -4445,23 +4445,61 @@ export function PostJobWizard({
                       floorPreviewQuery.data?.floorIncGstCents ??
                       routeEstimate?.rateFloorIncGstCents ??
                       null;
-                    if (floorEx == null || floorInc == null) return null;
+                    const estInc = routeEstimate?.estimateIncGstCents ?? null;
+                    const belowFloor =
+                      floorInc != null &&
+                      floorInc > 0 &&
+                      estInc != null &&
+                      estInc > 0 &&
+                      estInc < floorInc;
+                    const hasRange = Boolean(
+                      routeEstimate?.estimateRange &&
+                        routeEstimate.estimateRange.maxIncGstCents >
+                          routeEstimate.estimateRange.minIncGstCents,
+                    );
+                    if (!belowFloor && (estInc == null || estInc <= 0) && !hasRange) {
+                      return null;
+                    }
+                    const exDistinct =
+                      floorEx != null &&
+                      floorInc != null &&
+                      floorEx > 0 &&
+                      Math.abs(floorEx - floorInc) >= 1;
                     return (
                       <p className="mt-0.5 text-clox-mute">
-                        {t('jobs.wizard.reviewMinCarrierRatePrefix', {
-                          defaultValue: 'Min carrier rate:',
-                        })}{' '}
-                        <strong className="text-clox-ink">
-                          {t('jobs.wizard.reviewRateExIncGst', {
-                            ex: formatDollars(floorEx),
-                            inc: formatDollars(floorInc),
-                            defaultValue: '{{ex}} ex GST ({{inc}} inc GST)',
-                          })}
-                        </strong>
-                        {routeEstimate?.estimateRange &&
-                        routeEstimate.estimateRange.maxIncGstCents >
-                          routeEstimate.estimateRange.minIncGstCents
-                          ? ` · ${t('jobs.wizard.reviewTypicalRange', {
+                        {belowFloor && floorInc != null ? (
+                          <>
+                            {t('jobs.wizard.reviewMinCarrierRatePrefix', {
+                              defaultValue: 'Min carrier rate:',
+                            })}{' '}
+                            <strong className="text-clox-ink">
+                              {exDistinct
+                                ? t('jobs.wizard.reviewRateExIncGst', {
+                                    ex: formatDollars(floorEx!),
+                                    inc: formatDollars(floorInc),
+                                    defaultValue: '{{ex}} ex GST ({{inc}} inc GST)',
+                                  })
+                                : t('jobs.wizard.reviewRateIncGstOnly', {
+                                    inc: formatDollars(floorInc),
+                                    defaultValue: '{{inc}} inc GST',
+                                  })}
+                            </strong>
+                          </>
+                        ) : estInc != null && estInc > 0 ? (
+                          <>
+                            {t('jobs.wizard.reviewEstimatePrefix', {
+                              defaultValue: 'Typical market estimate:',
+                            })}{' '}
+                            <strong className="text-clox-ink">
+                              {t('jobs.wizard.reviewRateIncGstOnly', {
+                                inc: formatDollars(estInc),
+                                defaultValue: '{{inc}} inc GST',
+                              })}
+                            </strong>
+                          </>
+                        ) : null}
+                        {hasRange && routeEstimate?.estimateRange
+                          ? `${belowFloor || (estInc != null && estInc > 0) ? ' · ' : ''}${t('jobs.wizard.reviewTypicalRange', {
                               min: formatDollars(routeEstimate.estimateRange.minIncGstCents),
                               max: formatDollars(routeEstimate.estimateRange.maxIncGstCents),
                               defaultValue: 'Typical range {{min}}–{{max}} inc GST',

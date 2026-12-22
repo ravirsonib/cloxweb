@@ -109,6 +109,9 @@ const MARKET_TONE: Record<MarketBucket, ListStatusTone> = {
   bid: 'ok',
 };
 
+/** Warn & confirm when carrier bid exceeds 2.5× typical market payout (typo guard). */
+const OUTLIER_BID_MULTIPLIER = 2.5;
+
 function marketBucket(job: MarketBoardJob): MarketBucket {
   if (job.marketplacePriority) return 'priority';
   if (job.alreadyBid) return 'bid';
@@ -317,12 +320,20 @@ export function MarketBoardPage() {
     minBidNetCents != null && minBidNetCents > 0
       ? Math.round(minBidNetCents) / 100
       : null;
+  const isCarrierGstRegistered =
+    (bidMinQuery.data?.carrierGstRegistered ?? board.data?.carrierGstRegistered) !== false;
+  const taxSuffix = isCarrierGstRegistered
+    ? t('market.card.incGst', { defaultValue: 'inc GST' })
+    : t('market.card.noGst', { defaultValue: 'no GST' });
 
+  // Only auto-clamp up to minBidAud when the carrier has not started editing the input,
+  // so background refetches never overwrite mid-keystroke typing.
   useEffect(() => {
     if (minBidAud == null) return;
+    if (form.getFieldState('amountAud').isDirty) return;
     const current = form.getValues('amountAud');
     if (!Number.isFinite(current) || current + 1e-9 < minBidAud) {
-      form.setValue('amountAud', minBidAud, { shouldValidate: true });
+      form.setValue('amountAud', minBidAud, { shouldValidate: true, shouldDirty: false });
     }
   }, [minBidAud, form]);
 
@@ -433,8 +444,18 @@ export function MarketBoardPage() {
     minLicences,
   ]);
 
+  const initializedJobIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!selectedJob) return;
+    if (!selectedJob) {
+      initializedJobIdRef.current = null;
+      return;
+    }
+    // Only reset the bid form when switching to a different job — never wipe
+    // in-progress carrier edits when the 10-second board poll refetches the same job.
+    if (initializedJobIdRef.current === selectedJob.id) return;
+    initializedJobIdRef.current = selectedJob.id;
+
     const eligibleVehicle =
       selectableVehicles.find(
         (v) =>
@@ -451,11 +472,22 @@ export function MarketBoardPage() {
           (!selectedJob.requiresMezzanineFloor || Boolean(v.hasMezzanineFloor)),
       ) ?? null;
     const nextVehicleId = eligibleVehicle?.id ?? '';
-    const netCents =
-      selectedJob.minBidNetToCarrierCents ??
+    const floorNetCents =
+      selectedJob.minBidNetToCarrierCents != null && selectedJob.minBidNetToCarrierCents > 0
+        ? selectedJob.minBidNetToCarrierCents
+        : null;
+    const guideNetCents =
       selectedJob.estimateNetToCarrierCents ??
       selectedJob.displayNetToCarrierCents ??
       null;
+    // Start the bid box at the fair market estimate payout (clamped >= hard floor),
+    // not the rock-bottom survival floor, so carriers can freely bid down or up.
+    const netCents =
+      guideNetCents != null && guideNetCents > 0
+        ? floorNetCents != null
+          ? Math.max(guideNetCents, floorNetCents)
+          : guideNetCents
+        : floorNetCents;
     const nextAmount =
       netCents != null && netCents > 0 ? Math.round(netCents) / 100 : 150;
     const routeMins = selectedJob.routeDurationMinutes;
@@ -464,17 +496,18 @@ export function MarketBoardPage() {
       routeMins != null && routeMins > 0
         ? Math.max(1, Math.round(routeMins + fatigue))
         : 90;
-    form.setValue('amountAud', nextAmount);
-    form.setValue('etaMinutes', nextEta);
-    form.setValue('vehicleId', nextVehicleId);
-    form.setValue('driverId', '');
+    form.reset({
+      amountAud: nextAmount,
+      etaMinutes: nextEta,
+      vehicleId: nextVehicleId,
+      driverId: '',
+    });
   }, [
     selectedJob,
     selectableVehicles,
     form,
     dynamicRanks,
     dynamicMaxChargeable,
-    board.data?.carrierPercent,
   ]);
 
   // Suggest a driver that matches the selected vehicle (licence + schedule + availability).
@@ -579,7 +612,7 @@ export function MarketBoardPage() {
       if (minBidNetCents != null && payoutCents + 1e-9 < minBidNetCents) {
         throw new Error(
           t('market.bidBelowFloor', {
-            defaultValue: 'Your payout cannot be below the minimum {{amount}} inc GST',
+            defaultValue: `Your payout cannot be below the minimum {{amount}} ${taxSuffix}`,
             amount: formatDollars(minBidNetCents),
           }),
         );
@@ -600,6 +633,7 @@ export function MarketBoardPage() {
     },
     onSuccess: async () => {
       toast.success(t('market.bidSubmitted'));
+      initializedJobIdRef.current = null;
       form.reset({
         amountAud: 150,
         etaMinutes: 90,
@@ -669,6 +703,31 @@ export function MarketBoardPage() {
     },
     onError: (err) => toast.error(getErrorDetail(err)),
   });
+
+  const handleBidSubmit = (values: BidForm) => {
+    const payoutCents = Math.round(Number(values.amountAud) * 100);
+    const estNetCents = selectedJob?.estimateNetToCarrierCents ?? null;
+    if (
+      estNetCents != null &&
+      estNetCents > 0 &&
+      payoutCents > Math.round(estNetCents * OUTLIER_BID_MULTIPLIER)
+    ) {
+      void (async () => {
+        const ok = await confirm({
+          title: t('market.outlierBidConfirmTitle', { defaultValue: 'Confirm unusually high bid' }),
+          description: t('market.outlierBidConfirmBody', {
+            defaultValue: `Your payout of {{bid}} (${taxSuffix}) is more than ${OUTLIER_BID_MULTIPLIER}× the typical market payout ({{est}}). Are you sure you want to submit this bid?`,
+            bid: formatDollars(payoutCents),
+            est: formatDollars(estNetCents),
+          }),
+          confirmLabel: t('market.submitProposal'),
+        });
+        if (ok) bid.mutate(values);
+      })();
+      return;
+    }
+    bid.mutate(values);
+  };
 
   const handleWithdrawBid = (targetJobId: string) => {
     void (async () => {
@@ -1013,7 +1072,7 @@ export function MarketBoardPage() {
                             <p className="mt-0.5 font-mono text-base font-bold text-clox-ink">
                               {formatDollars(netPayoutCents)}{' '}
                               <span className="text-[10px] font-normal text-clox-mute">
-                                {t('market.card.incGst', { defaultValue: 'inc GST' })}
+                                {taxSuffix}
                               </span>
                             </p>
                           ) : (
@@ -1066,7 +1125,7 @@ export function MarketBoardPage() {
                                 </span>
                               ) : null}
                             </div>
-                            {netExGstCents != null ? (
+                            {isCarrierGstRegistered && netExGstCents != null ? (
                               <span className="font-mono text-[11px] text-clox-mute">
                                 {formatDollars(netExGstCents)}{' '}
                                 {t('market.card.exGst', { defaultValue: 'ex GST' })}
@@ -1213,7 +1272,7 @@ export function MarketBoardPage() {
                                   Minimum net payout:
                                 </span>{' '}
                                 <span className="font-mono text-clox-mute">
-                                  {formatDollars(j.minBidNetToCarrierCents)} inc GST
+                                  {formatDollars(j.minBidNetToCarrierCents)} {taxSuffix}
                                 </span>
                               </div>
                             ) : null}
@@ -1333,7 +1392,7 @@ export function MarketBoardPage() {
                       >
                         <form
                           id="market-bid-form"
-                          onSubmit={form.handleSubmit((values) => bid.mutate(values))}
+                          onSubmit={form.handleSubmit(handleBidSubmit)}
                           noValidate
                         >
           <h2 className="font-display font-semibold text-clox-ink">{t('market.placeBid')}</h2>
@@ -1775,29 +1834,61 @@ export function MarketBoardPage() {
             <Notice tone="info" className="mb-3">
               <p className="text-sm font-medium text-clox-ink">
                 {t('market.minPayoutNotice', {
-                  defaultValue:
-                    'Minimum payout: {{amount}} inc GST — bids cannot go below this for the selected vehicle.',
+                  defaultValue: `Minimum payout (hard floor): {{amount}} ${taxSuffix} — bids cannot go below this.`,
                   amount: formatDollars(minBidNetCents),
                 })}
               </p>
               <p className="mt-1 text-xs text-clox-mute">
-                {t('market.minPayoutReasonLine', {
-                  defaultValue: 'Based on {{vehicleClass}} rate floor{{metric}}{{dg}} ({{exGst}} ex GST).',
-                  vehicleClass: selectedVehicle?.vehicleClass ?? selectedJob.minVehicleClass ?? 'selected class',
-                  metric:
-                    selectedJob.pricingModel === 'PER_KM' &&
-                    selectedJob.routeDistanceKm != null &&
-                    selectedJob.routeDistanceKm > 0
-                      ? ` · ${selectedJob.routeDistanceKm} km`
-                      : selectedJob.pricingModel === 'HOURLY' &&
-                          selectedJob.billableHours != null &&
-                          selectedJob.billableHours > 0
-                        ? ` · ${selectedJob.billableHours} billable hrs`
-                        : '',
-                  dg: selectedJob.requiresDg ? ' · DG load' : '',
-                  exGst: formatDollars(Math.round(minBidNetCents / 1.1)),
-                })}
+                {isCarrierGstRegistered
+                  ? t('market.minPayoutReasonLine', {
+                      defaultValue: 'Based on {{vehicleClass}} rate floor{{metric}}{{dg}} ({{exGst}} ex GST).',
+                      vehicleClass:
+                        bidMinQuery.data?.floorVehicleClass ??
+                        selectedJob.minVehicleClass ??
+                        selectedVehicle?.vehicleClass ??
+                        'required class',
+                      metric:
+                        selectedJob.pricingModel === 'PER_KM' &&
+                        selectedJob.routeDistanceKm != null &&
+                        selectedJob.routeDistanceKm > 0
+                          ? ` · ${selectedJob.routeDistanceKm} km`
+                          : selectedJob.pricingModel === 'HOURLY' &&
+                              selectedJob.billableHours != null &&
+                              selectedJob.billableHours > 0
+                            ? ` · ${selectedJob.billableHours} billable hrs`
+                            : '',
+                      dg: selectedJob.requiresDg ? ' · DG load' : '',
+                      exGst: formatDollars(Math.round(minBidNetCents / 1.1)),
+                    })
+                  : t('market.minPayoutReasonLineNoGst', {
+                      defaultValue: 'Based on {{vehicleClass}} rate floor{{metric}}{{dg}} (no GST — ABN not GST-registered).',
+                      vehicleClass:
+                        bidMinQuery.data?.floorVehicleClass ??
+                        selectedJob.minVehicleClass ??
+                        selectedVehicle?.vehicleClass ??
+                        'required class',
+                      metric:
+                        selectedJob.pricingModel === 'PER_KM' &&
+                        selectedJob.routeDistanceKm != null &&
+                        selectedJob.routeDistanceKm > 0
+                          ? ` · ${selectedJob.routeDistanceKm} km`
+                          : selectedJob.pricingModel === 'HOURLY' &&
+                              selectedJob.billableHours != null &&
+                              selectedJob.billableHours > 0
+                            ? ` · ${selectedJob.billableHours} billable hrs`
+                            : '',
+                      dg: selectedJob.requiresDg ? ' · DG load' : '',
+                    })}
               </p>
+              {selectedJob.estimateNetToCarrierCents != null &&
+              selectedJob.estimateNetToCarrierCents > minBidNetCents ? (
+                <p className="mt-1 text-xs text-clox-mute">
+                  {t('market.estMarketPayoutGuideLine', {
+                    defaultValue: `Est. market payout: {{amount}} ${taxSuffix} — you may bid competitively down to the hard floor.`,
+                    amount: formatDollars(selectedJob.estimateNetToCarrierCents),
+                  })}
+                </p>
+              ) : null}
               {bidMinQuery.isFetching ? (
                 <p className="mt-1 text-xs text-clox-mute">
                   {t('market.minPayoutUpdating', {
@@ -1805,6 +1896,21 @@ export function MarketBoardPage() {
                   })}
                 </p>
               ) : null}
+            </Notice>
+          ) : null}
+          {bidMinQuery.data?.selectedVehicleFloorNetToCarrierCents != null &&
+          bidMinQuery.data.selectedVehicleFloorNetToCarrierCents > (minBidNetCents ?? 0) &&
+          Number.isFinite(amountWatch) &&
+          Math.round(Number(amountWatch) * 100) >= (minBidNetCents ?? 0) &&
+          Math.round(Number(amountWatch) * 100) <
+            bidMinQuery.data.selectedVehicleFloorNetToCarrierCents ? (
+            <Notice tone="warn" className="mb-3">
+              {t('market.largerVehicleFloorAdvisory', {
+                defaultValue: `Advisory: Your bid is below the typical cost-recovery floor for a {{selectedClass}} ({{amount}} ${taxSuffix}), though allowed for this {{jobClass}} job.`,
+                selectedClass: bidMinQuery.data.vehicleClass,
+                jobClass: bidMinQuery.data.floorVehicleClass ?? selectedJob.minVehicleClass ?? 'required',
+                amount: formatDollars(bidMinQuery.data.selectedVehicleFloorNetToCarrierCents),
+              })}
             </Notice>
           ) : null}
           <Field
@@ -1817,11 +1923,11 @@ export function MarketBoardPage() {
             hint={
               minBidAud != null
                 ? t('market.minBidFieldHint', {
-                    defaultValue: 'Minimum payout {{amount}} inc GST',
+                    defaultValue: `Minimum payout {{amount}} ${taxSuffix}`,
                     amount: formatDollars(minBidNetCents ?? 0),
                   })
                 : t('market.payoutFieldHint', {
-                    defaultValue: 'Enter what you want to receive for this job (inc GST).',
+                    defaultValue: `Enter what you want to receive for this job (${taxSuffix}).`,
                   })
             }
             required
@@ -1835,8 +1941,14 @@ export function MarketBoardPage() {
                   {t('market.livePayoutPreviewLabel', { defaultValue: 'Your take-home' })}
                 </span>
                 <span className="font-mono font-semibold text-clox-ink">
-                  {formatDollars(Math.round((Number(amountWatch) * 100) / 1.1))} ex GST (
-                  {formatDollars(Math.round(Number(amountWatch) * 100))} inc GST)
+                  {isCarrierGstRegistered ? (
+                    <>
+                      {formatDollars(Math.round((Number(amountWatch) * 100) / 1.1))} ex GST (
+                      {formatDollars(Math.round(Number(amountWatch) * 100))} inc GST)
+                    </>
+                  ) : (
+                    <>{formatDollars(Math.round(Number(amountWatch) * 100))} (no GST)</>
+                  )}
                 </span>
               </div>
               {selectedJob.pricingModel === 'PER_KM' &&
@@ -1845,8 +1957,14 @@ export function MarketBoardPage() {
                 <div className="mt-1 flex items-center justify-between text-clox-mute">
                   <span>{t('market.liveUnitRateLabel', { defaultValue: 'Effective rate' })}</span>
                   <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
-                    ${(Number(amountWatch) / selectedJob.routeDistanceKm).toFixed(2)}/km inc GST · $
-                    {(Number(amountWatch) / 1.1 / selectedJob.routeDistanceKm).toFixed(2)}/km ex GST
+                    {isCarrierGstRegistered ? (
+                      <>
+                        ${(Number(amountWatch) / selectedJob.routeDistanceKm).toFixed(2)}/km inc GST · $
+                        {(Number(amountWatch) / 1.1 / selectedJob.routeDistanceKm).toFixed(2)}/km ex GST
+                      </>
+                    ) : (
+                      <>${(Number(amountWatch) / selectedJob.routeDistanceKm).toFixed(2)}/km (no GST)</>
+                    )}
                   </span>
                 </div>
               ) : selectedJob.pricingModel === 'HOURLY' &&
@@ -1855,12 +1973,30 @@ export function MarketBoardPage() {
                 <div className="mt-1 flex items-center justify-between text-clox-mute">
                   <span>{t('market.liveUnitRateLabel', { defaultValue: 'Effective rate' })}</span>
                   <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
-                    ${(Number(amountWatch) / selectedJob.billableHours).toFixed(2)}/hr inc GST · $
-                    {(Number(amountWatch) / 1.1 / selectedJob.billableHours).toFixed(2)}/hr ex GST
+                    {isCarrierGstRegistered ? (
+                      <>
+                        ${(Number(amountWatch) / selectedJob.billableHours).toFixed(2)}/hr inc GST · $
+                        {(Number(amountWatch) / 1.1 / selectedJob.billableHours).toFixed(2)}/hr ex GST
+                      </>
+                    ) : (
+                      <>${(Number(amountWatch) / selectedJob.billableHours).toFixed(2)}/hr (no GST)</>
+                    )}
                   </span>
                 </div>
               ) : null}
             </div>
+          ) : null}
+          {selectedJob.estimateNetToCarrierCents != null &&
+          selectedJob.estimateNetToCarrierCents > 0 &&
+          Number.isFinite(amountWatch) &&
+          Math.round(Number(amountWatch) * 100) >
+            Math.round(selectedJob.estimateNetToCarrierCents * OUTLIER_BID_MULTIPLIER) ? (
+            <Notice tone="warn" className="mb-3">
+              {t('market.outlierBidWarning', {
+                defaultValue: `Heads up: Your bid is more than ${OUTLIER_BID_MULTIPLIER}× the typical market payout ({{est}} ${taxSuffix}) — please double-check for typos.`,
+                est: formatDollars(selectedJob.estimateNetToCarrierCents),
+              })}
+            </Notice>
           ) : null}
           <Field
             type="number"

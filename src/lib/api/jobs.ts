@@ -356,6 +356,8 @@ export type MarketBoard = {
   /** Effective carrier % for this company (national ± uplift). */
   carrierPercent?: number;
   nationalCarrierPercent?: number;
+  /** True when carrier ABN is GST-registered (RCTI); false = Payment Statement (no GST). */
+  carrierGstRegistered?: boolean;
   carrierReliabilityScore?: number;
   carrierReliabilityTier?: 'EXCELLENT' | 'GOOD' | 'FAIR' | 'CRITICAL';
   jobs: MarketBoardJob[];
@@ -625,11 +627,17 @@ export type BidMinimumPreview = {
   jobId: string;
   vehicleId: string;
   vehicleClass: string;
+  /** Job's required vehicle class that anchors the enforced hard floor. */
+  floorVehicleClass?: string;
   minBidIncGstCents: number;
   minBidNetToCarrierCents: number;
   rateFloorIncGstCents: number | null;
   rateFloorVersionId: string | null;
+  /** Optional non-blocking cost-recovery floor for the carrier's larger truck class. */
+  selectedVehicleFloorIncGstCents?: number | null;
+  selectedVehicleFloorNetToCarrierCents?: number | null;
   carrierPercent: number;
+  carrierGstRegistered?: boolean;
   feePercent: number;
   feeMode: string;
 };

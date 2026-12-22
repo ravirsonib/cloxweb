@@ -26,6 +26,7 @@ import {
   Money,
   Notice,
   PaginationBar,
+  RefCodeBadge,
   Select,
   StatusPill,
   ViewModeToggle,
@@ -511,13 +512,14 @@ export function AdminJobsPage() {
                       >
                         {jobTitle}
                       </Link>
-                      {(job.refCode || job.poReference) ? (
-                        <p className="mt-0.5 font-mono text-[11px] text-clox-mute">
-                          {job.refCode ?? ''}
-                          {job.refCode && job.poReference ? ' · ' : ''}
-                          {job.poReference ? `PO ${job.poReference}` : ''}
-                        </p>
-                      ) : null}
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <RefCodeBadge code={job.refCode} fallbackId={job.id} />
+                        {job.poReference ? (
+                          <span className="font-mono text-[11px] text-clox-mute">
+                            PO {job.poReference}
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
                     <StatusPill tone={jobStatusTone(job.status)}>
                       {formatEnumLabel(job.status)}
@@ -659,8 +661,9 @@ export function AdminJobsPage() {
                       >
                         {jobTitle}
                       </Link>
-                      <div className="mt-0.5 text-xs text-clox-mute">
-                        {job.pricingModel}
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-clox-mute">
+                        <RefCodeBadge code={job.refCode} fallbackId={job.id} />
+                        <span>{job.pricingModel}</span>
                       </div>
                     </td>
 
@@ -776,12 +779,17 @@ export function AdminJobsPage() {
                 return (
                   <DataCard key={job.id}>
                     <div className="flex items-start justify-between gap-2">
-                      <Link
-                        to={`/admin-jobs/${job.id}`}
-                        className="font-medium text-clox-orange hover:underline"
-                      >
-                        {jobTitle}
-                      </Link>
+                      <div className="min-w-0">
+                        <Link
+                          to={`/admin-jobs/${job.id}`}
+                          className="font-medium text-clox-orange hover:underline"
+                        >
+                          {jobTitle}
+                        </Link>
+                        <div className="mt-1">
+                          <RefCodeBadge code={job.refCode} fallbackId={job.id} />
+                        </div>
+                      </div>
                       <StatusPill tone={jobStatusTone(job.status)}>{job.status}</StatusPill>
                     </div>
                     <p className="mt-1 text-sm text-clox-mute">
@@ -1023,12 +1031,18 @@ export function AdminJobDetailPage() {
             <StatusPill tone={jobStatusTone(job.status)}>{job.status}</StatusPill>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs text-clox-mute">
+            <RefCodeBadge
+              code={job.refCode}
+              fallbackId={job.id}
+              label={t('jobs.view.jobId', { defaultValue: 'Job ID' })}
+              size="sm"
+            />
             <span className="rounded bg-clox-surface-alt px-2.5 py-1 font-semibold text-clox-ink">
               {job.pricingModel}
             </span>
             {job.minVehicleClass ? (
               <span className="rounded bg-clox-surface-alt px-2.5 py-1 text-clox-mute">
-                {t('adminJobs.vehicle')}: {job.minVehicleClass}
+                {t('adminJobs.minClass', { defaultValue: 'Min class' })}: {job.minVehicleClass}
               </span>
             ) : null}
             <span className="flex items-center gap-1 text-clox-faint">

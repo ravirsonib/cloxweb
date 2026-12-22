@@ -183,7 +183,7 @@ export function FinancePage() {
           t('finance.cycles.disbursementCompleted', {
             amount: ((res.totalDisbursedCents ?? 0) / 100).toFixed(2),
             count: res.lineCount,
-            defaultValue: 'Disbursement completed: ${{amount}} AUD across {{count}} lines.',
+            defaultValue: 'Disbursement completed: A${{amount}} AUD across {{count}} lines.',
           }),
           t('finance.cycles.cycleDisbursed', { defaultValue: 'Cycle Disbursed' }),
         );
@@ -193,7 +193,7 @@ export function FinancePage() {
           t('finance.cycles.dryRunPreview', {
             amount: (res.totalAccruedCents / 100).toFixed(2),
             count: res.lineCount,
-            defaultValue: 'Dry run preview: ${{amount}} AUD eligible across {{count}} lines.',
+            defaultValue: 'Dry run preview: A${{amount}} AUD eligible across {{count}} lines.',
           }),
           t('finance.cycles.dryRunSimulated', { defaultValue: 'Dry Run Simulated' }),
         );

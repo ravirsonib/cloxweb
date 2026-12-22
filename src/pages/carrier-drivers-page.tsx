@@ -1649,7 +1649,7 @@ function CarrierDriversContent() {
                   >
                     <div className="min-w-0">
                       <p className="font-mono text-xs text-clox-ink">
-                        {doc.docType}
+                        {formatEnumLabel(doc.docType)}
                         {doc.originalFilename ? ` · ${doc.originalFilename}` : ''}
                       </p>
                       <p className="mt-0.5 font-mono text-[11px] text-clox-faint">

@@ -1772,6 +1772,8 @@ export type CarrierFinanceOverview = {
   payoutsEnabled: boolean;
   carrierPercent?: number;
   clearingDays?: number;
+  gstPercent?: number;
+  gstRegistered?: boolean;
   summary: {
     totalEarnedCents: number;
     clearingCents: number;
@@ -1815,6 +1817,7 @@ export function getCarrierFinance(
 export type SenderFinanceOverview = {
   companyName: string;
   gstRegistered?: boolean;
+  gstPercent?: number;
   summary: {
     totalSpendIncGstCents: number;
     totalSpendExGstCents: number;

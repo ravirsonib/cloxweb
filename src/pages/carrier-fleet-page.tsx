@@ -2600,7 +2600,7 @@ export function CarrierFleetPage() {
                             type="number"
                             step="0.01"
                             label={t('fleetPlus.maintenanceRatePerKmLabel', {
-                              defaultValue: 'Maintenance rate ($/km)',
+                              defaultValue: 'Maintenance rate (A$/km)',
                             })}
                             error={costProfileForm.formState.errors.maintenanceRatePerKm?.message}
                             {...costProfileForm.register('maintenanceRatePerKm', {

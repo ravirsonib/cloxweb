@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Notice } from '@/components/ui';
 import { formatDollars } from '@/lib/currency';
 import { cn } from '@/lib/cn';
-import type { RateFloorPreview } from '@/lib/api/jobs';
+import type { RateFloorPreview, SenderFeeDisclosure } from '@/lib/api/jobs';
 
 type FloorBits = {
   exGstCents: number | null | undefined;
@@ -28,6 +28,7 @@ export function JobRateFloorPanel({
   preview,
   fallback,
   estimateIncGstCents,
+  senderFee,
   loading,
   errorText,
   className,
@@ -35,6 +36,7 @@ export function JobRateFloorPanel({
   preview?: RateFloorPreview | null;
   fallback?: FloorBits | null;
   estimateIncGstCents?: number | null;
+  senderFee?: SenderFeeDisclosure | null;
   loading?: boolean;
   errorText?: string | null;
   className?: string;
@@ -112,10 +114,33 @@ export function JobRateFloorPanel({
           </>
         )}
         <p className="mt-1 text-[11px] text-clox-mute">
-          {t('jobs.estimateExclusionsNote', {
-            defaultValue:
-              'Excludes tolls, permits, and platform service fee shown at checkout.',
-          })}
+          {senderFee != null
+            ? senderFee.feePercent > 0
+              ? senderFee.mode === 'EXCLUSIVE'
+                ? senderFee.feeIncGstCents > 0
+                  ? t('jobs.estimateFeeExclusiveWithAmt', {
+                      feePercent: senderFee.feePercent,
+                      fee: formatDollars(senderFee.feeIncGstCents),
+                      defaultValue:
+                        'A {{feePercent}}% CLOX platform fee is added to the accepted bid at checkout (est. {{fee}} on this estimate). Excludes tolls and permits.',
+                    })
+                  : t('jobs.estimateFeeExclusive', {
+                      feePercent: senderFee.feePercent,
+                      defaultValue:
+                        'A {{feePercent}}% CLOX platform fee is added to the accepted bid at checkout. Excludes tolls and permits.',
+                    })
+                : t('jobs.estimateFeeInclusive', {
+                    feePercent: senderFee.feePercent,
+                    defaultValue:
+                      'Listed prices include the {{feePercent}}% CLOX platform fee — no extra service fee is added at checkout. Excludes tolls and permits.',
+                  })
+              : t('jobs.estimateFeeNone', {
+                  defaultValue: 'No CLOX platform service fee applies. Excludes tolls and permits.',
+                })
+            : t('jobs.estimateExclusionsNote', {
+                defaultValue:
+                  'Excludes tolls, permits, and platform service fee shown at checkout.',
+              })}
         </p>
       </Notice>
     </div>

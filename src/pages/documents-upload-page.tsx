@@ -331,7 +331,7 @@ export function DocumentsUploadPage() {
                   ? t('documentsUpload.scopeFleet')
                   : t('documentsUpload.scopeDriver')}
             </StatusPill>
-            <span className="font-mono text-xs text-clox-ink">{d.docType}</span>
+            <span className="font-mono text-xs text-clox-ink">{formatEnumLabel(d.docType)}</span>
           </div>
           <p className="mt-1 text-xs text-clox-mute">{ownerLabel(d)}</p>
           <p className="mt-0.5 truncate text-[11px] text-clox-faint">

@@ -313,7 +313,7 @@ export function AdminVehicleClassesPage() {
       const rate = Number(formValues.waitingRateDollarsPerMin.trim());
       if (!Number.isFinite(rate) || rate < 0 || rate > 500) {
         setFormError(
-          'Waiting rate must be between $0.00 and $500.00 per minute (or leave blank for global default).',
+          'Waiting rate must be between A$0.00 and A$500.00 per minute (or leave blank for global default).',
         );
         return;
       }
@@ -456,7 +456,7 @@ export function AdminVehicleClassesPage() {
           <p className="mt-1 text-sm text-clox-mute">
             {t('adminVehicleClasses.subtitle', {
               defaultValue:
-                'Manage vehicle hierarchy, cargo envelopes, licence classes, and per-class freight rates ($/km · $/hr). Sender estimates and bid floors use these rates.',
+                'Manage vehicle hierarchy, cargo envelopes, licence classes, and per-class freight rates (A$/km · A$/hr). Sender estimates and bid floors use these rates.',
             })}
           </p>
         </div>
@@ -507,7 +507,7 @@ export function AdminVehicleClassesPage() {
             t('adminVehicleClasses.thPayload', { defaultValue: 'Max Payload' }),
             t('adminVehicleClasses.thCargoBay', { defaultValue: 'Cargo Bay (L × W × H)' }),
             t('adminVehicleClasses.thLicence', { defaultValue: 'Min Licence' }),
-            t('adminVehicleClasses.thRates', { defaultValue: '$/km · $/hr' }),
+            t('adminVehicleClasses.thRates', { defaultValue: 'A$/km · A$/hr' }),
             t('adminVehicleClasses.thGvmTare', { defaultValue: 'Suggested GVM / Tare' }),
             t('adminVehicleClasses.thStatus', { defaultValue: 'Status' }),
             t('adminVehicleClasses.thActions', { defaultValue: 'Actions' }),
@@ -565,11 +565,11 @@ export function AdminVehicleClassesPage() {
               <td className="px-4 py-3 text-right font-mono tabular-nums text-xs text-clox-ink whitespace-nowrap">
                 <div>
                   {cls.perKmRateCents != null
-                    ? `$${(cls.perKmRateCents / 100).toFixed(2)}`
+                    ? `A$${(cls.perKmRateCents / 100).toFixed(2)}`
                     : '—'}{' '}
                   ·{' '}
                   {cls.hourlyRateCents != null
-                    ? `$${(cls.hourlyRateCents / 100).toFixed(2)}`
+                    ? `A$${(cls.hourlyRateCents / 100).toFixed(2)}`
                     : '—'}
                 </div>
                 {(cls.freeWaitPickupMinutes != null ||
@@ -581,7 +581,7 @@ export function AdminVehicleClassesPage() {
                     {' / '}
                     {cls.freeWaitDropMinutes != null ? `${cls.freeWaitDropMinutes}m` : 'Global'}
                     {cls.waitingCentsPerMinuteIncGst != null
-                      ? ` · $${(cls.waitingCentsPerMinuteIncGst / 100).toFixed(2)}/m`
+                      ? ` · A$${(cls.waitingCentsPerMinuteIncGst / 100).toFixed(2)}/m`
                       : ''}
                   </div>
                 )}
@@ -848,7 +848,7 @@ export function AdminVehicleClassesPage() {
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <Field
-                    label={t('adminVehicleClasses.perKmRateLabel', { defaultValue: '$ / km (Ops rate)' })}
+                    label={t('adminVehicleClasses.perKmRateLabel', { defaultValue: 'A$ / km (Ops rate)' })}
                     value={formValues.perKmRateDollars}
                     inputMode="decimal"
                     onChange={(e) =>
@@ -856,7 +856,7 @@ export function AdminVehicleClassesPage() {
                     }
                   />
                   <Field
-                    label={t('adminVehicleClasses.hourlyRateLabel', { defaultValue: '$ / hr (Ops rate)' })}
+                    label={t('adminVehicleClasses.hourlyRateLabel', { defaultValue: 'A$ / hr (Ops rate)' })}
                     value={formValues.hourlyRateDollars}
                     inputMode="decimal"
                     onChange={(e) =>
@@ -864,7 +864,7 @@ export function AdminVehicleClassesPage() {
                     }
                   />
                   <Field
-                    label={t('adminVehicleClasses.perKmMinLabel', { defaultValue: 'PER_KM trip min ($)' })}
+                    label={t('adminVehicleClasses.perKmMinLabel', { defaultValue: 'PER_KM trip min (A$)' })}
                     value={formValues.perKmMinBaseDollars}
                     inputMode="decimal"
                     onChange={(e) =>
@@ -872,7 +872,7 @@ export function AdminVehicleClassesPage() {
                     }
                   />
                   <Field
-                    label={t('adminVehicleClasses.hourlyMinLabel', { defaultValue: 'HOURLY trip min ($)' })}
+                    label={t('adminVehicleClasses.hourlyMinLabel', { defaultValue: 'HOURLY trip min (A$)' })}
                     value={formValues.hourlyMinBaseDollars}
                     inputMode="decimal"
                     onChange={(e) =>
@@ -880,7 +880,7 @@ export function AdminVehicleClassesPage() {
                     }
                   />
                   <Field
-                    label={t('adminVehicleClasses.perKmGuideMinLabel', { defaultValue: 'PER_KM guidance min ($)' })}
+                    label={t('adminVehicleClasses.perKmGuideMinLabel', { defaultValue: 'PER_KM guidance min (A$)' })}
                     value={formValues.perKmGuidanceMinDollars}
                     inputMode="decimal"
                     onChange={(e) =>
@@ -888,7 +888,7 @@ export function AdminVehicleClassesPage() {
                     }
                   />
                   <Field
-                    label={t('adminVehicleClasses.perKmGuideMaxLabel', { defaultValue: 'PER_KM guidance max ($)' })}
+                    label={t('adminVehicleClasses.perKmGuideMaxLabel', { defaultValue: 'PER_KM guidance max (A$)' })}
                     value={formValues.perKmGuidanceMaxDollars}
                     inputMode="decimal"
                     onChange={(e) =>
@@ -896,7 +896,7 @@ export function AdminVehicleClassesPage() {
                     }
                   />
                   <Field
-                    label={t('adminVehicleClasses.hourlyGuideMinLabel', { defaultValue: 'HOURLY guidance min ($)' })}
+                    label={t('adminVehicleClasses.hourlyGuideMinLabel', { defaultValue: 'HOURLY guidance min (A$)' })}
                     value={formValues.hourlyGuidanceMinDollars}
                     inputMode="decimal"
                     onChange={(e) =>
@@ -904,7 +904,7 @@ export function AdminVehicleClassesPage() {
                     }
                   />
                   <Field
-                    label={t('adminVehicleClasses.hourlyGuideMaxLabel', { defaultValue: 'HOURLY guidance max ($)' })}
+                    label={t('adminVehicleClasses.hourlyGuideMaxLabel', { defaultValue: 'HOURLY guidance max (A$)' })}
                     value={formValues.hourlyGuidanceMaxDollars}
                     inputMode="decimal"
                     onChange={(e) =>
@@ -924,7 +924,7 @@ export function AdminVehicleClassesPage() {
                   <p className="mt-0.5 text-[11px] text-clox-mute">
                     {t('adminVehicleClasses.waitingOverridesHint', {
                       defaultValue:
-                        'Leave blank to use global Platform Settings defaults (e.g. 30 min pickup, 60 min drop-off, $1.00/min). Override for heavy classes like Semi or B-Double.',
+                        'Leave blank to use global Platform Settings defaults (e.g. 30 min pickup, 60 min drop-off, A$1.00/min). Override for heavy classes like Semi or B-Double.',
                     })}
                   </p>
                 </div>
@@ -953,12 +953,12 @@ export function AdminVehicleClassesPage() {
                   />
                   <Field
                     label={t('adminVehicleClasses.waitingRateLabel', {
-                      defaultValue: 'Waiting rate ($/min inc GST)',
+                      defaultValue: 'Waiting rate (A$/min inc GST)',
                     })}
                     placeholder="Global default"
                     hint={
                       formValues.waitingRateDollarsPerMin.trim()
-                        ? `$${(Math.max(0, Number(formValues.waitingRateDollarsPerMin) || 0) * 60).toFixed(2)}/hr inc GST`
+                        ? `A$${(Math.max(0, Number(formValues.waitingRateDollarsPerMin) || 0) * 60).toFixed(2)}/hr inc GST`
                         : undefined
                     }
                     value={formValues.waitingRateDollarsPerMin}

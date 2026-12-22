@@ -3,6 +3,13 @@ import { http } from '@/lib/http';
 
 export type JobEditMode = 'FULL' | 'RECEIVER' | 'NONE';
 
+export type SenderFeeDisclosure = {
+  feePercent: number;
+  mode: 'EXCLUSIVE' | 'INCLUSIVE';
+  feeIncGstCents: number;
+  chargeIncGstCents: number;
+};
+
 export type JobSummary = {
   id: string;
   refCode?: string | null;
@@ -72,6 +79,8 @@ export type JobSummary = {
     incGstCents: number | null;
     breakdown?: Record<string, unknown> | null;
   } | null;
+  /** Active platform service fee disclosure for this sender (from PlatformSettings / override). */
+  senderFee?: SenderFeeDisclosure | null;
   openProposalCount?: number;
   editability?: { mode: JobEditMode; reason: string };
   /** Present on sender list + detail — used for Pending payment vs Paid & locked chips. */
@@ -226,6 +235,10 @@ export type ProposalChargePreview = {
   feePercent: number;
   mode: 'EXCLUSIVE' | 'INCLUSIVE';
   senderFeeOverrideId: string | null;
+  /** Effective platform GST % applied to this charge (0 when platform is not GST-registered). */
+  gstPercent?: number;
+  chargeExGstCents?: number;
+  chargeGstCents?: number;
   /** True on marketplace rescue re-accept when the sender's prior captured fare is reused (no new card charge). */
   reusesPriorCharge?: boolean;
   priorChargeIncGstCents?: number | null;
@@ -281,6 +294,7 @@ export type CarrierAssignment = {
 
 export type MarketBoardJob = {
   id: string;
+  refCode?: string | null;
   title: string | null;
   status: string;
   matchStatus?: 'READY' | 'NEAR_MATCH';
@@ -359,6 +373,8 @@ export type MarketBoardJob = {
 
 export type MarketBoard = {
   netPayoutHint: string;
+  /** Effective platform GST % (0 when platform is not GST-registered). */
+  gstPercent?: number;
   /** Effective carrier % for this company (national ± uplift). */
   carrierPercent?: number;
   nationalCarrierPercent?: number;
@@ -564,6 +580,7 @@ export type JobRouteEstimate = {
   rateFloorExGstCents?: number | null;
   rateFloorIncGstCents?: number | null;
   rateFloorVersionId?: string | null;
+  senderFee?: SenderFeeDisclosure | null;
   recommendedPricingModel?: 'HOURLY' | 'PER_KM';
   recommendationReason?: 'MULTI_STOP' | 'METRO_UNDER_100KM' | 'REGIONAL_OVER_100KM';
   hasToll?: boolean | null;

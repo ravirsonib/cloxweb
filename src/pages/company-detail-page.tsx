@@ -30,7 +30,7 @@ import {
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/leads';
 import { formatCalendarDate } from '@/lib/datetime';
-import { companyStatusTone, complianceCaseStatusTone } from '@/lib/status-tone';
+import { companyStatusTone, complianceCaseStatusTone, formatEnumLabel } from '@/lib/status-tone';
 import { CompanyRevenuePolicyPanel } from '@/components/company-revenue-policy-panel';
 import { CompanyStatus, CompanyType, AdminRole } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
@@ -656,7 +656,7 @@ export function CompanyDetailPage() {
                     key={doc.id}
                     className="border-t border-clox-border-soft hover:bg-clox-surface-alt/60"
                   >
-                    <td className="px-4 py-3 font-semibold text-clox-ink">{doc.docType}</td>
+                    <td className="px-4 py-3 font-semibold text-clox-ink">{formatEnumLabel(doc.docType)}</td>
                     <td className="px-4 py-3 text-xs text-clox-mute font-mono">
                       {doc.originalFilename ?? t('dash')}
                     </td>
@@ -1092,7 +1092,7 @@ function VehicleCard({
                   key={doc.id}
                   className="border-t border-clox-border-soft hover:bg-clox-surface-alt/60"
                 >
-                  <td className="px-3 py-2 font-medium text-xs text-clox-ink">{doc.docType}</td>
+                  <td className="px-3 py-2 font-medium text-xs text-clox-ink">{formatEnumLabel(doc.docType)}</td>
                   <td className="px-3 py-2 text-xs font-mono text-clox-mute">
                     {doc.originalFilename ?? t('dash')}
                   </td>
@@ -1233,7 +1233,7 @@ function DriverCard({
                   key={doc.id}
                   className="border-t border-clox-border-soft hover:bg-clox-surface-alt/60"
                 >
-                  <td className="px-3 py-2 font-medium text-xs text-clox-ink">{doc.docType}</td>
+                  <td className="px-3 py-2 font-medium text-xs text-clox-ink">{formatEnumLabel(doc.docType)}</td>
                   <td className="px-3 py-2 text-xs font-mono text-clox-mute">
                     {doc.originalFilename ?? t('dash')}
                   </td>

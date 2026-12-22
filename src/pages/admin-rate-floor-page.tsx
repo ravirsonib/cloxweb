@@ -560,7 +560,7 @@ export function AdminRateFloorPage() {
     ) {
       toast.error(
         t('adminRateFloor.invalidCents', {
-          defaultValue: 'Enter valid floor $, variable $/km, and litres/km',
+          defaultValue: 'Enter valid floor A$, variable A$/km, and litres/km',
         }),
       );
       return;
@@ -758,7 +758,7 @@ export function AdminRateFloorPage() {
               step="0.01"
               min={0.01}
               label={t('adminRateFloor.overrideFloor', {
-                defaultValue: 'Floor override (ex GST $)',
+                defaultValue: 'Floor override (ex GST A$)',
               })}
               value={overrideFloorDollars}
               onChange={(e) => setOverrideFloorDollars(e.target.value)}
@@ -783,7 +783,7 @@ export function AdminRateFloorPage() {
                   ) {
                     toast.error(
                       t('adminRateFloor.overrideInvalid', {
-                        defaultValue: 'Job ID, future expiry, and floor $ required',
+                        defaultValue: 'Job ID, future expiry, and floor A$ required',
                       }),
                     );
                     return;
@@ -1119,7 +1119,7 @@ export function AdminRateFloorPage() {
                 </td>
                 <td className="px-4 py-2.5 text-right font-mono tabular-nums">
                   {row.offeredIncGstCents != null
-                    ? `$${centsToDollars(row.offeredIncGstCents)}`
+                    ? `A$${centsToDollars(row.offeredIncGstCents)}`
                     : '—'}
                 </td>
               </tr>
@@ -1427,7 +1427,7 @@ export function AdminRateFloorPage() {
                         t('adminRateFloor.colVehicleClass', { defaultValue: 'Vehicle class' }),
                         t('adminRateFloor.colHourlyExGst', { defaultValue: 'Hourly (ex GST)' }),
                         t('adminRateFloor.colPerKmExGst', { defaultValue: 'Per-km (ex GST)' }),
-                        t('adminRateFloor.colVarPerKm', { defaultValue: 'Var $/km' }),
+                        t('adminRateFloor.colVarPerKm', { defaultValue: 'Var A$/km' }),
                         t('adminRateFloor.colLitresPerKm', { defaultValue: 'L/km' }),
                         t('adminRateFloor.colBasis', { defaultValue: 'Basis' }),
                         '',
@@ -1465,7 +1465,7 @@ export function AdminRateFloorPage() {
                                 onChange={(e) => setHourlyDollars(e.target.value)}
                               />
                             ) : (
-                              `$${centsToDollars(line.hourlyFloorCents)}`
+                              `A$${centsToDollars(line.hourlyFloorCents)}`
                             )}
                           </td>
                           <td className="px-4 py-2.5 text-right font-mono tabular-nums">
@@ -1476,7 +1476,7 @@ export function AdminRateFloorPage() {
                                 onChange={(e) => setKmDollars(e.target.value)}
                               />
                             ) : (
-                              `$${centsToDollars(line.kmFloorCents)}`
+                              `A$${centsToDollars(line.kmFloorCents)}`
                             )}
                           </td>
                           <td className="px-4 py-2.5 text-right font-mono tabular-nums">
@@ -1487,7 +1487,7 @@ export function AdminRateFloorPage() {
                                 onChange={(e) => setVariableKmDollars(e.target.value)}
                               />
                             ) : (
-                              `$${centsToDollars(line.variableKmCents)}`
+                              `A$${centsToDollars(line.variableKmCents)}`
                             )}
                           </td>
                           <td className="px-4 py-2.5 text-right font-mono tabular-nums">

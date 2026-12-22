@@ -55,7 +55,7 @@
     "siteDisclaimerRequired": "जॉब प्रकाशित करने से पहले कानूनी सुरक्षा डिस्क्लेमर स्वीकार करना आवश्यक है।",
     "siteManeuverabilityRequired": "एक गतिशीलता प्रोफ़ाइल (Maneuverability Profile) चुनें।",
     "siteFacilityRequired": "सुविधा विनिर्देश (Facility Specs) चुनें।",
-    "bidAmountPositive": "बोली राशि $0 से अधिक होनी चाहिए।",
+    "bidAmountPositive": "बोली राशि A$0 से अधिक होनी चाहिए।",
     "etaPositive": "ETA कम से कम 1 मिनट होना चाहिए।",
     "noteRejectRequired": "अस्वीकृति का कारण नोट में लिखें।",
     "noteInfoRequired": "Ops को अभी क्या जानकारी चाहिए, लिखें।",

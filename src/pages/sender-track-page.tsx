@@ -410,7 +410,7 @@ export function SenderTrackPage() {
                 </span>
                 <span className="text-xs text-clox-faint">
                   {t('track.etaDisclaimer', {
-                    defaultValue: 'Road estimate — excludes live traffic & NHVR rest breaks',
+                    defaultValue: 'Road estimate — excludes live traffic & mandatory rest breaks',
                   })}
                 </span>
               </div>

@@ -4276,6 +4276,7 @@ export function JobDraftForm({
                   : null
               }
               estimateIncGstCents={routeEstimate?.estimateIncGstCents ?? null}
+              senderFee={routeEstimate?.senderFee ?? null}
             />
 
             {pricingModel === 'HOURLY' ? (
@@ -4299,7 +4300,7 @@ export function JobDraftForm({
                       hours: minHours,
                       hourlyRate: (hourlyRateCents / 100).toFixed(2),
                       baseFloor: (minBaseCents / 100).toFixed(2),
-                      defaultValue: `Minimum hourly base charge: $${(minChargeCents / 100).toFixed(2)} inc GST (${minHours}-hour minimum @ $${(hourlyRateCents / 100).toFixed(2)}/hr inc GST; platform base floor $${(minBaseCents / 100).toFixed(2)} inc GST). After ${minHours} hours, time is billed in 15-minute increments.`,
+                      defaultValue: `Minimum hourly base charge: A$${(minChargeCents / 100).toFixed(2)} inc GST (${minHours}-hour minimum @ A$${(hourlyRateCents / 100).toFixed(2)}/hr inc GST; platform base floor A$${(minBaseCents / 100).toFixed(2)} inc GST). After ${minHours} hours, time is billed in 15-minute increments.`,
                     });
                   })()}
                 </p>
@@ -5276,7 +5277,7 @@ export function JobDraftForm({
                             hours: minHours,
                             hourlyRate: (hourlyRateCents / 100).toFixed(2),
                             estSuffix,
-                            defaultValue: `Minimum hourly base charge: $${(minChargeCents / 100).toFixed(2)} inc GST (${minHours} hrs @ $${(hourlyRateCents / 100).toFixed(2)}/hr)${estSuffix}`,
+                            defaultValue: `Minimum hourly base charge: A$${(minChargeCents / 100).toFixed(2)} inc GST (${minHours} hrs @ A$${(hourlyRateCents / 100).toFixed(2)}/hr)${estSuffix}`,
                           });
                         })()}
                       </span>

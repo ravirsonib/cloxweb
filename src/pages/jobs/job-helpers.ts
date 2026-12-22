@@ -847,7 +847,7 @@ export function getSiteAccessVehicleWarnings(input: {
   const fac = input.siteFacility?.trim().toUpperCase() ?? '';
   if ((man === 'TIGHT_STREET' || man === 'TIGHT') && HEAVY_ACCESS_CLASSES.has(klass)) {
     warnings.push(
-      'Heavy combinations (Semi / B-Double / Road Train) require wide industrial or NHVR-approved heavy-vehicle access. Confirm truck entry or arrange a shuttle — futile trip fees may apply if the truck cannot enter.',
+      'Heavy combinations (Semi / B-Double / Road Train) require wide industrial or approved heavy-vehicle access. Confirm truck entry or arrange a shuttle — futile trip fees may apply if the truck cannot enter.',
     );
   }
   if ((fac === 'RAISED_DOCK' || fac === 'DOCK') && LOW_DOCK_CLASSES.has(klass)) {

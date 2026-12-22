@@ -602,7 +602,7 @@ export function PlatformSettingsPage() {
           <Select
             label={t('platformSettings.senderFeeMode', { defaultValue: 'Sender fee mode' })}
             hint={t('platformSettings.senderFeeModeHint', {
-              defaultValue: 'Exclusive: $100 + 2% = $102 charged. Inclusive: listed amount all-in.',
+              defaultValue: 'Exclusive: A$100 + 2% = A$102 charged. Inclusive: listed amount all-in.',
             })}
             value={senderFeeMode}
             onChange={(e) =>
@@ -865,9 +865,9 @@ export function PlatformSettingsPage() {
                 </div>
 
                 <Field
-                  label={t('platformSettings.perKmRateLabel', { defaultValue: 'Base Rate ($ AUD / km)' })}
+                  label={t('platformSettings.perKmRateLabel', { defaultValue: 'Base Rate (A$ / km)' })}
                   hint={t('platformSettings.perKmRateHint', {
-                    defaultValue: 'Rate per kilometre (e.g. 2.50 = $2.50/km inc GST).',
+                    defaultValue: 'Rate per kilometre (e.g. 2.50 = A$2.50/km inc GST).',
                   })}
                   value={perKmRateDollars}
                   onChange={(e) => setPerKmRateDollars(e.target.value)}
@@ -877,10 +877,10 @@ export function PlatformSettingsPage() {
 
                 <Field
                   label={t('platformSettings.perKmMinBaseLabel', {
-                    defaultValue: 'Minimum Trip Base Fare ($ AUD inc GST)',
+                    defaultValue: 'Minimum Trip Base Fare (A$ inc GST)',
                   })}
                   hint={t('platformSettings.perKmMinBaseHint', {
-                    defaultValue: 'Minimum base fare floor applied to distance jobs (e.g. 50.00 = $50.00).',
+                    defaultValue: 'Minimum base fare floor applied to distance jobs (e.g. 50.00 = A$50.00).',
                   })}
                   value={perKmMinBaseDollars}
                   onChange={(e) => setPerKmMinBaseDollars(e.target.value)}
@@ -920,9 +920,9 @@ export function PlatformSettingsPage() {
                 </div>
 
                 <Field
-                  label={t('platformSettings.hourlyRateLabel', { defaultValue: 'Hourly Rate ($ AUD / hr)' })}
+                  label={t('platformSettings.hourlyRateLabel', { defaultValue: 'Hourly Rate (A$ / hr)' })}
                   hint={t('platformSettings.hourlyRateHint', {
-                    defaultValue: 'Base rate per billable hour (e.g. 80.00 = $80.00/hr inc GST).',
+                    defaultValue: 'Base rate per billable hour (e.g. 80.00 = A$80.00/hr inc GST).',
                   })}
                   value={hourlyRateDollars}
                   onChange={(e) => setHourlyRateDollars(e.target.value)}
@@ -940,8 +940,8 @@ export function PlatformSettingsPage() {
                     required
                   />
                   <Field
-                    label={t('platformSettings.hourlyMinBaseLabel', { defaultValue: 'Platform Min Floor ($)' })}
-                    hint={t('platformSettings.hourlyMinBaseHint', { defaultValue: 'Absolute floor ($200.00).' })}
+                    label={t('platformSettings.hourlyMinBaseLabel', { defaultValue: 'Platform Min Floor (A$)' })}
+                    hint={t('platformSettings.hourlyMinBaseHint', { defaultValue: 'Absolute floor (A$200.00).' })}
                     value={hourlyMinBaseDollars}
                     onChange={(e) => setHourlyMinBaseDollars(e.target.value)}
                     inputMode="decimal"
@@ -957,12 +957,12 @@ export function PlatformSettingsPage() {
                   <span>{t('platformSettings.minBaseChargeLabel', { defaultValue: 'Minimum Base Charge:' })}</span>
                 </div>
                 <div className="rounded border border-clox-border-soft bg-clox-surface-alt px-3 py-2 font-mono text-[11.5px] text-clox-ink break-all">
-                  {hourlyFloorHours || '4.0'} hrs × ${hourlyRateDollars || '80.00'} = $
+                  {hourlyFloorHours || '4.0'} hrs × A${hourlyRateDollars || '80.00'} = A$
                   {(
                     (Number(hourlyFloorHours) || 4) *
                     (Number(hourlyRateDollars) || 80)
                   ).toFixed(2)}{' '}
-                  AUD ({t('platformSettings.platformFloor', { defaultValue: 'Platform Floor' })}: ${hourlyMinBaseDollars || '200.00'})
+                  AUD ({t('platformSettings.platformFloor', { defaultValue: 'Platform Floor' })}: A${hourlyMinBaseDollars || '200.00'})
                 </div>
                 <p className="text-[11px] text-clox-mute">
                   {t('platformSettings.hourlyFormulaDesc', {
@@ -1018,11 +1018,11 @@ export function PlatformSettingsPage() {
             />
             <Field
               label={t('platformSettings.waitingRateLabel', {
-                defaultValue: 'Waiting Rate ($ AUD / min inc GST)',
+                defaultValue: 'Waiting Rate (A$ / min inc GST)',
               })}
               hint={t('platformSettings.waitingRateHint', {
                 hourly: (Math.max(0, Number(waitingRateDollarsPerMin) || 0) * 60).toFixed(2),
-                defaultValue: `Equivalent to $${(Math.max(0, Number(waitingRateDollarsPerMin) || 0) * 60).toFixed(2)}/hr inc GST (AU benchmark: $80–$120/hr).`,
+                defaultValue: `Equivalent to A$${(Math.max(0, Number(waitingRateDollarsPerMin) || 0) * 60).toFixed(2)}/hr inc GST (AU benchmark: A$80–A$120/hr).`,
               })}
               value={waitingRateDollarsPerMin}
               onChange={(e) => setWaitingRateDollarsPerMin(e.target.value)}

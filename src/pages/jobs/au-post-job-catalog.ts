@@ -217,7 +217,7 @@ export const AU_HEAVY_SUB_OPTIONS: readonly HeavySubOption[] = [
     title: 'Oversize / Over-Dimension (OSOM)',
     examples: 'Long steel beams, pipes, precast concrete, wide loads',
     defaultSubtype: 'OVERSIZE:LONG_STEEL',
-    auNote: 'Flatbed/extendable trailer required. NHVR permits or pilot escort may apply.',
+    auNote: 'Flatbed/extendable trailer required. Oversize permits or pilot escort may apply.',
   },
 ] as const;
 

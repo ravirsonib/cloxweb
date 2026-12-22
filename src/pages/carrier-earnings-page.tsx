@@ -314,13 +314,29 @@ export function CarrierEarningsPage() {
               {formatDollars(data.summary.totalEarnedCents)}
             </div>
             <p className="mt-1 text-[11px] text-clox-mute">
-              {t('finance.carrier.gstBreakdown', {
-                exGst: formatDollars(Math.round(data.summary.totalEarnedCents / 1.1)),
-                gst: formatDollars(
-                  data.summary.totalEarnedCents - Math.round(data.summary.totalEarnedCents / 1.1),
-                ),
-                defaultValue: `Ex-GST ${formatDollars(Math.round(data.summary.totalEarnedCents / 1.1))} + 10% GST ${formatDollars(data.summary.totalEarnedCents - Math.round(data.summary.totalEarnedCents / 1.1))}`,
-              })}
+              {(() => {
+                const gstRate =
+                  data.gstRegistered === false
+                    ? 0
+                    : typeof data.gstPercent === 'number' && Number.isFinite(data.gstPercent)
+                      ? Math.max(0, data.gstPercent)
+                      : 10;
+                if (gstRate <= 0) {
+                  return t('finance.carrier.noGstBreakdown', {
+                    defaultValue: 'No GST (0%)',
+                  });
+                }
+                const exGstCents = Math.round(
+                  data.summary.totalEarnedCents / (1 + gstRate / 100),
+                );
+                const gstCents = data.summary.totalEarnedCents - exGstCents;
+                return t('finance.carrier.gstBreakdown', {
+                  exGst: formatDollars(exGstCents),
+                  gst: formatDollars(gstCents),
+                  gstPercent: gstRate,
+                  defaultValue: `Ex-GST ${formatDollars(exGstCents)} + ${gstRate}% GST ${formatDollars(gstCents)}`,
+                });
+              })()}
             </p>
             <div className="mt-2 flex items-center justify-between text-xs text-clox-mute">
               <span>

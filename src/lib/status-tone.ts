@@ -153,7 +153,6 @@ const ENUM_ACRONYMS = new Set([
   'KM',
   'KYB',
   'KYC',
-  'NHVR',
   'PDF',
   'POD',
   'RCTI',
@@ -175,11 +174,13 @@ const ENUM_EXACT_OVERRIDES: Record<string, string> = {
   PENDING_GATES: 'Pending gates',
   ON_BREAK: 'On break',
   ON_TRIP: 'On trip',
+  NHVR: 'Heavy vehicle safety',
+  NHVR_REQUIRED: 'Safety acknowledgement required',
 };
 
 /**
  * Shared human-readable formatter for backend SCREAMING_SNAKE_CASE enums.
- * Preserves AU freight acronyms (ABN, COI, RWC, POD, EWD, NHVR, GST, etc.).
+ * Preserves AU freight acronyms (ABN, COI, RWC, POD, EWD, GST, etc.).
  */
 export function formatEnumLabel(
   value: string | null | undefined,

@@ -145,12 +145,15 @@ export function JobsListPage() {
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="truncate font-semibold text-clox-ink">
-              {j.title ?? j.id.slice(0, 8)}
+              {j.title ?? j.refCode ?? j.id.slice(0, 8)}
             </p>
-            <p className="mt-0.5 font-mono text-[11px] text-clox-faint">
-              {j.id.slice(0, 8)} · {j.pricingModel}
-              {j.minVehicleClass ? ` · min ${j.minVehicleClass}` : ''}
-            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-clox-faint">
+              <RefCodeBadge code={j.refCode} fallbackId={j.id} />
+              <span>
+                {j.pricingModel}
+                {j.minVehicleClass ? ` · min ${j.minVehicleClass}` : ''}
+              </span>
+            </div>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-1.5">
             <StatusPill tone={lifecycle.tone}>

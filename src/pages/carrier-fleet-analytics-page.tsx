@@ -208,10 +208,10 @@ function CarrierFleetAnalyticsContent() {
           </div>
           <div className="col-span-2">
             <dt className="text-clox-faint">
-              {t('fleetAnalytics.colEfficiency', { defaultValue: '$/km · L/100km' })}
+              {t('fleetAnalytics.colEfficiency', { defaultValue: 'A$/km · L/100km' })}
             </dt>
             <dd className="font-mono text-clox-mute">
-              {row.costPerKmAud != null ? `$${row.costPerKmAud.toFixed(2)}/km` : t('dash')} ·{' '}
+              {row.costPerKmAud != null ? `A$${row.costPerKmAud.toFixed(2)}/km` : t('dash')} ·{' '}
               {row.fuelLitersPer100Km != null ? `${row.fuelLitersPer100Km.toFixed(1)} L/100km` : t('dash')}
             </dd>
           </div>
@@ -610,7 +610,7 @@ function CarrierFleetAnalyticsContent() {
                             t('fleetAnalytics.colProfit', { defaultValue: 'Profit' }),
                             t('fleetAnalytics.colLoss', { defaultValue: 'Loss' }),
                             t('fleetAnalytics.colMargin', { defaultValue: 'Margin' }),
-                            t('fleetAnalytics.colEfficiency', { defaultValue: '$/km · L/100km' }),
+                            t('fleetAnalytics.colEfficiency', { defaultValue: 'A$/km · L/100km' }),
                             t('fleetAnalytics.colIdle', { defaultValue: 'Idle' }),
                             t('fleetAnalytics.colFlags', { defaultValue: 'Flags' }),
                             t('fleetAnalytics.colActions', { defaultValue: 'Actions' }),
@@ -664,7 +664,7 @@ function CarrierFleetAnalyticsContent() {
                               <td className="px-4 py-3 align-middle font-mono text-xs text-clox-mute">
                                 <p>
                                   {row.costPerKmAud != null
-                                    ? `$${row.costPerKmAud.toFixed(2)}/km`
+                                    ? `A$${row.costPerKmAud.toFixed(2)}/km`
                                     : t('dash')}
                                 </p>
                                 <p className="text-[11px] text-clox-faint">

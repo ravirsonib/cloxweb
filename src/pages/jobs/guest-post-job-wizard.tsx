@@ -3989,6 +3989,7 @@ export function PostJobWizard({
                   : null
               }
               estimateIncGstCents={routeEstimate?.estimateIncGstCents ?? null}
+              senderFee={routeEstimate?.senderFee ?? null}
             />
 
             {routeEstimate?.estimateRange &&
@@ -4508,6 +4509,32 @@ export function PostJobWizard({
                       </p>
                     );
                   })()}
+                  {routeEstimate?.senderFee != null ? (
+                    <p className="mt-0.5 text-[11px] text-clox-mute">
+                      {routeEstimate.senderFee.feePercent > 0
+                        ? routeEstimate.senderFee.mode === 'EXCLUSIVE'
+                          ? routeEstimate.senderFee.feeIncGstCents > 0
+                            ? t('jobs.wizard.reviewFeeExclusiveWithAmt', {
+                                feePercent: routeEstimate.senderFee.feePercent,
+                                fee: formatDollars(routeEstimate.senderFee.feeIncGstCents),
+                                defaultValue:
+                                  'Platform fee: {{feePercent}}% added at checkout (est. {{fee}} on this estimate).',
+                              })
+                            : t('jobs.wizard.reviewFeeExclusive', {
+                                feePercent: routeEstimate.senderFee.feePercent,
+                                defaultValue:
+                                  'Platform fee: {{feePercent}}% added to the accepted bid at checkout.',
+                              })
+                          : t('jobs.wizard.reviewFeeInclusive', {
+                              feePercent: routeEstimate.senderFee.feePercent,
+                              defaultValue:
+                                'Platform fee: {{feePercent}}% included in listed prices (no extra fee at checkout).',
+                            })
+                        : t('jobs.wizard.reviewFeeNone', {
+                            defaultValue: 'Platform fee: none.',
+                          })}
+                    </p>
+                  ) : null}
                   {hasSiteInduction ? (
                     <p className="mt-0.5 text-clox-mute">
                       {t('jobs.wizard.reviewSiteInductionRequired', {

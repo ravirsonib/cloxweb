@@ -136,8 +136,12 @@ export function SenderSpendPage() {
           </h1>
           <p className="mt-0.5 text-xs text-clox-mute sm:text-sm">
             {t('finance.sender.subtitle', {
+              gstPercent:
+                typeof data?.gstPercent === 'number' && Number.isFinite(data.gstPercent)
+                  ? Math.max(0, data.gstPercent)
+                  : 10,
               defaultValue:
-                'Gross freight outlay, 10% Australian GST input tax credits, surcharges, and live payment holds',
+                'Gross freight outlay, {{gstPercent}}% Australian GST input tax credits, surcharges, and live payment holds',
             })}
           </p>
         </div>
@@ -274,36 +278,54 @@ export function SenderSpendPage() {
             </div>
           </div>
 
-          {/* 3. GST Component (10%) */}
-          <div className="rounded-clox-md border border-clox-border bg-clox-surface p-5 shadow-clox-1 transition hover:shadow-clox-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-clox-mute">
-                {t('finance.sender.gst', { defaultValue: 'GST Component (10%)' })}
-              </span>
-              <div className="rounded-full bg-emerald-50 p-2 text-emerald-600">
-                <FileText className="h-4 w-4" />
-              </div>
-            </div>
-            <div className="mt-3 font-display text-2xl font-bold text-emerald-800 sm:text-3xl">
-              {formatDollars(data.summary.totalGstCents)}
-            </div>
-            <div className="mt-2 flex items-center justify-between text-xs text-clox-mute">
-              {data.gstRegistered ? (
-                <>
-                  <span>{t('finance.sender.gstSub', { defaultValue: 'Claimable Input Credits' })}</span>
-                  <span className="font-semibold text-emerald-700">
-                    {t('finance.sender.atoCompliant', { defaultValue: 'ATO Compliant' })}
+          {/* 3. GST Component */}
+          {(() => {
+            const gstRate =
+              typeof data.gstPercent === 'number' && Number.isFinite(data.gstPercent)
+                ? Math.max(0, data.gstPercent)
+                : 10;
+            return (
+              <div className="rounded-clox-md border border-clox-border bg-clox-surface p-5 shadow-clox-1 transition hover:shadow-clox-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-clox-mute">
+                    {t('finance.sender.gst', {
+                      gstPercent: gstRate,
+                      defaultValue: `GST Component (${gstRate}%)`,
+                    })}
                   </span>
-                </>
-              ) : (
-                <span>
-                  {t('finance.sender.gstNotRegisteredNote', {
-                    defaultValue: '10% AU GST included (not GST-registered)',
-                  })}
-                </span>
-              )}
-            </div>
-          </div>
+                  <div className="rounded-full bg-emerald-50 p-2 text-emerald-600">
+                    <FileText className="h-4 w-4" />
+                  </div>
+                </div>
+                <div className="mt-3 font-display text-2xl font-bold text-emerald-800 sm:text-3xl">
+                  {formatDollars(data.summary.totalGstCents)}
+                </div>
+                <div className="mt-2 flex items-center justify-between text-xs text-clox-mute">
+                  {gstRate <= 0 ? (
+                    <span>
+                      {t('finance.sender.gstExemptNote', {
+                        defaultValue: 'No GST applied (0%)',
+                      })}
+                    </span>
+                  ) : data.gstRegistered ? (
+                    <>
+                      <span>{t('finance.sender.gstSub', { defaultValue: 'Claimable Input Credits' })}</span>
+                      <span className="font-semibold text-emerald-700">
+                        {t('finance.sender.atoCompliant', { defaultValue: 'ATO Compliant' })}
+                      </span>
+                    </>
+                  ) : (
+                    <span>
+                      {t('finance.sender.gstNotRegisteredNote', {
+                        gstPercent: gstRate,
+                        defaultValue: `${gstRate}% AU GST included (not GST-registered)`,
+                      })}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* 4. Active Payment Holds */}
           <div className="rounded-clox-md border border-clox-border bg-clox-surface p-5 shadow-clox-1 transition hover:shadow-clox-2">

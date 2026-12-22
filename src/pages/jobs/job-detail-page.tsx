@@ -695,6 +695,7 @@ export function JobDetailPage() {
                   : null
               }
               estimateIncGstCents={j.estimate.incGstCents}
+              senderFee={j.senderFee ?? null}
             />
           </section>
 
@@ -1276,10 +1277,22 @@ export function JobDetailPage() {
                               let feeLine = '';
                               let totalChargeCents = p.amountIncGstCents;
                               let reusesPriorCharge = false;
+                              let gstPercent = 10;
+                              let previewExGstCents: number | null = null;
+                              let previewGstCents: number | null = null;
                               try {
                                 const preview = await previewProposalCharge(id, p.id);
                                 totalChargeCents = preview.chargeIncGstCents;
                                 reusesPriorCharge = Boolean(preview.reusesPriorCharge);
+                                if (typeof preview.gstPercent === 'number' && Number.isFinite(preview.gstPercent)) {
+                                  gstPercent = preview.gstPercent;
+                                }
+                                if (typeof preview.chargeExGstCents === 'number') {
+                                  previewExGstCents = preview.chargeExGstCents;
+                                }
+                                if (typeof preview.chargeGstCents === 'number') {
+                                  previewGstCents = preview.chargeGstCents;
+                                }
                                 if (reusesPriorCharge) {
                                   feeLine = `\n\n${t('jobs.rescueReusePriorChargeNotice', {
                                     defaultValue:
@@ -1318,9 +1331,15 @@ export function JobDetailPage() {
                                   amount: formatDollars(p.amountIncGstCents),
                                 })}`;
                               }
-                              const exGstCents = Math.round(totalChargeCents / 1.1);
-                              const gstCents = totalChargeCents - exGstCents;
-                              const gstSummary = `\nTax breakdown: ${formatDollars(exGstCents)} ex-GST + ${formatDollars(gstCents)} GST (10%) = ${formatDollars(totalChargeCents)} inc. GST`;
+                              const gstDivisor = 1 + (gstPercent > 0 ? gstPercent / 100 : 0);
+                              const exGstCents =
+                                previewExGstCents ?? Math.round(totalChargeCents / gstDivisor);
+                              const gstCents =
+                                previewGstCents ?? totalChargeCents - exGstCents;
+                              const gstSummary =
+                                gstPercent > 0
+                                  ? `\nTax breakdown: ${formatDollars(exGstCents)} ex-GST + ${formatDollars(gstCents)} GST (${gstPercent}%) = ${formatDollars(totalChargeCents)} inc. GST`
+                                  : `\nTax breakdown: No GST (0%) — Total ${formatDollars(totalChargeCents)}`;
                               const ok = await confirm({
                                 title: t('confirm.acceptProposalTitle'),
                                 description: `${t('confirm.acceptProposalBody')}${feeLine}${gstSummary}`,

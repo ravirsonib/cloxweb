@@ -234,7 +234,7 @@ export function CompanyRevenuePolicyPanel({ companyId, companyType }: Props) {
             </p>
             <p className="font-mono text-[11px] text-clox-ink">
               {t('companies.carrierExampleLine', {
-                defaultValue: `Example on a $1,000 freight job: Carrier gets $${previewEffective * 10} · CLOX keeps $${previewClox * 10}`,
+                defaultValue: `Example on a A$1,000 freight job: Carrier gets A$${previewEffective * 10} · CLOX keeps A$${previewClox * 10}`,
                 carrierDollars: previewEffective * 10,
                 cloxDollars: previewClox * 10,
               })}

@@ -86,7 +86,7 @@ export function FleetCostBreakdownModal({ row, windowParams, onClose }: Props) {
                 km: row.distanceKm,
                 defaultValue: `Total costs ${formatDollarsAmount(row.totalCostsAud)} across ${row.distanceKm} km`,
               })}
-              {row.costPerKmAud != null ? ` · $${row.costPerKmAud.toFixed(2)}/km` : ''}
+              {row.costPerKmAud != null ? ` · A$${row.costPerKmAud.toFixed(2)}/km` : ''}
               {row.fuelLitersPer100Km != null ? ` · ${row.fuelLitersPer100Km.toFixed(1)} L/100km` : ''}
             </p>
           </div>

@@ -88,6 +88,8 @@
     "notBidReadyHint": "बिडिंग से पहले हर आवश्यक यूनिट के RWC / COI की CLOX Ops मंज़ूरी का इंतज़ार।",
     "colRwc": "RWC",
     "colReason": "अक्षम / रिटायर कारण",
+    "onTripNotActiveBannerTitle": "{{rego}} किसी ट्रिप पर असाइन है, लेकिन वाहन की स्थिति {{status}} है",
+    "onTripNotActiveBannerBody": "यदि यूनिट दस्तावेज़ हरे दिख रहे हैं, तब भी जब तक यह वाहन ACTIVE नहीं हो जाता (CLOX Ops स्वीकृति या पुनः सक्रियण), ड्राइवर ट्रिप शुरू नहीं कर सकता।",
     "colActions": "कार्रवाई",
     "rwc": {
       "OK": "RWC ठीक",

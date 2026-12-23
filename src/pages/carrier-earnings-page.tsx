@@ -19,6 +19,7 @@ import { LoadingBlock } from '@/components/status-blocks';
 import {
   Button,
   DataTable,
+  InfoHint,
   InteractiveChart,
   Notice,
   useTableSort,
@@ -300,11 +301,18 @@ export function CarrierEarningsPage() {
           {/* 1. Total Net Earned */}
           <div className="rounded-clox-md border border-clox-border bg-clox-surface p-5 shadow-clox-1 transition hover:shadow-clox-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-clox-mute">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-clox-mute">
                 {t('finance.carrier.netEarned', {
                   percent: carrierPercent,
                   defaultValue: `Total Net Earned (${carrierPercent}%)`,
                 })}
+                <InfoHint
+                  label="Carrier net earned explanation"
+                  text={t('finance.carrier.netEarnedHint', {
+                    defaultValue:
+                      'Your net carrier share across completed trips. GST-registered carriers receive ex-GST + GST on an RCTI; non-GST carriers receive ex-GST with A$0 GST on a Payment Statement.',
+                  })}
+                />
               </span>
               <div className="rounded-full bg-blue-50 p-2 text-blue-600">
                 <DollarSign className="h-4 w-4" />
@@ -416,10 +424,12 @@ export function CarrierEarningsPage() {
             </div>
             <div className="mt-2 flex items-center justify-between text-xs text-clox-mute">
               <span>
-                {t('finance.carrier.inTransitSub', {
-                  count: data.summary.activeTripsCount,
-                  defaultValue: `${data.summary.activeTripsCount} loads on road`,
-                })}
+                {data.summary.activeTripsCount === 1
+                  ? t('finance.carrier.inTransitSubOne', { defaultValue: '1 load on road' })
+                  : t('finance.carrier.inTransitSub', {
+                      count: data.summary.activeTripsCount,
+                      defaultValue: `${data.summary.activeTripsCount} loads on road`,
+                    })}
               </span>
               <span className="font-semibold text-sky-700">
                 {t('finance.sender.inEscrowStatus', { defaultValue: 'Payment Held' })}
@@ -476,7 +486,7 @@ export function CarrierEarningsPage() {
                   })
                 : t('finance.carrier.step2Desc', {
                     days: clearingDays,
-                    defaultValue: `Funds are held for ${clearingDays} days to reconcile automated Gate B mass checks, waiting time detention timers, and sender confirmation.`,
+                    defaultValue: `Funds are held for ${clearingDays} days to reconcile weighbridge mass checks, waiting time detention timers, and sender confirmation.`,
                   })}
             </p>
           </div>

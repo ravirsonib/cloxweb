@@ -26,6 +26,7 @@ import { useRateFloorPreview } from '@/lib/use-rate-floor-preview';
 import {
   Button,
   Field,
+  InfoHint,
   Notice,
   PhoneLink,
   RefCodeBadge,
@@ -38,6 +39,11 @@ import { LoadingBlock } from '@/components/status-blocks';
 import { cn } from '@/lib/cn';
 import { formatDollars } from '@/lib/currency';
 import { formatDateTime } from '@/lib/datetime';
+import {
+  formatDurationMinutes,
+  formatEnumLabel,
+  formatVehicleClassLabel,
+} from '@/lib/status-tone';
 import {
   inductionStatusLabel,
   inductionStatusTone,
@@ -458,7 +464,7 @@ export function JobDetailPage() {
     })();
   };
 
-  const detailRow = (label: string, value: ReactNode) => (
+  const detailRow = (label: ReactNode, value: ReactNode) => (
     <div className="flex flex-wrap justify-between gap-2 text-sm">
       <dt className="text-clox-mute">{label}</dt>
       <dd className="text-right font-medium text-clox-ink">{value}</dd>
@@ -483,14 +489,27 @@ export function JobDetailPage() {
               {t('jobs.poReferenceShort', { defaultValue: 'PO / Consignment' })}: {j.poReference}
             </p>
           ) : null}
-          <p className="mt-1 text-sm text-clox-mute">
-            {pricingLabel}
-            {j.minVehicleClass
-              ? ` · ${t('jobs.view.minClass')} ${j.minVehicleClass}`
-              : ''}
-            {j.recommendedVehicleClass
-              ? ` · ${t('jobs.view.recClass')} ${j.recommendedVehicleClass}`
-              : ''}
+          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-clox-mute">
+            <span>
+              {pricingLabel}
+              {j.minVehicleClass
+                ? ` · ${t('jobs.view.minTruckNeeded', { defaultValue: 'Min. truck needed:' })} ${formatVehicleClassLabel(j.minVehicleClass)}`
+                : ''}
+              {j.recommendedVehicleClass &&
+              (!j.minVehicleClass ||
+                j.recommendedVehicleClass.toUpperCase() !== j.minVehicleClass.toUpperCase())
+                ? ` · ${t('jobs.view.recClass')} ${formatVehicleClassLabel(j.recommendedVehicleClass)}`
+                : ''}
+            </span>
+            {j.minVehicleClass ? (
+              <InfoHint
+                label="Minimum truck size explanation"
+                text={t('jobs.view.minTruckNeededHint', {
+                  defaultValue:
+                    'Smallest truck class required for your cargo. Verified carriers may also bid with a larger truck that can safely carry your load.',
+                })}
+              />
+            ) : null}
           </p>
           <p className="mt-1 font-mono text-[11px] text-clox-faint">
             {t('jobs.view.jobId')} · {j.id.slice(0, 8)}
@@ -571,7 +590,8 @@ export function JobDetailPage() {
           }
         >
           <p className="text-sm">
-            {j.openException.kind} · {j.openException.phase} · {j.openException.status}
+            {formatEnumLabel(j.openException.kind)} · {formatEnumLabel(j.openException.phase)} ·{' '}
+            {formatEnumLabel(j.openException.status)}
           </p>
           {j.openException.note ? (
             <p className="mt-1 text-xs text-clox-mute">{j.openException.note}</p>
@@ -655,7 +675,7 @@ export function JobDetailPage() {
                 t('jobs.view.duration'),
                 <>
                   {j.route.durationMinutes != null
-                    ? `${j.route.durationMinutes} min`
+                    ? formatDurationMinutes(j.route.durationMinutes)
                     : t('dash')}
                   {j.route.fatigueBreakMinutes > 0
                     ? ` ${t('jobs.fatigueBreak', { minutes: j.route.fatigueBreakMinutes })}`
@@ -668,9 +688,12 @@ export function JobDetailPage() {
               {detailRow(
                 t('jobs.view.estimate'),
                 j.estimate.incGstCents != null
-                  ? t('jobs.estimateIncGst', {
-                      amount: formatDollars(j.estimate.incGstCents),
-                    })
+                  ? j.estimate.exGstCents != null &&
+                    j.estimate.incGstCents === j.estimate.exGstCents
+                    ? `${formatDollars(j.estimate.incGstCents)} (no GST)`
+                    : t('jobs.estimateIncGst', {
+                        amount: formatDollars(j.estimate.incGstCents),
+                      })
                   : t('dash'),
               )}
             </dl>
@@ -715,7 +738,7 @@ export function JobDetailPage() {
                       className="flex flex-wrap items-baseline justify-between gap-2 text-sm"
                     >
                       <span className="font-medium text-clox-ink">
-                        {s.stopType} ·{' '}
+                        {formatEnumLabel(s.stopType)} ·{' '}
                         {[
                           s.addressLine,
                           s.suburb ?? t('dash'),
@@ -1131,9 +1154,14 @@ export function JobDetailPage() {
                             amount: formatDollars(p.amountIncGstCents),
                           })}
                           {p.etaMinutes != null
-                            ? ` · ${t('jobs.view.etaMinutes', { minutes: p.etaMinutes })}`
+                            ? ` · ETA ${formatDurationMinutes(p.etaMinutes)}`
                             : ''}
-                          {p.vehicleClass ? ` · ${p.vehicleClass}` : ''}
+                          {p.vehicleClass ? ` · ${formatVehicleClassLabel(p.vehicleClass)}` : ''}
+                          {p.vehicleClass &&
+                          j.minVehicleClass &&
+                          p.vehicleClass.toUpperCase() !== j.minVehicleClass.toUpperCase()
+                            ? ` (${t('jobs.view.largerTruckNote', { defaultValue: 'larger truck' })})`
+                            : ''}
                           {!masked && (p.vehicleRegistration || p.vehicleLabel)
                             ? ` (${[p.vehicleLabel, p.vehicleRegistration]
                                 .filter(
@@ -1261,7 +1289,7 @@ export function JobDetailPage() {
                             ? t('jobs.lifecycle.acceptedPaidLocked', {
                                 defaultValue: 'Accepted · paid & locked',
                               })
-                            : p.status}
+                            : formatEnumLabel(p.status)}
                       </StatusPill>
                     </div>
                     {p.status === 'SUBMITTED' && (!j.assignment || j.assignment.status === 'CANCELLED') ? (
@@ -1434,9 +1462,18 @@ export function JobDetailPage() {
                   : t('dash'),
               )}
               {detailRow(
-                t('jobs.view.chargeable'),
+                <span className="inline-flex items-center gap-1">
+                  {t('jobs.view.chargeable')}
+                  <InfoHint
+                    label="Chargeable weight explanation"
+                    text={t('jobs.view.chargeableHint', {
+                      defaultValue:
+                        'The greater of actual dead weight or volumetric (cubic) weight. Determines the minimum vehicle class required.',
+                    })}
+                  />
+                </span>,
                 j.chargeableWeightKg != null
-                  ? `${j.chargeableWeightKg} kg`
+                  ? `${j.chargeableWeightKg.toLocaleString()} kg`
                   : t('dash'),
               )}
               {detailRow(
@@ -1444,7 +1481,19 @@ export function JobDetailPage() {
                 j.requiresDg ? t('jobs.view.dgYes') : t('jobs.view.dgNo'),
               )}
               {j.minVehicleClass
-                ? detailRow(t('jobs.view.minClass'), j.minVehicleClass)
+                ? detailRow(
+                    <span className="inline-flex items-center gap-1">
+                      {t('jobs.view.minTruckNeededShort', { defaultValue: 'Min. truck needed' })}
+                      <InfoHint
+                        label="Minimum truck class explanation"
+                        text={t('jobs.view.minTruckNeededHint', {
+                          defaultValue:
+                            'Smallest truck class required for your cargo. Verified carriers may also bid with a larger truck that can safely carry your load.',
+                        })}
+                      />
+                    </span>,
+                    formatVehicleClassLabel(j.minVehicleClass),
+                  )
                 : null}
               {j.requiredTrailerBodyType
                 ? detailRow(
@@ -1732,7 +1781,13 @@ export function JobDetailPage() {
                 t('jobs.siteAccess.disclaimerLabel'),
                 j.siteDisclaimerAcceptedAt ? (
                   <span className="text-xs font-medium text-[var(--status-ok)]">
-                    ✓ Accepted ({new Date(j.siteDisclaimerAcceptedAt).toLocaleDateString()})
+                    ✓ Accepted (
+                    {new Date(j.siteDisclaimerAcceptedAt).toLocaleDateString('en-AU', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    })}
+                    )
                   </span>
                 ) : (
                   <span className="text-xs text-clox-faint">—</span>

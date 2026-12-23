@@ -186,7 +186,7 @@
   "carrierRegister": {
     "title": "Carrier registration",
     "subtitle": "Create a carrier account to bid on jobs.",
-    "docsPrepHint": "Have soft copies ready (PDF or clear photo): ABN, Public Liability & Cargo Insurance certificates, vehicle RWC/COI, bank details for payouts, and DG / BFM accreditation (if applicable).",
+    "docsPrepHint": "Have digital copies ready (PDF or clear photo): ABN, Public Liability & Cargo Insurance certificates, vehicle Roadworthy / Safety Inspection certificate (RWC/COI), bank details for payouts, and Dangerous Goods (DG) or fatigue accreditation (if applicable).",
     "companyContactName": "Company contact name",
     "createAccount": "Create account",
     "nameLabel": "Company contact name"

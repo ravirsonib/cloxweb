@@ -16,13 +16,24 @@ import {
   User,
 } from 'lucide-react';
 import { EmptyBlock, LoadingBlock } from '@/components/status-blocks';
-import { formatEnumLabel } from '@/lib/status-tone';
+import {
+  assignmentStatusTone,
+  complianceDocStatusTone,
+  formatDurationMinutes,
+  formatEnumLabel,
+  formatVehicleClassLabel,
+  jobStatusTone,
+  paymentStatusTone,
+  proposalStatusTone,
+  tripStatusTone,
+} from '@/lib/status-tone';
 import { formatStopNumber, formatStopTypeLabel } from '@/lib/trip-stops';
 import {
   Button,
   CardCollection,
   DataCard,
   DataTable,
+  InfoHint,
   Money,
   Notice,
   PaginationBar,
@@ -53,11 +64,6 @@ import type { TripDocumentKind, TripStopDocumentKind } from '@/lib/api/trips';
 import { cn } from '@/lib/cn';
 import { formatDollars } from '@/lib/currency';
 import { formatDateTime } from '@/lib/leads';
-import {
-  assignmentStatusTone,
-  jobStatusTone,
-  tripStatusTone,
-} from '@/lib/status-tone';
 import { AdminRole } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
 
@@ -110,9 +116,14 @@ function DocRow({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-clox-sm border border-clox-border-soft bg-clox-surface-alt/40 px-3 py-2">
       <div className="min-w-0">
-        <p className="text-xs font-semibold text-clox-ink">{label}</p>
-        <p className="truncate font-mono text-[11px] text-clox-mute">
-          {doc.originalFilename || doc.docType} · {doc.status}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <p className="text-xs font-semibold text-clox-ink">{label}</p>
+          <StatusPill tone={complianceDocStatusTone(doc.status)}>
+            {formatEnumLabel(doc.status)}
+          </StatusPill>
+        </div>
+        <p className="mt-0.5 truncate font-mono text-[11px] text-clox-mute">
+          {doc.originalFilename || formatEnumLabel(doc.docType)}
         </p>
       </div>
       <Button
@@ -172,16 +183,25 @@ function EstimateBreakdownPanel({
           <p className="text-xs font-semibold uppercase tracking-wide text-clox-ink">
             {t('adminJobs.ebTitle', { defaultValue: 'Estimate Calculation Breakdown' })}
           </p>
-          <p className="mt-0.5 text-xs text-clox-mute">
-            {t('adminJobs.ebSubtitle', {
-              defaultValue: 'Pricing class: {{cls}} · {{model}}',
-              cls: breakdown.pricingVehicleClass,
-              model: breakdown.pricingModel,
-            })}
-            {breakdown.usedLegacyFallback ? ' · platform fallback rate' : ''}
-            {breakdown.pricingModel === 'HOURLY' && breakdown.routeFatigueBreakMinutes
-              ? ` · includes ${breakdown.routeFatigueBreakMinutes}m fatigue break`
-              : ''}
+          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-clox-mute">
+            <span>
+              {t('adminJobs.ebSubtitle', {
+                defaultValue: 'Priced for: {{cls}} (min. required truck) · {{model}}',
+                cls: formatVehicleClassLabel(breakdown.pricingVehicleClass),
+                model: formatEnumLabel(breakdown.pricingModel),
+              })}
+              {breakdown.usedLegacyFallback ? ' · platform fallback rate' : ''}
+              {breakdown.pricingModel === 'HOURLY' && breakdown.routeFatigueBreakMinutes
+                ? ` · includes ${breakdown.routeFatigueBreakMinutes} min fatigue break`
+                : ''}
+            </span>
+            <InfoHint
+              label="Pricing class explanation"
+              text={t('adminJobs.ebPricingClassHint', {
+                defaultValue:
+                  'CLOX calculates the sender’s estimate and rate floor using the minimum truck class required for the cargo. If a carrier bids with a larger truck, their quoted bid sets the final price.',
+              })}
+            />
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -216,121 +236,336 @@ function EstimateBreakdownPanel({
       ) : null}
 
       <div className="mt-3 divide-y divide-clox-border-soft text-xs">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
-          <div>
-            <span className="font-medium text-clox-ink">
-              {t('adminJobs.ebStepBaseRate', { defaultValue: '1. Base rate' })}
-            </span>
-            <span className="ml-2 font-mono text-clox-mute">
-              {formatQty(breakdown.quantity, breakdown.unit)} ×{' '}
-              {formatDollars(breakdown.unitRateExGstCents)}
-              {unitLabel} ex GST
-            </span>
-          </div>
-          <span className="font-mono font-medium tabular-nums text-clox-ink">
-            {formatDollars(breakdown.rawLineExGstCents)} ex GST
-          </span>
-        </div>
+        {(() => {
+          const hasGst = breakdown.gstPercent > 0;
+          const taxTag = hasGst ? ' ex GST' : '';
+          const marketGstCents = Math.max(
+            0,
+            breakdown.modifiedMarketIncGstCents - breakdown.modifiedMarketExGstCents,
+          );
+          return (
+            <>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                <div>
+                  <span className="font-medium text-clox-ink">
+                    {t('adminJobs.ebStepBaseRate', { defaultValue: '1. Base rate' })}
+                  </span>
+                  <span className="ml-2 font-mono text-clox-mute">
+                    {formatQty(breakdown.quantity, breakdown.unit)} ×{' '}
+                    {formatDollars(breakdown.unitRateExGstCents)}
+                    {unitLabel}
+                    {taxTag}
+                  </span>
+                </div>
+                <span className="font-mono font-medium tabular-nums text-clox-ink">
+                  {formatDollars(breakdown.rawLineExGstCents)}
+                  {taxTag}
+                </span>
+              </div>
 
-        <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
-          <div>
-            <span className="font-medium text-clox-ink">
-              {t('adminJobs.ebStepMinBase', { defaultValue: '2. Minimum base check' })}
-            </span>
-            <span className="ml-2 text-clox-mute">
-              {baseSourceLabel} (class min {formatDollars(breakdown.classMinBaseExGstCents)},
-              platform min {formatDollars(breakdown.globalMinBaseExGstCents)})
-            </span>
-          </div>
-          <span className="font-mono font-medium tabular-nums text-clox-ink">
-            {formatDollars(breakdown.baseExGstCents)} ex GST
-          </span>
-        </div>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                <div>
+                  <span className="font-medium text-clox-ink">
+                    {t('adminJobs.ebStepMinBase', { defaultValue: '2. Minimum base check' })}
+                  </span>
+                  <span className="ml-2 text-clox-mute">
+                    {baseSourceLabel} (class min {formatDollars(breakdown.classMinBaseExGstCents)},
+                    platform min {formatDollars(breakdown.globalMinBaseExGstCents)})
+                  </span>
+                </div>
+                <span className="font-mono font-medium tabular-nums text-clox-ink">
+                  {formatDollars(breakdown.baseExGstCents)}
+                  {taxTag}
+                </span>
+              </div>
 
-        {breakdown.labourAddExGstCents > 0 ? (
-          <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
-            <div>
-              <span className="font-medium text-clox-ink">
-                {t('adminJobs.ebStepLabour', {
-                  defaultValue: 'After-hours / weekend labour uplift',
-                })}
-              </span>
-            </div>
-            <span className="font-mono font-medium tabular-nums text-clox-ink">
-              +{formatDollars(breakdown.labourAddExGstCents)} ex GST
-            </span>
-          </div>
-        ) : null}
+              {breakdown.labourAddExGstCents > 0 ? (
+                <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-medium text-clox-ink">
+                      {t('adminJobs.ebStepLabour', {
+                        defaultValue: 'After-hours / weekend labour uplift',
+                      })}
+                    </span>
+                    <InfoHint
+                      label="Labour uplift explanation"
+                      text={t('adminJobs.ebLabourHint', {
+                        defaultValue:
+                          'Applied automatically when pickup or driving hours fall in Australian after-hours, weekend, or public holiday award windows (rate-floor labour schedule).',
+                      })}
+                    />
+                  </div>
+                  <span className="font-mono font-medium tabular-nums text-clox-ink">
+                    +{formatDollars(breakdown.labourAddExGstCents)}
+                    {taxTag}
+                  </span>
+                </div>
+              ) : null}
 
-        {breakdown.bodyLoadingPct > 0 ? (
-          <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
-            <div>
-              <span className="font-medium text-clox-ink">
-                {t('adminJobs.ebStepBodyLoading', {
-                  defaultValue: 'Specialised body / load loading',
-                })}
-              </span>
-              <span className="ml-2 font-mono text-clox-mute">+{breakdown.bodyLoadingPct}%</span>
-            </div>
-            <span className="font-mono font-medium tabular-nums text-clox-ink">
-              +{formatDollars(breakdown.bodyLoadingExGstCents)} ex GST
-            </span>
-          </div>
-        ) : null}
+              {breakdown.bodyLoadingPct > 0 ? (
+                <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                  <div>
+                    <span className="font-medium text-clox-ink">
+                      {t('adminJobs.ebStepBodyLoading', {
+                        defaultValue: 'Specialised body / load loading',
+                      })}
+                    </span>
+                    <span className="ml-2 font-mono text-clox-mute">+{breakdown.bodyLoadingPct}%</span>
+                  </div>
+                  <span className="font-mono font-medium tabular-nums text-clox-ink">
+                    +{formatDollars(breakdown.bodyLoadingExGstCents)}
+                    {taxTag}
+                  </span>
+                </div>
+              ) : null}
 
-        <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
-          <div>
-            <span className="font-medium text-clox-ink">
-              {t('adminJobs.ebStepMarketSubtotal', {
-                defaultValue: '3. Market estimate (with {{gst}}% GST)',
-                gst: breakdown.gstPercent,
-              })}
-            </span>
-            <span className="ml-2 font-mono text-clox-mute">
-              {formatDollars(breakdown.modifiedMarketExGstCents)} ex GST
-            </span>
-          </div>
-          <span className="font-mono font-medium tabular-nums text-clox-ink">
-            {formatDollars(breakdown.modifiedMarketIncGstCents)} inc GST
-          </span>
-        </div>
+              {hasGst ? (
+                <>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                    <span className="font-medium text-clox-ink">
+                      {t('adminJobs.ebStepSubtotalExGst', {
+                        defaultValue: 'Subtotal (ex GST)',
+                      })}
+                    </span>
+                    <span className="font-mono font-medium tabular-nums text-clox-ink">
+                      {formatDollars(breakdown.modifiedMarketExGstCents)} ex GST
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-medium text-clox-ink">
+                        {t('adminJobs.ebStepGstLine', {
+                          defaultValue: '3. GST ({{gst}}%)',
+                          gst: breakdown.gstPercent,
+                        })}
+                      </span>
+                      <InfoHint
+                        label="Platform GST explanation"
+                        text={t('adminJobs.ebGstHint', {
+                          defaultValue:
+                            'Australian GST applied by CLOX under the Principal model based on Platform Settings (GST Rate % and CLOX GST-Registered status).',
+                        })}
+                      />
+                    </div>
+                    <span className="font-mono font-medium tabular-nums text-clox-ink">
+                      +{formatDollars(marketGstCents)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                    <span className="font-medium text-clox-ink">
+                      {t('adminJobs.ebStepMarketIncGst', {
+                        defaultValue: 'Market estimate (inc GST)',
+                      })}
+                    </span>
+                    <span className="font-mono font-medium tabular-nums text-clox-ink">
+                      {formatDollars(breakdown.modifiedMarketIncGstCents)} inc GST
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-medium text-clox-ink">
+                      {t('adminJobs.ebStepNoGstLine', {
+                        defaultValue: '3. GST (0% — No GST applied)',
+                      })}
+                    </span>
+                    <InfoHint
+                      label="No GST explanation"
+                      text={t('adminJobs.ebNoGstHint', {
+                        defaultValue:
+                          'Platform GST is currently 0% (or CLOX GST registration is turned off in Platform Settings), so no GST is added to this job.',
+                      })}
+                    />
+                  </div>
+                  <span className="font-mono font-medium tabular-nums text-clox-mute">
+                    {formatDollars(0)}
+                  </span>
+                </div>
+              )}
 
-        {breakdown.rateFloorIncGstCents != null ? (
-          <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
-            <div>
-              <span className="font-medium text-clox-ink">
-                {t('adminJobs.ebStepRateFloor', { defaultValue: '4. Hard rate floor check' })}
-              </span>
-              <span className="ml-2 text-clox-mute">
-                {breakdown.floorApplied
-                  ? t('adminJobs.ebFloorLifted', {
-                      defaultValue: 'Floor exceeded market estimate — estimate lifted to floor',
-                    })
-                  : t('adminJobs.ebFloorCleared', {
-                      defaultValue: 'Market estimate clears hard rate floor',
-                    })}
-              </span>
-            </div>
-            <span className="font-mono font-medium tabular-nums text-clox-ink">
-              {formatDollars(breakdown.rateFloorIncGstCents)} inc GST
-            </span>
-          </div>
-        ) : null}
+              {breakdown.rateFloorIncGstCents != null ? (
+                <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-medium text-clox-ink">
+                      {t('adminJobs.ebStepRateFloor', { defaultValue: '4. Hard rate floor check' })}
+                    </span>
+                    <InfoHint
+                      label="Hard rate floor explanation"
+                      text={t('adminJobs.ebRateFloorHint', {
+                        defaultValue:
+                          'Minimum sustainable cost-recovery floor for this route and vehicle class. Carrier bids cannot go below this floor.',
+                      })}
+                    />
+                    <span className="ml-1 text-clox-mute">
+                      {breakdown.floorApplied
+                        ? t('adminJobs.ebFloorLifted', {
+                            defaultValue: 'Floor exceeded market estimate — estimate lifted to floor',
+                          })
+                        : t('adminJobs.ebFloorCleared', {
+                            defaultValue: 'Market estimate clears hard rate floor',
+                          })}
+                    </span>
+                  </div>
+                  <span className="font-mono font-medium tabular-nums text-clox-ink">
+                    {formatDollars(breakdown.rateFloorIncGstCents)}
+                    {hasGst ? ' inc GST' : ''}
+                  </span>
+                </div>
+              ) : null}
 
-        <div className="flex flex-wrap items-baseline justify-between gap-2 pt-2.5 font-semibold">
-          <div className="text-clox-ink">
-            {t('adminJobs.ebStepFinal', { defaultValue: 'Final Sender Estimate' })}
-            <span className="ml-2 font-mono text-[11px] font-normal text-clox-mute">
-              {formatDollars(breakdown.finalExGstCents)} ex GST +{' '}
-              {formatDollars(breakdown.finalGstCents)} GST ({breakdown.gstPercent}%)
-            </span>
-          </div>
-          <span className="font-mono text-sm font-bold tabular-nums text-clox-ink">
-            {formatDollars(breakdown.finalIncGstCents)} inc GST
-          </span>
-        </div>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 pt-2.5 font-semibold">
+                <div className="text-clox-ink">
+                  {t('adminJobs.ebStepFinal', { defaultValue: 'Final Sender Estimate' })}
+                  <span className="ml-2 font-mono text-[11px] font-normal text-clox-mute">
+                    {hasGst
+                      ? `${formatDollars(breakdown.finalExGstCents)} ex GST + ${formatDollars(breakdown.finalGstCents)} GST (${breakdown.gstPercent}%)`
+                      : t('adminJobs.noGstAppliedShort', { defaultValue: 'No GST (0%)' })}
+                  </span>
+                </div>
+                <span className="font-mono text-sm font-bold tabular-nums text-clox-ink">
+                  {formatDollars(breakdown.finalIncGstCents)}{' '}
+                  {hasGst ? 'inc GST' : '(no GST)'}
+                </span>
+              </div>
+            </>
+          );
+        })()}
       </div>
     </div>
+  );
+}
+
+function RateFloorDetailsPanel({ breakdown }: { breakdown: Record<string, unknown> }) {
+  const num = (k: string): number | null =>
+    typeof breakdown[k] === 'number' && Number.isFinite(breakdown[k] as number)
+      ? (breakdown[k] as number)
+      : null;
+  const str = (k: string): string | null =>
+    typeof breakdown[k] === 'string' && (breakdown[k] as string).trim()
+      ? (breakdown[k] as string).trim()
+      : null;
+
+  const mode = str('mode');
+  const vehicleClassCode = str('vehicleClassCode');
+  const kmFloorCents = num('kmFloorCents');
+  const appliedKmRateCents = num('appliedKmRateCents');
+  const hourlyFloorCents = num('hourlyFloorCents');
+  const loadedHourlyFloorCents = num('loadedHourlyFloorCents');
+  const distanceKm = num('distanceKm');
+  const hoursCharged = num('hoursCharged');
+  const minHours = num('minHours');
+  const minKmChargeKm = num('minKmChargeKm');
+  const fuelAdjCentsPerKm = num('fuelAdjCentsPerKm');
+  const dieselCpl = num('dieselCpl');
+  const referenceDieselCpl = num('referenceDieselCpl');
+  const labourPeriodCode = str('labourPeriodCode');
+  const labourMultiplier = num('labourMultiplier');
+  const labourAddCents = num('labourAddCents');
+  const bodyCode = str('bodyCode');
+  const bodyLoadingPct = num('bodyLoadingPct');
+  const bodyAddCents = num('bodyAddCents');
+  const baseFloorExGstCents = num('baseFloorExGstCents');
+  const floorExGstCents = num('floorExGstCents');
+  const isBackhaul = breakdown.backhaul === true;
+
+  const rows: Array<{ label: string; value: string }> = [];
+  if (vehicleClassCode) {
+    rows.push({ label: 'Truck class used', value: formatVehicleClassLabel(vehicleClassCode) });
+  }
+  if (mode) {
+    rows.push({ label: 'Pricing model', value: formatEnumLabel(mode) });
+  }
+  if (mode === 'HOURLY') {
+    if (hourlyFloorCents != null) {
+      rows.push({ label: 'Base hourly floor', value: `${formatDollars(hourlyFloorCents)}/hr` });
+    }
+    if (loadedHourlyFloorCents != null && loadedHourlyFloorCents !== hourlyFloorCents) {
+      rows.push({
+        label: 'Hourly rate after shift loading',
+        value: `${formatDollars(loadedHourlyFloorCents)}/hr`,
+      });
+    }
+    if (hoursCharged != null) {
+      rows.push({
+        label: 'Billable hours',
+        value:
+          minHours != null
+            ? `${hoursCharged} hrs (min. ${minHours} hrs)`
+            : `${hoursCharged} hrs`,
+      });
+    }
+  } else {
+    if (kmFloorCents != null) {
+      rows.push({ label: 'Base per-km floor', value: `${formatDollars(kmFloorCents)}/km` });
+    }
+    if (appliedKmRateCents != null && appliedKmRateCents !== kmFloorCents) {
+      rows.push({
+        label: isBackhaul ? 'Applied per-km rate (backhaul)' : 'Applied per-km rate',
+        value: `${formatDollars(appliedKmRateCents)}/km`,
+      });
+    }
+    if (distanceKm != null) {
+      rows.push({
+        label: 'Route distance',
+        value:
+          minKmChargeKm != null
+            ? `${Math.round(distanceKm * 10) / 10} km (min. ${minKmChargeKm} km)`
+            : `${Math.round(distanceKm * 10) / 10} km`,
+      });
+    }
+    if (fuelAdjCentsPerKm != null && Math.abs(fuelAdjCentsPerKm) > 0.001) {
+      const sign = fuelAdjCentsPerKm > 0 ? '+' : '';
+      const dieselNote =
+        dieselCpl != null && referenceDieselCpl != null
+          ? ` (diesel ${dieselCpl}c vs ${referenceDieselCpl}c/L ref)`
+          : '';
+      rows.push({
+        label: 'Fuel adjustment',
+        value: `${sign}${(fuelAdjCentsPerKm / 100).toFixed(3)} A$/km${dieselNote}`,
+      });
+    }
+  }
+  if (labourAddCents != null && labourAddCents > 0) {
+    const periodLabel = labourPeriodCode ? formatEnumLabel(labourPeriodCode) : 'After-hours / weekend';
+    const multLabel =
+      labourMultiplier != null && labourMultiplier !== 1 ? ` (×${labourMultiplier})` : '';
+    rows.push({
+      label: 'Labour / shift loading',
+      value: `+${formatDollars(labourAddCents)} · ${periodLabel}${multLabel}`,
+    });
+  }
+  if (bodyAddCents != null && bodyAddCents > 0) {
+    const bodyLabel = bodyCode && bodyCode !== 'DRY' ? formatEnumLabel(bodyCode) : 'Specialised body';
+    rows.push({
+      label: 'Specialised body loading',
+      value: `+${formatDollars(bodyAddCents)} (${bodyLabel}${bodyLoadingPct ? ` +${bodyLoadingPct}%` : ''})`,
+    });
+  }
+  if (baseFloorExGstCents != null && baseFloorExGstCents !== floorExGstCents) {
+    rows.push({ label: 'Base floor subtotal', value: formatDollars(baseFloorExGstCents) });
+  }
+  if (floorExGstCents != null) {
+    rows.push({ label: 'Final hard floor (ex GST)', value: formatDollars(floorExGstCents) });
+  }
+
+  if (rows.length === 0) {
+    return (
+      <pre className="mt-2 overflow-x-auto font-mono text-[11px] text-clox-mute">
+        {JSON.stringify(breakdown, null, 2)}
+      </pre>
+    );
+  }
+
+  return (
+    <dl className="mt-2.5 grid grid-cols-1 gap-x-6 gap-y-1.5 border-t border-clox-border-soft pt-2.5 sm:grid-cols-2">
+      {rows.map((r) => (
+        <div key={r.label} className="flex items-baseline justify-between gap-2 text-xs">
+          <dt className="text-clox-mute">{r.label}</dt>
+          <dd className="text-right font-mono font-medium text-clox-ink">{r.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -564,7 +799,7 @@ export function AdminJobsPage() {
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <StatusPill tone={tripStatusTone(job.trip.status)}>
                         {t(`tripStatuses.${job.trip.status}`, {
-                          defaultValue: job.trip.status,
+                          defaultValue: formatEnumLabel(job.trip.status),
                         })}
                       </StatusPill>
                       {job.trip.podAwaitingExit ? (
@@ -663,13 +898,15 @@ export function AdminJobsPage() {
                       </Link>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-clox-mute">
                         <RefCodeBadge code={job.refCode} fallbackId={job.id} />
-                        <span>{job.pricingModel}</span>
+                        <span>{formatEnumLabel(job.pricingModel)}</span>
                       </div>
                     </td>
 
                     {/* Job Status */}
                     <td className="px-4 py-3.5">
-                      <StatusPill tone={jobStatusTone(job.status)}>{job.status}</StatusPill>
+                      <StatusPill tone={jobStatusTone(job.status)}>
+                        {formatEnumLabel(job.status)}
+                      </StatusPill>
                     </td>
 
                     {/* Sender Company */}
@@ -683,7 +920,7 @@ export function AdminJobsPage() {
                       {job.assignment ? (
                         <div className="space-y-1">
                           <StatusPill tone={assignmentStatusTone(job.assignment.status)}>
-                            {job.assignment.status}
+                            {formatEnumLabel(job.assignment.status)}
                           </StatusPill>
                           {job.assignment.carrierCompany ? (
                             <div className="text-xs text-clox-mute">
@@ -702,7 +939,7 @@ export function AdminJobsPage() {
                         <div className="space-y-1">
                           <StatusPill tone={tripStatusTone(job.trip.status)}>
                             {t(`tripStatuses.${job.trip.status}`, {
-                              defaultValue: job.trip.status,
+                              defaultValue: formatEnumLabel(job.trip.status),
                             })}
                           </StatusPill>
                           {job.trip.podAwaitingExit ? (
@@ -790,7 +1027,9 @@ export function AdminJobsPage() {
                           <RefCodeBadge code={job.refCode} fallbackId={job.id} />
                         </div>
                       </div>
-                      <StatusPill tone={jobStatusTone(job.status)}>{job.status}</StatusPill>
+                      <StatusPill tone={jobStatusTone(job.status)}>
+                        {formatEnumLabel(job.status)}
+                      </StatusPill>
                     </div>
                     <p className="mt-1 text-sm text-clox-mute">
                       {job.senderCompany.legalName}
@@ -798,13 +1037,13 @@ export function AdminJobsPage() {
                     <div className="mt-2 flex flex-wrap gap-2">
                       {job.assignment ? (
                         <StatusPill tone={assignmentStatusTone(job.assignment.status)}>
-                          {job.assignment.status}
+                          {formatEnumLabel(job.assignment.status)}
                         </StatusPill>
                       ) : null}
                       {job.trip?.status ? (
                         <StatusPill tone={tripStatusTone(job.trip.status)}>
                           {t(`tripStatuses.${job.trip.status}`, {
-                            defaultValue: job.trip.status,
+                            defaultValue: formatEnumLabel(job.trip.status),
                           })}
                         </StatusPill>
                       ) : null}
@@ -1003,6 +1242,28 @@ export function AdminJobDetailPage() {
     ? carrier.tradingName || carrier.legalName
     : null;
   const acceptedGross = job.assignment?.proposal?.amountIncGstCents ?? null;
+  const acceptedPricingRow =
+    job.pricingBreakdown?.proposals.find((p) => p.status === 'ACCEPTED') ?? null;
+  const effectiveGstPct =
+    job.pricingBreakdown?.estimate.breakdown?.gstPercent ??
+    job.pricingBreakdown?.gstPercent ??
+    (acceptedPricingRow ? (acceptedPricingRow.amountGstCents > 0 ? 10 : 0) : 10);
+  const financialHasGst = acceptedPricingRow
+    ? acceptedPricingRow.amountGstCents > 0
+    : job.pricingBreakdown?.estimate.gstCents != null
+      ? job.pricingBreakdown.estimate.gstCents > 0
+      : effectiveGstPct > 0;
+  const requiredClassCode = job.minVehicleClass ?? job.pricingBreakdown?.minVehicleClass ?? null;
+  const requiredClassLabel = requiredClassCode ? formatVehicleClassLabel(requiredClassCode) : null;
+  const recommendedClassCode = job.recommendedVehicleClass ?? null;
+  const assignedClassCode = job.assignment?.vehicle?.vehicleClass ?? null;
+  const assignedClassLabel = assignedClassCode ? formatVehicleClassLabel(assignedClassCode) : null;
+  const isLargerTruckAssigned = Boolean(
+    requiredClassCode &&
+      assignedClassCode &&
+      requiredClassCode.toUpperCase() !== assignedClassCode.toUpperCase(),
+  );
+  const proposalCount = job.proposals?.length ?? 0;
   const carrierDg =
     job.assignment?.proposal?.dgDocument ??
     job.proposals.find((p) => p.status === 'ACCEPTED')?.dgDocument ??
@@ -1028,9 +1289,11 @@ export function AdminJobDetailPage() {
             <h1 className="font-display text-2xl font-bold text-clox-ink sm:text-3xl">
               {jobTitle}
             </h1>
-            <StatusPill tone={jobStatusTone(job.status)}>{job.status}</StatusPill>
+            <StatusPill tone={jobStatusTone(job.status)}>
+              {formatEnumLabel(job.status)}
+            </StatusPill>
           </div>
-          <div className="flex flex-wrap items-center gap-3 text-xs text-clox-mute">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs text-clox-mute">
             <RefCodeBadge
               code={job.refCode}
               fallbackId={job.id}
@@ -1038,11 +1301,52 @@ export function AdminJobDetailPage() {
               size="sm"
             />
             <span className="rounded bg-clox-surface-alt px-2.5 py-1 font-semibold text-clox-ink">
-              {job.pricingModel}
+              {formatEnumLabel(job.pricingModel)}
             </span>
-            {job.minVehicleClass ? (
+            {requiredClassLabel ? (
+              <span className="inline-flex items-center gap-1.5 rounded bg-clox-surface-alt px-2.5 py-1 text-clox-ink">
+                <span>
+                  <span className="text-clox-mute">
+                    {t('adminJobs.minTruckNeeded', { defaultValue: 'Min. truck needed' })}:
+                  </span>{' '}
+                  <span className="font-semibold">{requiredClassLabel}</span>
+                </span>
+                <InfoHint
+                  label="Minimum truck needed info"
+                  text={t('adminJobs.minTruckNeededHint', {
+                    defaultValue:
+                      'Smallest truck size required for this load based on weight and dimensions. Carriers can also fulfil the job using a larger truck.',
+                  })}
+                />
+              </span>
+            ) : null}
+            {recommendedClassCode &&
+            requiredClassCode &&
+            recommendedClassCode.toUpperCase() !== requiredClassCode.toUpperCase() ? (
               <span className="rounded bg-clox-surface-alt px-2.5 py-1 text-clox-mute">
-                {t('adminJobs.minClass', { defaultValue: 'Min class' })}: {job.minVehicleClass}
+                {t('adminJobs.cargoRecommendedTruck', {
+                  defaultValue: 'Cargo suggested: {{cls}}',
+                  cls: formatVehicleClassLabel(recommendedClassCode),
+                })}
+              </span>
+            ) : null}
+            {isLargerTruckAssigned && assignedClassLabel ? (
+              <span className="inline-flex items-center gap-1.5 rounded border border-sky-200 bg-sky-50 px-2.5 py-1 text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">
+                <span>
+                  <span className="opacity-80">
+                    {t('adminJobs.assignedTruckBadge', { defaultValue: 'Assigned truck' })}:
+                  </span>{' '}
+                  <span className="font-semibold">{assignedClassLabel}</span>
+                </span>
+                <InfoHint
+                  label="Assigned truck info"
+                  text={t('adminJobs.assignedTruckUpgradedHint', {
+                    defaultValue:
+                      'This carrier assigned a {{assigned}} to cover a {{required}} job. Larger trucks can safely carry smaller loads at the carrier’s quoted bid.',
+                    assigned: assignedClassLabel,
+                    required: requiredClassLabel ?? '',
+                  })}
+                />
               </span>
             ) : null}
             <span className="flex items-center gap-1 text-clox-faint">
@@ -1131,12 +1435,36 @@ export function AdminJobDetailPage() {
             </div>
             <p className="mt-1 text-xs text-clox-mute">
               {acceptedGross != null
-                ? t('adminJobs.acceptedFare', { defaultValue: 'Accepted fare (inc GST)' })
-                : t('adminJobs.senderEstimate', { defaultValue: 'Sender estimate (inc GST)' })}
+                ? financialHasGst
+                  ? t('adminJobs.acceptedFare', { defaultValue: 'Accepted freight fare (inc GST)' })
+                  : t('adminJobs.acceptedFareNoGst', {
+                      defaultValue: 'Accepted freight fare (no GST)',
+                    })
+                : financialHasGst
+                  ? t('adminJobs.senderEstimate', { defaultValue: 'Sender estimate (inc GST)' })
+                  : t('adminJobs.senderEstimateNoGst', {
+                      defaultValue: 'Sender estimate (no GST)',
+                    })}
               {' · '}
-              {job.pricingModel} · {job.proposals?.length ?? 0}{' '}
-              {t('adminJobs.proposals').toLowerCase()}
+              {formatEnumLabel(job.pricingModel)} ·{' '}
+              {proposalCount === 1
+                ? t('adminJobs.bidCountOne', { defaultValue: '1 bid' })
+                : t('adminJobs.bidCountMany', {
+                    count: proposalCount,
+                    defaultValue: '{{count}} bids',
+                  })}
             </p>
+            {acceptedPricingRow &&
+            acceptedPricingRow.senderFeeIncGstCents > 0 &&
+            acceptedPricingRow.senderFeeMode === 'EXCLUSIVE' ? (
+              <p className="mt-1 text-[11px] font-medium text-clox-ink">
+                {t('adminJobs.senderTotalWithFee', {
+                  total: formatDollars(acceptedPricingRow.totalSenderPayableIncGstCents),
+                  pct: acceptedPricingRow.senderFeePercent,
+                  defaultValue: 'Sender total: {{total}} (incl. {{pct}}% fee)',
+                })}
+              </p>
+            ) : null}
           </div>
         </div>
 
@@ -1162,8 +1490,8 @@ export function AdminJobDetailPage() {
             )}
             <div className="pt-1">
               <span className="rounded bg-clox-surface-alt px-2 py-0.5 text-[11px] font-medium text-clox-mute">
-                {job.senderCompany.type}
-                {job.senderCompany.status ? ` · ${job.senderCompany.status}` : ''}
+                {formatEnumLabel(job.senderCompany.type)}
+                {job.senderCompany.status ? ` · ${formatEnumLabel(job.senderCompany.status)}` : ''}
               </span>
             </div>
           </div>
@@ -1175,7 +1503,7 @@ export function AdminJobDetailPage() {
             <Truck className="h-4 w-4 text-clox-orange" />
             {t('adminJobs.carrierAssignment')}
           </div>
-          <div className="mt-3 space-y-1">
+          <div className="mt-3 space-y-1.5">
             {job.assignment && carrier ? (
               <>
                 <div className="flex items-center justify-between gap-1">
@@ -1183,7 +1511,7 @@ export function AdminJobDetailPage() {
                     {carrierLabel || t('adminJobs.colAssignment')}
                   </PartyLink>
                   <StatusPill tone={assignmentStatusTone(job.assignment.status)}>
-                    {job.assignment.status}
+                    {formatEnumLabel(job.assignment.status)}
                   </StatusPill>
                 </div>
                 {carrier.email ? (
@@ -1195,23 +1523,42 @@ export function AdminJobDetailPage() {
                   </PartyLink>
                 ) : null}
                 {job.assignment.vehicle ? (
-                  <p className="text-xs text-clox-mute">
-                    {t('adminJobs.vehicle')}:{' '}
-                    <PartyLink
-                      to={customerHref(carrier.id, {
-                        tab: 'vehicles',
-                        vehicleId: job.assignment.vehicle.id,
-                      })}
-                      className="text-xs font-medium"
-                    >
-                      {job.assignment.vehicle.registration ||
-                        job.assignment.vehicle.label ||
-                        job.assignment.vehicle.id.slice(0, 8)}
-                    </PartyLink>
-                    {job.assignment.vehicle.vehicleClass
-                      ? ` (${job.assignment.vehicle.vehicleClass})`
-                      : ''}
-                  </p>
+                  <div className="space-y-1 text-xs text-clox-mute">
+                    <p>
+                      {t('adminJobs.assignedTruckLabel', { defaultValue: 'Assigned truck' })}:{' '}
+                      <PartyLink
+                        to={customerHref(carrier.id, {
+                          tab: 'vehicles',
+                          vehicleId: job.assignment.vehicle.id,
+                        })}
+                        className="text-xs font-medium"
+                      >
+                        {job.assignment.vehicle.registration ||
+                          job.assignment.vehicle.label ||
+                          job.assignment.vehicle.id.slice(0, 8)}
+                      </PartyLink>
+                      {assignedClassLabel ? ` · ${assignedClassLabel}` : ''}
+                    </p>
+                    {isLargerTruckAssigned && requiredClassLabel && assignedClassLabel ? (
+                      <p className="inline-flex items-center gap-1 rounded bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+                        <span>
+                          {t('adminJobs.coversRequiredTruckNote', {
+                            required: requiredClassLabel,
+                            defaultValue: 'Larger truck covering {{required}} job',
+                          })}
+                        </span>
+                        <InfoHint
+                          label="Why assigned truck differs from requested class"
+                          text={t('adminJobs.assignedTruckUpgradedHint', {
+                            defaultValue:
+                              'This carrier assigned a {{assigned}} to cover a {{required}} job. Larger trucks can safely carry smaller loads at the carrier’s quoted bid.',
+                            assigned: assignedClassLabel,
+                            required: requiredClassLabel,
+                          })}
+                        />
+                      </p>
+                    ) : null}
+                  </div>
                 ) : null}
                 {job.assignment.driver ? (
                   <p className="text-xs text-clox-mute">
@@ -1253,22 +1600,34 @@ export function AdminJobDetailPage() {
               <>
                 <div className="flex items-center gap-1.5">
                   <StatusPill tone={tripStatusTone(job.trip.status)}>
-                    {t(`tripStatuses.${job.trip.status}`, { defaultValue: job.trip.status })}
+                    {t(`tripStatuses.${job.trip.status}`, {
+                      defaultValue: formatEnumLabel(job.trip.status),
+                    })}
                   </StatusPill>
                 </div>
                 {job.trip.startedAt ? (
                   <p className="text-xs text-clox-mute">
-                    Started: {formatDateTime(job.trip.startedAt)}
+                    {t('adminJobs.tripStartedLabel', { defaultValue: 'Started' })}:{' '}
+                    {formatDateTime(job.trip.startedAt)}
                   </p>
                 ) : null}
                 {job.trip.completedAt ? (
                   <p className="text-xs text-clox-mute">
-                    Completed: {formatDateTime(job.trip.completedAt)}
+                    {t('adminJobs.tripCompletedLabel', { defaultValue: 'Completed' })}:{' '}
+                    {formatDateTime(job.trip.completedAt)}
                   </p>
                 ) : null}
               </>
             ) : (
-              <p className="text-xs text-clox-faint italic">{t('dash')}</p>
+              <p className="text-xs text-clox-faint italic">
+                {job.assignment
+                  ? t('adminJobs.tripAwaitingDriverStart', {
+                      defaultValue: 'Not started yet — awaiting driver',
+                    })
+                  : t('adminJobs.tripAwaitingAssignment', {
+                      defaultValue: 'Awaiting carrier assignment',
+                    })}
+              </p>
             )}
           </div>
         </div>
@@ -1276,9 +1635,31 @@ export function AdminJobDetailPage() {
 
       {/* Route & Itinerary Stops */}
       <div className="rounded-clox-md border border-clox-border bg-clox-surface p-6 shadow-clox-1">
-        <h2 className="font-display text-lg font-bold text-clox-ink">
-          {t('adminJobs.routeStops')}
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-lg font-bold text-clox-ink">
+            {t('adminJobs.routeStops')}
+          </h2>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-clox-mute">
+            {job.routeDistanceKm != null ? (
+              <span className="rounded bg-clox-surface-alt px-2.5 py-0.5 font-medium text-clox-ink">
+                {Math.round(job.routeDistanceKm * 10) / 10} km
+              </span>
+            ) : null}
+            {job.routeDurationMinutes != null ? (
+              <span className="rounded bg-clox-surface-alt px-2.5 py-0.5 font-medium text-clox-ink">
+                ~{formatDurationMinutes(job.routeDurationMinutes)}
+              </span>
+            ) : null}
+            {(job.stops ?? []).length > 0 ? (
+              <span className="rounded bg-clox-surface-alt px-2.5 py-0.5">
+                {job.stops.length}{' '}
+                {job.stops.length === 1
+                  ? t('adminJobs.stopSingular', { defaultValue: 'stop' })
+                  : t('adminJobs.stops').toLowerCase()}
+              </span>
+            ) : null}
+          </div>
+        </div>
         <div className="mt-4 space-y-3">
           {(job.stops ?? []).length === 0 ? (
             <p className="text-sm text-clox-faint">{t('dash')}</p>
@@ -1323,7 +1704,10 @@ export function AdminJobDetailPage() {
 
                     {/* Receiver Contact Details (for drop-offs) */}
                     {(stop.receiverName || stop.receiverEmail) ? (
-                      <div className="mt-2 flex flex-wrap items-center gap-3 pt-1 text-xs text-clox-mute">
+                      <div className="mt-2 flex flex-wrap items-center gap-2 pt-1 text-xs text-clox-mute">
+                        <span className="font-medium text-clox-faint">
+                          {t('adminJobs.receiverContactLabel', { defaultValue: 'Receiver:' })}
+                        </span>
                         {stop.receiverName ? (
                           <span className="flex items-center gap-1 font-medium text-clox-ink">
                             <User className="h-3 w-3 text-clox-faint" />
@@ -1338,7 +1722,10 @@ export function AdminJobDetailPage() {
 
                     {/* Pickup Site / Warehouse Contact Details (for pickups) */}
                     {(stop.pickupContactName || stop.pickupContactEmail || stop.pickupContactPhone) ? (
-                      <div className="mt-2 flex flex-wrap items-center gap-3 pt-1 text-xs text-clox-mute">
+                      <div className="mt-2 flex flex-wrap items-center gap-2 pt-1 text-xs text-clox-mute">
+                        <span className="font-medium text-clox-faint">
+                          {t('adminJobs.pickupContactLabel', { defaultValue: 'Pickup contact:' })}
+                        </span>
                         {stop.pickupContactName ? (
                           <span className="flex items-center gap-1 font-medium text-clox-ink">
                             <User className="h-3 w-3 text-clox-faint" />
@@ -1376,29 +1763,61 @@ export function AdminJobDetailPage() {
           })}
         </p>
 
-        <div className="mt-4 flex flex-wrap gap-2 text-xs">
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+          {requiredClassLabel ? (
+            <span className="rounded bg-clox-surface-alt px-2.5 py-1 text-clox-ink">
+              <span className="text-clox-mute">
+                {t('adminJobs.minTruckNeeded', { defaultValue: 'Min. truck needed' })}:
+              </span>{' '}
+              <span className="font-semibold">{requiredClassLabel}</span>
+            </span>
+          ) : null}
           {job.requiresDg ? (
-            <StatusPill tone="warn">DG</StatusPill>
+            <StatusPill tone="warn">
+              {t('adminJobs.tagDg', { defaultValue: 'Dangerous Goods (DG)' })}
+            </StatusPill>
           ) : null}
           {job.requiresReefer ? (
-            <StatusPill tone="info">Reefer</StatusPill>
+            <StatusPill tone="info">
+              {t('adminJobs.tagReefer', { defaultValue: 'Refrigerated' })}
+            </StatusPill>
           ) : null}
           {job.requiresOversize ? (
-            <StatusPill tone="info">Oversize</StatusPill>
+            <StatusPill tone="info">
+              {t('adminJobs.tagOversize', { defaultValue: 'Oversize' })}
+            </StatusPill>
           ) : null}
           {job.deadWeightKg != null ? (
-            <span className="rounded bg-clox-surface-alt px-2 py-1 text-clox-mute">
-              {job.deadWeightKg} kg
+            <span className="rounded bg-clox-surface-alt px-2.5 py-1 text-clox-mute">
+              {t('adminJobs.actualWeightLabel', { defaultValue: 'Actual weight' })}:{' '}
+              <strong className="font-semibold text-clox-ink">
+                {job.deadWeightKg.toLocaleString()} kg
+              </strong>
             </span>
           ) : null}
           {job.chargeableWeightKg != null ? (
-            <span className="rounded bg-clox-surface-alt px-2 py-1 text-clox-mute">
-              Chargeable {job.chargeableWeightKg} kg
+            <span className="inline-flex items-center gap-1 rounded bg-clox-surface-alt px-2.5 py-1 text-clox-mute">
+              <span>
+                {t('adminJobs.chargeableWeightLabel', { defaultValue: 'Chargeable weight' })}:{' '}
+                <strong className="font-semibold text-clox-ink">
+                  {job.chargeableWeightKg.toLocaleString()} kg
+                </strong>
+              </span>
+              <InfoHint
+                label="Chargeable weight explanation"
+                text={t('jobs.view.chargeableHint', {
+                  defaultValue:
+                    'The greater of actual dead weight or volumetric (cubic) weight. Determines the minimum vehicle class required.',
+                })}
+              />
             </span>
           ) : null}
           {job.lengthCm != null && job.widthCm != null && job.heightCm != null ? (
-            <span className="rounded bg-clox-surface-alt px-2 py-1 text-clox-mute">
-              {job.lengthCm}×{job.widthCm}×{job.heightCm} cm
+            <span className="rounded bg-clox-surface-alt px-2.5 py-1 text-clox-mute">
+              {t('adminJobs.dimensionsLabel', { defaultValue: 'Dimensions' })}:{' '}
+              <strong className="font-semibold text-clox-ink">
+                {job.lengthCm} × {job.widthCm} × {job.heightCm} cm
+              </strong>
             </span>
           ) : null}
         </div>
@@ -1443,22 +1862,26 @@ export function AdminJobDetailPage() {
                   {
                     kind: 'pod' as const,
                     ready: Boolean(job.trip.podStorageKey),
-                    label: t('trips.downloadPod', { defaultValue: 'POD PDF' }),
+                    label: t('adminJobs.docProofOfDelivery', {
+                      defaultValue: 'Proof of Delivery (POD)',
+                    }),
                   },
                   {
                     kind: 'tax-invoice' as const,
                     ready: Boolean(job.trip.taxInvoiceStorageKey),
-                    label: t('trips.downloadTaxInvoice', { defaultValue: 'Tax invoice' }),
+                    label: t('adminJobs.docTaxInvoice', { defaultValue: 'Tax Invoice PDF' }),
                   },
                   {
                     kind: 'run-sheet' as const,
                     ready: Boolean(job.trip.runSheetStorageKey),
-                    label: t('trips.downloadRunSheet', { defaultValue: 'Run sheet' }),
+                    label: t('adminJobs.docRunSheet', { defaultValue: 'Driver Run Sheet' }),
                   },
                   {
                     kind: 'ewd' as const,
                     ready: Boolean(job.trip.ewdStorageKey),
-                    label: t('trips.downloadEwd', { defaultValue: 'Trip EWD' }),
+                    label: t('adminJobs.docFatigueLog', {
+                      defaultValue: 'Driver Fatigue Log (EWD)',
+                    }),
                   },
                 ] as const
               ).map((doc) => (
@@ -1468,10 +1891,16 @@ export function AdminJobDetailPage() {
                   size="sm"
                   variant="secondary"
                   disabled={!doc.ready || downloadingDoc === `${job.trip!.id}:${doc.kind}`}
+                  title={
+                    doc.ready
+                      ? undefined
+                      : t('adminJobs.docUnavailableTooltip', {
+                          defaultValue: 'Generated automatically once the trip completes',
+                        })
+                  }
                   onClick={() => void downloadTripDoc(job.trip!.id, doc.kind)}
                 >
                   {doc.label}
-                  {!doc.ready ? ' —' : ''}
                 </Button>
               ))}
             </div>
@@ -1489,7 +1918,7 @@ export function AdminJobDetailPage() {
                         {drop.suburb ? ` · ${drop.suburb}` : ''}
                       </span>
                       <StatusPill tone={drop.podStatus === 'FINALIZED' ? 'ok' : 'warn'}>
-                        {drop.podStatus}
+                        {formatEnumLabel(drop.podStatus)}
                       </StatusPill>
                       {drop.signerName ? (
                         <span className="text-clox-mute">Signer: {drop.signerName}</span>
@@ -1565,12 +1994,24 @@ export function AdminJobDetailPage() {
 
       {/* Carrier Proposals Table */}
       <div className="rounded-clox-md border border-clox-border bg-clox-surface p-6 shadow-clox-1">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-lg font-bold text-clox-ink">
-            {t('adminJobs.proposals')}
-          </h2>
-          <span className="rounded bg-clox-surface-alt px-2 py-0.5 text-xs text-clox-mute">
-            {job.proposals?.length ?? 0}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-lg font-bold text-clox-ink">
+              {t('adminJobs.proposals')}
+            </h2>
+            <p className="mt-0.5 text-xs text-clox-mute">
+              {t('adminJobs.proposalsSubtitle', {
+                defaultValue: 'All quotes submitted by verified carriers for this job.',
+              })}
+            </p>
+          </div>
+          <span className="rounded bg-clox-surface-alt px-2.5 py-0.5 text-xs font-medium text-clox-mute">
+            {proposalCount === 1
+              ? t('adminJobs.bidCountOne', { defaultValue: '1 bid' })
+              : t('adminJobs.bidCountMany', {
+                  count: proposalCount,
+                  defaultValue: '{{count}} bids',
+                })}
           </span>
         </div>
 
@@ -1583,8 +2024,8 @@ export function AdminJobDetailPage() {
             <DataTable
               minWidthClassName="min-w-[44rem]"
               headers={[
-                'Carrier',
-                t('adminJobs.driver'),
+                t('adminJobs.pbColCarrier', { defaultValue: 'Carrier' }),
+                t('adminJobs.colDriverAndTruck', { defaultValue: 'Driver & Truck' }),
                 t('adminJobs.colStatus'),
                 t('adminJobs.amount'),
                 t('adminJobs.eta'),
@@ -1601,77 +2042,94 @@ export function AdminJobDetailPage() {
               sortKeys={['carrier', 'driver', 'status', 'amount', 'eta', 'createdAt']}
               sort={proposalsSort}
             >
-              {proposalsSort.sortedRows.map((proposal) => (
-                <tr key={proposal.id} className="border-t border-clox-border-soft hover:bg-clox-surface-alt/50">
-                  <td className="px-4 py-2.5 font-medium text-clox-ink">
-                    <PartyLink to={customerHref(proposal.carrierCompany.id)}>
-                      {proposal.carrierCompany.tradingName ||
-                        proposal.carrierCompany.legalName}
-                    </PartyLink>
-                    {proposal.carrierCompany.email ? (
-                      <div className="mt-0.5 text-[11px] font-normal text-clox-mute">
-                        {proposal.carrierCompany.email}
-                      </div>
-                    ) : null}
-                    {proposal.dgDocument ? (
-                      <button
-                        type="button"
-                        className="mt-1 text-[11px] font-semibold text-clox-orange underline-offset-2 hover:underline"
-                        onClick={() => void viewComplianceDoc(proposal.dgDocument!.id)}
-                      >
-                        DG doc
-                      </button>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-2.5 text-xs text-clox-mute">
-                    {proposal.driver ? (
-                      <PartyLink
-                        to={customerHref(proposal.carrierCompany.id, {
-                          tab: 'drivers',
-                          driverId: proposal.driver.id,
-                        })}
-                        className="text-xs font-medium"
-                      >
-                        {proposal.driver.user?.name ||
-                          proposal.driver.user?.email ||
-                          proposal.driver.id.slice(0, 8)}
+              {proposalsSort.sortedRows.map((proposal) => {
+                const propVehClass = proposal.vehicle?.vehicleClass
+                  ? formatVehicleClassLabel(proposal.vehicle.vehicleClass)
+                  : null;
+                const propUpgraded = Boolean(
+                  requiredClassCode &&
+                    proposal.vehicle?.vehicleClass &&
+                    proposal.vehicle.vehicleClass.toUpperCase() !== requiredClassCode.toUpperCase(),
+                );
+                return (
+                  <tr key={proposal.id} className="border-t border-clox-border-soft hover:bg-clox-surface-alt/50">
+                    <td className="px-4 py-2.5 font-medium text-clox-ink">
+                      <PartyLink to={customerHref(proposal.carrierCompany.id)}>
+                        {proposal.carrierCompany.tradingName ||
+                          proposal.carrierCompany.legalName}
                       </PartyLink>
-                    ) : (
-                      t('dash')
-                    )}
-                    {proposal.vehicle ? (
-                      <div className="mt-0.5">
+                      {proposal.carrierCompany.email ? (
+                        <div className="mt-0.5 text-[11px] font-normal text-clox-mute">
+                          {proposal.carrierCompany.email}
+                        </div>
+                      ) : null}
+                      {proposal.dgDocument ? (
+                        <button
+                          type="button"
+                          className="mt-1 text-[11px] font-semibold text-clox-orange underline-offset-2 hover:underline"
+                          onClick={() => void viewComplianceDoc(proposal.dgDocument!.id)}
+                        >
+                          {t('adminJobs.viewDgLicence', { defaultValue: 'View DG licence' })}
+                        </button>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-clox-mute">
+                      {proposal.driver ? (
                         <PartyLink
                           to={customerHref(proposal.carrierCompany.id, {
-                            tab: 'vehicles',
-                            vehicleId: proposal.vehicle.id,
+                            tab: 'drivers',
+                            driverId: proposal.driver.id,
                           })}
-                          className="text-[11px] font-medium text-clox-mute"
+                          className="text-xs font-medium"
                         >
-                          {proposal.vehicle.registration ||
-                            proposal.vehicle.label ||
-                            proposal.vehicle.vehicleClass ||
-                            'Vehicle'}
+                          {proposal.driver.user?.name ||
+                            proposal.driver.user?.email ||
+                            proposal.driver.id.slice(0, 8)}
                         </PartyLink>
-                      </div>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <span className="rounded bg-clox-surface-alt px-2 py-0.5 text-xs font-semibold">
-                      {proposal.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2.5 text-right font-mono tabular-nums font-bold text-clox-ink">
-                    <Money cents={proposal.amountIncGstCents} />
-                  </td>
-                  <td className="px-4 py-2.5 text-right font-mono tabular-nums text-xs text-clox-mute">
-                    {proposal.etaMinutes ? `${proposal.etaMinutes} mins` : t('dash')}
-                  </td>
-                  <td className="px-4 py-2.5 text-xs text-clox-mute">
-                    {formatDateTime(proposal.createdAt)}
-                  </td>
-                </tr>
-              ))}
+                      ) : (
+                        t('dash')
+                      )}
+                      {proposal.vehicle ? (
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                          <PartyLink
+                            to={customerHref(proposal.carrierCompany.id, {
+                              tab: 'vehicles',
+                              vehicleId: proposal.vehicle.id,
+                            })}
+                            className="text-[11px] font-medium text-clox-mute"
+                          >
+                            {proposal.vehicle.registration ||
+                              proposal.vehicle.label ||
+                              'Truck'}
+                          </PartyLink>
+                          {propVehClass ? (
+                            <span className="text-[11px] text-clox-mute">· {propVehClass}</span>
+                          ) : null}
+                          {propUpgraded ? (
+                            <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-800 dark:bg-sky-950/40 dark:text-sky-300">
+                              {t('adminJobs.largerTruckTag', { defaultValue: 'Larger truck' })}
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <StatusPill tone={proposalStatusTone(proposal.status)}>
+                        {formatEnumLabel(proposal.status)}
+                      </StatusPill>
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono tabular-nums font-bold text-clox-ink">
+                      <Money cents={proposal.amountIncGstCents} />
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-xs text-clox-mute">
+                      {proposal.etaMinutes ? formatDurationMinutes(proposal.etaMinutes) : t('dash')}
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-clox-mute">
+                      {formatDateTime(proposal.createdAt)}
+                    </td>
+                  </tr>
+                );
+              })}
             </DataTable>
           </div>
         )}
@@ -1688,12 +2146,15 @@ export function AdminJobDetailPage() {
                 })}
               </h2>
               <p className="mt-0.5 text-xs text-clox-mute">
-                {job.pricingBreakdown.pricingModel}
+                {formatEnumLabel(job.pricingBreakdown.pricingModel)}
                 {job.pricingBreakdown.minVehicleClass
-                  ? ` · ${job.pricingBreakdown.minVehicleClass}`
+                  ? ` · ${t('adminJobs.pricedForTruck', {
+                      cls: formatVehicleClassLabel(job.pricingBreakdown.minVehicleClass),
+                      defaultValue: 'Priced for {{cls}} (min. required)',
+                    })}`
                   : ''}
                 {job.pricingBreakdown.distanceKm != null
-                  ? ` · ${job.pricingBreakdown.distanceKm} km`
+                  ? ` · ${Math.round(job.pricingBreakdown.distanceKm * 10) / 10} km`
                   : ''}
                 {job.pricingBreakdown.billableHours != null
                   ? ` · ${job.pricingBreakdown.billableHours} billable hrs`
@@ -1708,59 +2169,121 @@ export function AdminJobDetailPage() {
             </span>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-clox-sm border border-clox-border bg-clox-surface-alt/50 p-3">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-clox-mute">
-                {t('adminJobs.pbSenderEstimate', { defaultValue: 'Sender Estimate' })}
-              </p>
-              <p className="mt-1 font-mono text-base font-bold text-clox-ink">
-                {job.pricingBreakdown.estimate.incGstCents != null
-                  ? `${formatDollars(job.pricingBreakdown.estimate.incGstCents)} inc GST`
-                  : t('dash')}
-              </p>
-              {job.pricingBreakdown.estimate.exGstCents != null ? (
-                <p className="mt-0.5 font-mono text-xs text-clox-mute">
-                  {formatDollars(job.pricingBreakdown.estimate.exGstCents)} ex GST
-                  {job.pricingBreakdown.estimate.gstCents != null
-                    ? ` + ${formatDollars(job.pricingBreakdown.estimate.gstCents)} GST`
-                    : ''}
-                </p>
-              ) : null}
-            </div>
+          {(() => {
+            const pb = job.pricingBreakdown;
+            const pbGstPct =
+              pb.estimate.breakdown?.gstPercent ??
+              pb.gstPercent ??
+              (pb.estimate.gstCents === 0 && pb.estimate.exGstCents === pb.estimate.incGstCents ? 0 : 10);
+            const pbHasGst = pbGstPct > 0;
+            const estHasGst =
+              pb.estimate.gstCents != null
+                ? pb.estimate.gstCents > 0
+                : pbHasGst;
+            const floorHasGst =
+              pb.rateFloor.exGstCents != null && pb.rateFloor.incGstCents != null
+                ? pb.rateFloor.incGstCents > pb.rateFloor.exGstCents
+                : pbHasGst;
+            return (
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="rounded-clox-sm border border-clox-border bg-clox-surface-alt/50 p-3">
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-clox-mute">
+                      {t('adminJobs.pbSenderEstimate', { defaultValue: 'Sender Estimate' })}
+                    </p>
+                    <InfoHint
+                      label="Sender estimate info"
+                      text={t('adminJobs.pbSenderEstimateHint', {
+                        defaultValue:
+                          'Indicative market freight estimate shown to the sender before bidding. Excludes any exclusive sender service fee charged at checkout.',
+                      })}
+                    />
+                  </div>
+                  <p className="mt-1 font-mono text-base font-bold text-clox-ink">
+                    {pb.estimate.incGstCents != null
+                      ? estHasGst
+                        ? `${formatDollars(pb.estimate.incGstCents)} inc GST`
+                        : `${formatDollars(pb.estimate.incGstCents)} (no GST)`
+                      : t('dash')}
+                  </p>
+                  {pb.estimate.exGstCents != null ? (
+                    <p className="mt-0.5 font-mono text-xs text-clox-mute">
+                      {estHasGst
+                        ? `Base ${formatDollars(pb.estimate.exGstCents)} ex GST + ${formatDollars(pb.estimate.gstCents ?? 0)} GST (${pbGstPct}%)`
+                        : t('adminJobs.noGstAppliedShort', { defaultValue: 'No GST (0%)' })}
+                    </p>
+                  ) : null}
+                </div>
 
-            <div className="rounded-clox-sm border border-clox-border bg-clox-surface-alt/50 p-3">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-clox-mute">
-                {t('adminJobs.pbRateFloor', { defaultValue: 'Hard Rate Floor' })}
-              </p>
-              <p className="mt-1 font-mono text-base font-bold text-clox-ink">
-                {job.pricingBreakdown.rateFloor.incGstCents != null
-                  ? `${formatDollars(job.pricingBreakdown.rateFloor.incGstCents)} inc GST`
-                  : t('dash')}
-              </p>
-              <p className="mt-0.5 font-mono text-xs text-clox-mute">
-                {job.pricingBreakdown.rateFloor.exGstCents != null
-                  ? `${formatDollars(job.pricingBreakdown.rateFloor.exGstCents)} ex GST`
-                  : t('dash')}
-                {job.pricingBreakdown.rateFloor.versionLabel
-                  ? ` · ${job.pricingBreakdown.rateFloor.versionLabel}`
-                  : ''}
-              </p>
-            </div>
+                <div className="rounded-clox-sm border border-clox-border bg-clox-surface-alt/50 p-3">
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-clox-mute">
+                      {t('adminJobs.pbRateFloor', { defaultValue: 'Hard Rate Floor' })}
+                    </p>
+                    <InfoHint
+                      label="Hard rate floor info"
+                      text={t('adminJobs.pbRateFloorHint', {
+                        defaultValue:
+                          'Minimum legal / cost-recovery freight rate for this route and vehicle class. Carrier bids cannot go below this floor.',
+                      })}
+                    />
+                  </div>
+                  <p className="mt-1 font-mono text-base font-bold text-clox-ink">
+                    {pb.rateFloor.incGstCents != null
+                      ? floorHasGst
+                        ? `${formatDollars(pb.rateFloor.incGstCents)} inc GST`
+                        : `${formatDollars(pb.rateFloor.incGstCents)} (no GST)`
+                      : t('dash')}
+                  </p>
+                  <p className="mt-0.5 font-mono text-xs text-clox-mute">
+                    {floorHasGst
+                      ? pb.rateFloor.exGstCents != null
+                        ? `${formatDollars(pb.rateFloor.exGstCents)} ex GST`
+                        : t('dash')
+                      : t('adminJobs.noGstAppliedShort', { defaultValue: 'No GST (0%)' })}
+                    {pb.rateFloor.versionLabel ? ` · ${pb.rateFloor.versionLabel}` : ''}
+                  </p>
+                </div>
 
-            <div className="rounded-clox-sm border border-clox-border bg-clox-surface-alt/50 p-3">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-clox-mute">
-                {t('adminJobs.pbSenderFeePolicy', { defaultValue: 'Sender Fee Policy' })}
-              </p>
-              <p className="mt-1 font-mono text-base font-bold text-clox-ink">
-                {job.pricingBreakdown.senderFee.mode} · {job.pricingBreakdown.senderFee.feePercent}%
-              </p>
-              <p className="mt-0.5 text-xs text-clox-mute">
-                {job.pricingBreakdown.senderFee.isOverride
-                  ? t('adminJobs.pbSenderFeeOverride', { defaultValue: 'Company-specific override active' })
-                  : t('adminJobs.pbSenderFeeNational', { defaultValue: 'Platform national default' })}
-              </p>
-            </div>
-          </div>
+                <div className="rounded-clox-sm border border-clox-border bg-clox-surface-alt/50 p-3">
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-clox-mute">
+                      {t('adminJobs.pbSenderFeePolicy', { defaultValue: 'Sender Fee Policy' })}
+                    </p>
+                    <InfoHint
+                      label="Sender fee policy info"
+                      text={t('adminJobs.pbSenderFeePolicyHint', {
+                        defaultValue:
+                          'Platform service fee applied to the sender at bid acceptance. EXCLUSIVE adds the % on top of the accepted freight bid; INCLUSIVE absorbs it within the bid total.',
+                      })}
+                    />
+                  </div>
+                  <p className="mt-1 text-base font-bold text-clox-ink">
+                    {pb.senderFee.feePercent > 0
+                      ? pb.senderFee.mode === 'EXCLUSIVE'
+                        ? t('adminJobs.senderFeeExclusiveSummary', {
+                            pct: pb.senderFee.feePercent,
+                            defaultValue: '{{pct}}% added on top',
+                          })
+                        : pb.senderFee.mode === 'INCLUSIVE'
+                          ? t('adminJobs.senderFeeInclusiveSummary', {
+                              pct: pb.senderFee.feePercent,
+                              defaultValue: '{{pct}}% included in bid',
+                            })
+                          : `${formatEnumLabel(pb.senderFee.mode)} · ${pb.senderFee.feePercent}%`
+                      : t('adminJobs.senderFeeNoneSummary', {
+                          defaultValue: 'No sender fee (0%)',
+                        })}
+                  </p>
+                  <p className="mt-0.5 text-xs text-clox-mute">
+                    {pb.senderFee.isOverride
+                      ? t('adminJobs.pbSenderFeeOverride', { defaultValue: 'Company-specific override active' })
+                      : t('adminJobs.pbSenderFeeNational', { defaultValue: 'Platform national default' })}
+                  </p>
+                </div>
+              </div>
+            );
+          })()}
 
           {job.pricingBreakdown.estimate.breakdown ? (
             <EstimateBreakdownPanel
@@ -1776,23 +2299,66 @@ export function AdminJobDetailPage() {
                   defaultValue: 'View rate floor calculation details',
                 })}
               </summary>
-              <pre className="mt-2 overflow-x-auto font-mono text-[11px] text-clox-mute">
-                {JSON.stringify(job.pricingBreakdown.rateFloor.breakdown, null, 2)}
-              </pre>
+              <RateFloorDetailsPanel breakdown={job.pricingBreakdown.rateFloor.breakdown} />
             </details>
           ) : null}
 
           {pricingSort.sortedRows.length > 0 ? (
             <div className="mt-4">
               <DataTable
-                minWidthClassName="min-w-[46rem]"
+                minWidthClassName="min-w-[50rem]"
                 headers={[
                   t('adminJobs.pbColCarrier', { defaultValue: 'Carrier' }),
-                  t('adminJobs.pbColGrossBid', { defaultValue: 'Bid (ex / inc GST)' }),
-                  t('adminJobs.pbColSplit', { defaultValue: 'Split' }),
-                  t('adminJobs.pbColCarrierNet', { defaultValue: 'Carrier Net' }),
-                  t('adminJobs.pbColCloxRev', { defaultValue: 'Clox Revenue' }),
-                  t('adminJobs.pbColSenderTotal', { defaultValue: 'Sender Total' }),
+                  <span key="bid" className="inline-flex items-center gap-1">
+                    {t('adminJobs.pbColGrossBid', { defaultValue: 'Freight Bid' })}
+                    <InfoHint
+                      label="Freight bid info"
+                      text={t('adminJobs.pbColGrossBidHint', {
+                        defaultValue:
+                          'Quoted freight fare before any exclusive sender service fee. Under the AU Principal model, CLOX charges platform GST on this fare when CLOX is GST-registered.',
+                      })}
+                    />
+                  </span>,
+                  <span key="split" className="inline-flex items-center gap-1">
+                    {t('adminJobs.pbColSplit', { defaultValue: 'Split' })}
+                    <InfoHint
+                      label="Revenue split info"
+                      text={t('adminJobs.pbColSplitHint', {
+                        defaultValue:
+                          'Carrier % / CLOX % revenue share locked when the bid was submitted (national default or carrier-specific override).',
+                      })}
+                    />
+                  </span>,
+                  <span key="carrierNet" className="inline-flex items-center gap-1">
+                    {t('adminJobs.pbColCarrierNet', { defaultValue: 'Carrier Payout' })}
+                    <InfoHint
+                      label="Carrier payout info"
+                      text={t('adminJobs.pbColCarrierNetHint', {
+                        defaultValue:
+                          'Net amount paid to the carrier after delivery. GST-registered carriers receive ex-GST + GST on an RCTI; non-GST carriers receive ex-GST with A$0 GST on a Payment Statement.',
+                      })}
+                    />
+                  </span>,
+                  <span key="cloxRev" className="inline-flex items-center gap-1">
+                    {t('adminJobs.pbColCloxRev', { defaultValue: 'CLOX Revenue' })}
+                    <InfoHint
+                      label="CLOX revenue info"
+                      text={t('adminJobs.pbColCloxRevHint', {
+                        defaultValue:
+                          'Total CLOX gross earnings = Platform commission (% share of the freight bid) + Sender platform service fee (charged to sender per Sender Fee Policy).',
+                      })}
+                    />
+                  </span>,
+                  <span key="senderTotal" className="inline-flex items-center gap-1">
+                    {t('adminJobs.pbColSenderTotal', { defaultValue: 'Sender Total' })}
+                    <InfoHint
+                      label="Sender total info"
+                      text={t('adminJobs.pbColSenderTotalHint', {
+                        defaultValue:
+                          'Final total charged to the sender’s card upon accepting this bid (Freight Bid + Exclusive Sender Service Fee, if applicable).',
+                      })}
+                    />
+                  </span>,
                 ]}
                 headerClassNames={[
                   undefined,
@@ -1805,63 +2371,115 @@ export function AdminJobDetailPage() {
                 sortKeys={['carrier', 'bid', 'split', 'carrierNet', 'cloxRev', 'senderTotal']}
                 sort={pricingSort}
               >
-                {pricingSort.sortedRows.map((p) => (
-                  <tr key={p.proposalId} className="border-t border-clox-border-soft font-mono text-xs hover:bg-clox-surface-alt/40">
-                    <td className="px-4 py-2.5 font-sans">
-                      <p className="font-semibold text-clox-ink">{p.carrierName}</p>
-                      <p className="text-[11px] text-clox-mute">
-                        {p.status}
-                        {p.vehicleClass ? ` · ${p.vehicleClass}` : ''}
-                        {p.vehicleRegistration ? ` (${p.vehicleRegistration})` : ''}
-                      </p>
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">
-                      <p className="font-semibold text-clox-ink">
-                        {formatDollars(p.amountIncGstCents)} inc
-                      </p>
-                      <p className="text-[11px] text-clox-mute">
-                        {formatDollars(p.amountExGstCents)} ex + {formatDollars(p.amountGstCents)} GST
-                      </p>
-                      {!p.meetsRateFloor ? (
-                        <span className="mt-0.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-rose-700">
-                          {t('adminJobs.pbBelowFloor', { defaultValue: 'Below floor' })}
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-clox-mute">
-                      <p>
-                        {p.carrierPercent}% / {p.platformPercent}%
-                      </p>
-                      {p.carrierBonusPercent > 0 ? (
-                        <p className="text-[10px] text-emerald-700 dark:text-emerald-400">
-                          +{p.carrierBonusPercent}% extra carrier share
+                {pricingSort.sortedRows.map((p) => {
+                  const bidHasGst = p.amountGstCents > 0;
+                  const carrierGstCents =
+                    p.carrierNetGstCents ??
+                    Math.max(0, p.carrierNetIncGstCents - p.carrierNetExGstCents);
+                  const carrierHasGst = carrierGstCents > 0;
+                  const isCarrierGstReg = p.carrierGstRegistered !== false;
+                  return (
+                    <tr key={p.proposalId} className="border-t border-clox-border-soft font-mono text-xs hover:bg-clox-surface-alt/40">
+                      <td className="px-4 py-2.5 font-sans">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-semibold text-clox-ink">{p.carrierName}</p>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                              isCarrierGstReg
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                : 'bg-clox-surface-alt text-clox-mute'
+                            }`}
+                          >
+                            {isCarrierGstReg ? 'GST · RCTI' : 'No GST · Statement'}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-clox-mute">
+                          {formatEnumLabel(p.status)}
+                          {p.vehicleClass ? ` · ${formatVehicleClassLabel(p.vehicleClass)}` : ''}
+                          {p.vehicleRegistration ? ` (Rego ${p.vehicleRegistration})` : ''}
                         </p>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">
-                      <p className="font-semibold text-emerald-700 dark:text-emerald-400">
-                        {formatDollars(p.carrierNetIncGstCents)} inc
-                      </p>
-                      <p className="text-[11px] text-clox-mute">
-                        {formatDollars(p.carrierNetExGstCents)} ex
-                      </p>
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">
-                      <p className="font-semibold text-clox-ink">
-                        {formatDollars(p.cloxTotalRevenueIncGstCents)}
-                      </p>
-                      <p className="text-[11px] text-clox-mute">
-                        {formatDollars(p.platformCommissionIncGstCents)} comm
-                        {p.senderFeeIncGstCents > 0
-                          ? ` + ${formatDollars(p.senderFeeIncGstCents)} fee`
-                          : ''}
-                      </p>
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-clox-ink">
-                      {formatDollars(p.totalSenderPayableIncGstCents)}
-                    </td>
-                  </tr>
-                ))}
+                        {requiredClassCode &&
+                        p.vehicleClass &&
+                        p.vehicleClass.toUpperCase() !== requiredClassCode.toUpperCase() ? (
+                          <p className="mt-0.5 text-[10px] font-medium text-sky-700 dark:text-sky-300">
+                            {t('adminJobs.coversRequiredTruckNote', {
+                              required: requiredClassLabel ?? formatVehicleClassLabel(requiredClassCode),
+                              defaultValue: 'Larger truck covering {{required}} job',
+                            })}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">
+                        <p className="font-semibold text-clox-ink">
+                          {formatDollars(p.amountIncGstCents)}
+                          {bidHasGst ? ' inc GST' : ''}
+                        </p>
+                        <p className="text-[11px] text-clox-mute">
+                          {bidHasGst
+                            ? `Base ${formatDollars(p.amountExGstCents)} + ${formatDollars(p.amountGstCents)} GST`
+                            : t('adminJobs.noGstAppliedShort', { defaultValue: 'No GST (0%)' })}
+                        </p>
+                        {!p.meetsRateFloor ? (
+                          <span className="mt-0.5 inline-block rounded bg-rose-100 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-rose-700">
+                            {t('adminJobs.pbBelowFloor', { defaultValue: 'Below floor' })}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-2.5 text-right tabular-nums text-clox-mute">
+                        <p>
+                          {p.carrierPercent}% / {p.platformPercent}%
+                        </p>
+                        {p.carrierBonusPercent > 0 ? (
+                          <p className="text-[10px] text-emerald-700 dark:text-emerald-400">
+                            +{p.carrierBonusPercent}% extra carrier share
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">
+                        <p className="font-semibold text-emerald-700 dark:text-emerald-400">
+                          {formatDollars(p.carrierNetIncGstCents)}
+                          {carrierHasGst ? ' inc GST' : ''}
+                        </p>
+                        <p className="text-[11px] text-clox-mute">
+                          {carrierHasGst
+                            ? `${formatDollars(p.carrierNetExGstCents)} ex + ${formatDollars(carrierGstCents)} GST · RCTI`
+                            : !isCarrierGstReg
+                              ? t('adminJobs.carrierNoGstStatement', {
+                                  defaultValue: 'No GST · Payment Statement',
+                                })
+                              : t('adminJobs.noGstAppliedShort', { defaultValue: 'No GST (0%)' })}
+                        </p>
+                      </td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">
+                        <p className="font-semibold text-clox-ink">
+                          {formatDollars(p.cloxTotalRevenueIncGstCents)}
+                        </p>
+                        <p className="font-sans text-[11px] text-clox-mute">
+                          {p.platformPercent}% commission {formatDollars(p.platformCommissionIncGstCents)}
+                          {p.senderFeeIncGstCents > 0
+                            ? ` + ${p.senderFeePercent}% sender fee ${formatDollars(p.senderFeeIncGstCents)}${
+                                p.senderFeeMode === 'INCLUSIVE' ? ' (incl.)' : ''
+                              }`
+                            : ''}
+                        </p>
+                      </td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">
+                        <p className="font-semibold text-clox-ink">
+                          {formatDollars(p.totalSenderPayableIncGstCents)}
+                        </p>
+                        <p className="font-sans text-[11px] text-clox-mute">
+                          {p.senderFeeIncGstCents > 0 && p.senderFeeMode === 'EXCLUSIVE'
+                            ? `${formatDollars(p.amountIncGstCents)} freight + ${formatDollars(p.senderFeeIncGstCents)} (${p.senderFeePercent}% fee)`
+                            : p.senderFeeIncGstCents > 0 && p.senderFeeMode === 'INCLUSIVE'
+                              ? `Includes ${p.senderFeePercent}% sender fee`
+                              : t('adminJobs.pbSenderTotalFreightOnly', {
+                                  defaultValue: 'Freight fare (no sender fee)',
+                                })}
+                        </p>
+                      </td>
+                    </tr>
+                  );
+                })}
               </DataTable>
             </div>
           ) : null}
@@ -1870,11 +2488,18 @@ export function AdminJobDetailPage() {
 
       {/* Payment & Escrow Events */}
       <div className="rounded-clox-md border border-clox-border bg-clox-surface p-6 shadow-clox-1">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-lg font-bold text-clox-ink">
-            {t('adminJobs.payments')}
-          </h2>
-          <span className="rounded bg-clox-surface-alt px-2 py-0.5 text-xs text-clox-mute">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-lg font-bold text-clox-ink">
+              {t('adminJobs.payments')}
+            </h2>
+            <p className="mt-0.5 text-xs text-clox-mute">
+              {t('adminJobs.paymentsSubtitle', {
+                defaultValue: 'Card charges and protected payment holds recorded for this job.',
+              })}
+            </p>
+          </div>
+          <span className="rounded bg-clox-surface-alt px-2.5 py-0.5 text-xs font-medium text-clox-mute">
             {job.paymentEvents?.length ?? 0}
           </span>
         </div>
@@ -1900,9 +2525,9 @@ export function AdminJobDetailPage() {
               {paymentsSort.sortedRows.map((evt) => (
                 <tr key={evt.id} className="border-t border-clox-border-soft hover:bg-clox-surface-alt/50">
                   <td className="px-4 py-2.5">
-                    <span className="rounded bg-clox-surface-alt px-2 py-0.5 text-xs font-semibold text-clox-ink">
-                      {evt.status}
-                    </span>
+                    <StatusPill tone={paymentStatusTone(evt.status)}>
+                      {formatEnumLabel(evt.status)}
+                    </StatusPill>
                   </td>
                   <td className="px-4 py-2.5 text-right font-mono tabular-nums font-bold text-clox-ink">
                     <Money cents={evt.amountIncGstCents} />

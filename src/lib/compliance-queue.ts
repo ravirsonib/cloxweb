@@ -63,7 +63,9 @@ export function isSubEntityComplianceCase(caseType: string): boolean {
 export function pendingFleetVehicleCount(row: ComplianceCaseListItem): number | null {
   if (row.caseType !== 'CARRIER_FLEET_RWC') return null;
   const pending = row.documents.filter(
-    (d) => d.docType === 'RWC' && PENDING_DOC_STATUSES.has(d.status),
+    (d) =>
+      (d.docType === 'RWC' || d.docType === 'DG_LICENCE' || d.docType === 'VEHICLE_REGO') &&
+      PENDING_DOC_STATUSES.has(d.status),
   );
   const vehicleIds = new Set(
     pending.map((d) => d.vehicleId).filter((id): id is string => Boolean(id)),

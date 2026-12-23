@@ -59,11 +59,13 @@ export { DropdownMenu, type DropdownMenuItem, type DropdownMenuProps } from './d
 export { StatusPill, type StatusPillTone } from './status-pill';
 export {
   Tooltip,
+  InfoHint,
   IconButton,
   IconButtonLink,
   IconFileButton,
   type TooltipProps,
   type TooltipPosition,
+  type InfoHintProps,
   type IconButtonProps,
   type IconButtonLinkProps,
   type IconFileButtonProps,

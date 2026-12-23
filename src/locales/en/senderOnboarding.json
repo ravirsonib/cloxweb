@@ -12,7 +12,7 @@
     "statusStrip": "{{statusLabel}} · {{readyLabel}}",
     "statusReadyPublish": "Ready to publish",
     "statusDraftsOnly": "Drafts only for now",
-    "stripeMock": "Stripe (practice mode)",
+    "stripeMock": "Payment card (test mode)",
     "waitingOpsBody": "CLOX is reviewing your account ({{status}}). You can still save drafts — they stay private until you publish after approval.",
     "waitingOpsDraftNote": "Any draft jobs stay hidden from carriers until you are verified and publish.",
     "notePrefix": "Note: {{note}}",
@@ -80,7 +80,9 @@
   "senderRegister": {
     "title": "Sender registration",
     "subtitle": "Create a sender account to book loads.",
-    "docsPrepHint": "Have handy for verification (PDF or clear photo): ABN & business/ID verification document (or Photo ID for personal accounts).",
+    "docsPrepHint": "Have digital copies ready for verification (PDF or clear photo): Australian Business Number (ABN) & business registration / photo ID (or Driver Licence / Passport for personal accounts).",
+    "nameLabel": "Your full name",
+    "namePlaceholder": "e.g. Alex Smith",
     "createAccount": "Create account",
     "addAltContact": "Add alternate email or phone (optional)",
     "signInExisting": "Sign in with this email instead →"

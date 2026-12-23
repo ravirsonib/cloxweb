@@ -705,8 +705,9 @@ export function MarketBoardPage() {
           floorNet != null
             ? t('market.bidBelowFloorServer', {
                 defaultValue:
-                  'Server rejected this bid — your payout minimum is {{amount}} inc GST. Adjust and resubmit.',
+                  `Server rejected this bid — your payout minimum is {{amount}} ${taxSuffix}. Adjust and resubmit.`,
                 amount: formatDollars(floorNet),
+                taxSuffix,
               })
             : getErrorDetail(err),
         );

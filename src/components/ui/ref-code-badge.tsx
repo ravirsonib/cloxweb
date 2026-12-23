@@ -49,7 +49,7 @@ export function RefCodeBadge({
       onClick={(e) => void handleCopy(e)}
       title={copied ? 'Copied!' : `Copy ${copyValue}`}
       className={cn(
-        'inline-flex items-center gap-1 rounded-md border border-clox-border bg-clox-surface-alt/80 font-mono font-semibold tracking-tight text-clox-ink transition hover:border-clox-orange hover:text-clox-orange focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clox-orange',
+        'inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-md border border-clox-border bg-clox-surface-alt/80 font-mono font-semibold tracking-tight text-clox-ink transition hover:border-clox-orange hover:text-clox-orange focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clox-orange',
         size === 'xs' ? 'px-1.5 py-0.5 text-[11px]' : 'px-2 py-0.5 text-xs',
         className,
       )}

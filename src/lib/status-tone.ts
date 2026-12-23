@@ -136,6 +136,76 @@ export function tripStatusTone(status: string): StatusTone {
   }
 }
 
+/** Proposal / bid lifecycle tone. */
+export function proposalStatusTone(status: string): StatusTone {
+  switch (status.toUpperCase()) {
+    case 'ACCEPTED':
+      return 'ok';
+    case 'REJECTED':
+    case 'EXPIRED':
+    case 'WITHDRAWN':
+      return 'neutral';
+    case 'SUBMITTED':
+    default:
+      return 'info';
+  }
+}
+
+/** Payment event lifecycle tone. */
+export function paymentStatusTone(status: string): StatusTone {
+  switch (status.toUpperCase()) {
+    case 'SUCCEEDED':
+    case 'PAID':
+      return 'ok';
+    case 'FAILED':
+    case 'CANCELLED':
+      return 'danger';
+    case 'REFUNDED':
+      return 'info';
+    case 'PENDING':
+    case 'PROCESSING':
+    case 'REQUIRES_PAYMENT_METHOD':
+    default:
+      return 'warn';
+  }
+}
+
+const VEHICLE_CLASS_FRIENDLY_LABELS: Record<string, string> = {
+  MOTORBIKE: 'Motorbike / Scooter',
+  CAR: 'Car / Courier',
+  UTE: 'Ute (up to 1t)',
+  VAN_SWB: 'Small Van (SWB)',
+  VAN_MWB: 'Medium Van (MWB)',
+  VAN_LWB: 'Large Van (LWB)',
+  VAN: 'Large Van',
+  RIGID_1_2T: 'Rigid 1–2t',
+  RIGID_3T: 'Rigid 3t',
+  RIGID_3_4T: 'Rigid 3–4t',
+  RIGID_4_6T: 'Rigid 4–6t',
+  RIGID_8_10T: 'Rigid 8–10t',
+  RIGID_8_12T: 'Rigid 8–12t',
+  RIGID_12_14: 'Rigid 12–14t',
+  RIGID_14T: 'Rigid 14t',
+  FLATBED: 'Flatbed / Tray',
+  REEFER: 'Refrigerated Truck',
+  CRANE: 'Crane Truck (Hiab)',
+  SEMI: 'Semi-Trailer',
+  CONTAINER: 'Container / Sideloader',
+  BDOUBLE: 'B-Double',
+  ROAD_TRAIN: 'Road Train',
+};
+
+/** Short layman-friendly truck class label (e.g. "RIGID_1_2T" -> "Rigid 1–2t", "UTE" -> "Ute (up to 1t)"). */
+export function formatVehicleClassLabel(
+  code: string | null | undefined,
+  fallback = '—',
+): string {
+  const raw = code?.trim();
+  if (!raw) return fallback;
+  const upper = raw.toUpperCase();
+  return VEHICLE_CLASS_FRIENDLY_LABELS[upper] ?? formatEnumLabel(raw, fallback);
+}
+
 const ENUM_ACRONYMS = new Set([
   'ABN',
   'ACN',
@@ -171,12 +241,48 @@ const ENUM_EXACT_OVERRIDES: Record<string, string> = {
   AT_PICKUP: 'At pickup',
   AT_DROPOFF: 'At drop-off',
   EN_ROUTE_PICKUP: 'En route to pickup',
-  PENDING_GATES: 'Pending gates',
+  PENDING_GATES: 'Ready to start',
   ON_BREAK: 'On break',
   ON_TRIP: 'On trip',
   NHVR: 'Heavy vehicle safety',
   NHVR_REQUIRED: 'Safety acknowledgement required',
+  PER_KM: 'Per km',
+  HOURLY: 'Hourly',
+  PICKUP: 'Pickup',
+  DROPOFF: 'Drop-off',
+  SUBMITTED: 'Open bid',
+  ACCEPTED: 'Accepted',
+  REJECTED: 'Declined',
+  WITHDRAWN: 'Withdrawn',
+  EXPIRED: 'Expired',
+  LOCKED: 'Paid & locked',
+  SUCCEEDED: 'Paid',
+  REQUIRES_PAYMENT_METHOD: 'Awaiting payment',
+  PENDING_PAYMENT: 'Pending payment',
+  FINALIZED: 'Signed & complete',
+  BID_ELIGIBLE: 'Verified carrier',
+  EXCLUSIVE: 'Added on top',
+  INCLUSIVE: 'Included in bid',
+  COMMISSION: 'Commission only',
+  WEEKDAY_ORDINARY: 'Weekday standard',
+  AFTERNOON: 'Afternoon shift',
+  NIGHT: 'Night shift',
+  SATURDAY: 'Saturday',
+  SUNDAY: 'Sunday',
+  PUBLIC_HOLIDAY: 'Public holiday',
+  ...VEHICLE_CLASS_FRIENDLY_LABELS,
 };
+
+/** Format a route duration in minutes as a friendly AU layman label (e.g. 172 -> "2 hrs 52 mins"). */
+export function formatDurationMinutes(minutes: number | null | undefined): string {
+  if (minutes == null || !Number.isFinite(minutes) || minutes < 0) return '—';
+  const rounded = Math.round(minutes);
+  if (rounded < 60) return `${rounded} min`;
+  const hrs = Math.floor(rounded / 60);
+  const mins = rounded % 60;
+  const hLabel = hrs === 1 ? '1 hr' : `${hrs} hrs`;
+  return mins > 0 ? `${hLabel} ${mins} mins` : hLabel;
+}
 
 /**
  * Shared human-readable formatter for backend SCREAMING_SNAKE_CASE enums.

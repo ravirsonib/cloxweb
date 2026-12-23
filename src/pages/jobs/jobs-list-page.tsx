@@ -24,6 +24,7 @@ import {
 import { EmptyBlock, LoadingBlock } from '@/components/status-blocks';
 import { cn } from '@/lib/cn';
 import { formatDollars } from '@/lib/currency';
+import { formatEnumLabel } from '@/lib/status-tone';
 import {
   countByBucket,
   filterAndSortByBucket,
@@ -149,9 +150,9 @@ export function JobsListPage() {
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-clox-faint">
               <RefCodeBadge code={j.refCode} fallbackId={j.id} />
-              <span>
-                {j.pricingModel}
-                {j.minVehicleClass ? ` · min ${j.minVehicleClass}` : ''}
+              <span className="font-sans">
+                {formatEnumLabel(j.pricingModel)}
+                {j.minVehicleClass ? ` · min ${formatEnumLabel(j.minVehicleClass)}` : ''}
               </span>
             </div>
           </div>
@@ -393,14 +394,26 @@ export function JobsListPage() {
                           {t(lifecycle.labelKey, { defaultValue: lifecycle.defaultLabel })}
                         </StatusPill>
                       </td>
-                      <td className="px-4 py-3 text-clox-mute">{j.pricingModel}</td>
-                      <td className="px-4 py-3 font-mono text-xs">
-                        {j.minVehicleClass ?? t('dash')}
+                      <td className="px-4 py-3 text-clox-mute">
+                        {formatEnumLabel(j.pricingModel)}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-clox-ink">
+                        {j.minVehicleClass ? formatEnumLabel(j.minVehicleClass) : t('dash')}
                       </td>
                       <td className="px-4 py-3 text-clox-mute">
-                        {j.estimate.incGstCents != null
-                          ? formatDollars(j.estimate.incGstCents)
-                          : t('dash')}
+                        {j.estimate.incGstCents != null ? (
+                          <span className="whitespace-nowrap">
+                            {formatDollars(j.estimate.incGstCents)}{' '}
+                            <span className="text-[11px] text-clox-faint">
+                              {j.estimate.exGstCents != null &&
+                              j.estimate.incGstCents === j.estimate.exGstCents
+                                ? '(no GST)'
+                                : 'inc GST'}
+                            </span>
+                          </span>
+                        ) : (
+                          t('dash')
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         {hasOpenBids ? (

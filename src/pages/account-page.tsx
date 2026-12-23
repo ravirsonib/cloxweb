@@ -277,7 +277,11 @@ function CompanyProfileSection({
   })();
 
   const onboardedAtLabel = data.company.referredAt
-    ? new Date(data.company.referredAt).toLocaleDateString()
+    ? new Date(data.company.referredAt).toLocaleDateString('en-AU', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
     : null;
 
   if (!postApproval) {

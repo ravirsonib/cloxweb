@@ -1,13 +1,15 @@
 import {
   forwardRef,
+  useEffect,
   useState,
   useRef,
   type AnchorHTMLAttributes,
   type ButtonHTMLAttributes,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { Loader2, type LucideIcon } from 'lucide-react';
+import { Info, Loader2, type LucideIcon } from 'lucide-react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/cn';
 
@@ -304,5 +306,132 @@ export function IconFileButton({
     <Tooltip content={tooltipText} position={tooltipPosition}>
       {control}
     </Tooltip>
+  );
+}
+
+export interface InfoHintProps {
+  /** Plain-English explanation shown on hover, focus, or click/tap. */
+  text: string;
+  /** Accessible label for the info icon trigger. */
+  label?: string;
+  className?: string;
+}
+
+/**
+ * Reusable `(i)` info helper rendered via a fixed viewport portal so it never
+ * clips inside `overflow-x-auto` tables or cards, and uses `span[role=button]`
+ * with `stopPropagation` so it is safe inside sortable `<th>` buttons too.
+ */
+export function InfoHint({ text, label = 'More information', className }: InfoHintProps) {
+  const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number; placement: 'top' | 'bottom' }>({
+    top: 0,
+    left: 0,
+    placement: 'top',
+  });
+  const triggerRef = useRef<HTMLSpanElement | null>(null);
+
+  const updatePosition = () => {
+    const el = triggerRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const rect = el.getBoundingClientRect();
+    const tooltipMaxWidth = 272;
+    const margin = 12;
+    const centerX = rect.left + rect.width / 2;
+    const clampedLeft = Math.min(
+      window.innerWidth - tooltipMaxWidth / 2 - margin,
+      Math.max(tooltipMaxWidth / 2 + margin, centerX),
+    );
+    const placeBelow = rect.top < 110;
+    setCoords({
+      top: placeBelow ? rect.bottom + 8 : rect.top - 8,
+      left: clampedLeft,
+      placement: placeBelow ? 'bottom' : 'top',
+    });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    updatePosition();
+    const onScrollOrResize = () => updatePosition();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    const onDocClick = (e: MouseEvent) => {
+      if (triggerRef.current && !triggerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener('scroll', onScrollOrResize, true);
+    window.addEventListener('resize', onScrollOrResize);
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onDocClick);
+    return () => {
+      window.removeEventListener('scroll', onScrollOrResize, true);
+      window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onDocClick);
+    };
+  }, [open]);
+
+  return (
+    <>
+      <span
+        ref={triggerRef}
+        role="button"
+        tabIndex={0}
+        aria-label={label}
+        aria-expanded={open}
+        onMouseEnter={() => {
+          updatePosition();
+          setOpen(true);
+        }}
+        onMouseLeave={() => setOpen(false)}
+        onFocus={() => {
+          updatePosition();
+          setOpen(true);
+        }}
+        onBlur={() => setOpen(false)}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          updatePosition();
+          setOpen((v) => !v);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            updatePosition();
+            setOpen((v) => !v);
+          }
+        }}
+        className={cn(
+          'inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-clox-faint transition hover:bg-clox-surface-alt hover:text-clox-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clox-orange',
+          className,
+        )}
+      >
+        <Info className="h-3.5 w-3.5" aria-hidden />
+      </span>
+      {open && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              role="tooltip"
+              style={{
+                position: 'fixed',
+                top: coords.top,
+                left: coords.left,
+                transform:
+                  coords.placement === 'top' ? 'translate(-50%, -100%)' : 'translate(-50%, 0)',
+                zIndex: 9999,
+              }}
+              className="pointer-events-none w-max max-w-[272px] whitespace-normal rounded-md bg-neutral-900 px-3 py-2 text-left font-sans text-[11.5px] font-normal normal-case leading-snug tracking-normal text-white shadow-xl"
+            >
+              {text}
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
   );
 }

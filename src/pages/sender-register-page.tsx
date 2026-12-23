@@ -153,7 +153,8 @@ export function SenderRegisterPage() {
           noValidate
         >
           <Field
-            label={t('name')}
+            label={t('senderRegister.nameLabel', { defaultValue: 'Your full name' })}
+            placeholder={t('senderRegister.namePlaceholder', { defaultValue: 'e.g. Alex Smith' })}
             required
             error={form.formState.errors.name?.message}
             {...form.register('name')}
@@ -161,6 +162,7 @@ export function SenderRegisterPage() {
           <Field
             type="email"
             label={t('email')}
+            placeholder="name@company.com.au"
             required
             error={form.formState.errors.email?.message}
             {...form.register('email')}
@@ -170,6 +172,7 @@ export function SenderRegisterPage() {
             type="tel"
             inputMode="tel"
             autoComplete="tel"
+            placeholder="0412 345 678"
             required
             error={form.formState.errors.phone?.message}
             {...form.register('phone')}

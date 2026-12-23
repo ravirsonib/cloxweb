@@ -757,6 +757,7 @@ export function CarrierFleetPage() {
       }
 
       const rwcUpload = rwcFile;
+      const dgUpload = dgFile;
       const unitFilesSnap = { ...unitRwcFiles };
       const unitRegsSnap = { ...unitRegs };
       const payload = toVehiclePayload(values, unitRegsSnap);
@@ -785,7 +786,32 @@ export function CarrierFleetPage() {
         }
       }
 
-      const updated = await updateCarrierVehicle(editingVehicle.id, payload);
+      const hasAnyDocUpload =
+        Boolean(rwcUpload) ||
+        Boolean(dgUpload) ||
+        Object.values(unitFilesSnap).some(Boolean);
+      const existingCombinationConfig =
+        editingVehicle.combinationConfig ??
+        editingVehicle.compliance?.combinationConfig ??
+        defaultCombinationConfigForClass(editingVehicle.vehicleClass);
+      const specsUnchanged =
+        (editingVehicle.label ?? '').trim() === payload.label.trim() &&
+        (editingVehicle.registration ?? '').toUpperCase() === payload.registration.toUpperCase() &&
+        (editingVehicle.vehicleClass ?? '').toUpperCase() === payload.vehicleClass.toUpperCase() &&
+        (existingCombinationConfig ?? null) === (payload.combinationConfig ?? null) &&
+        (editingVehicle.trailerBodyType ?? null) === (payload.trailerBodyType ?? null) &&
+        Boolean(editingVehicle.hasMezzanineFloor) === Boolean(payload.hasMezzanineFloor) &&
+        (editingVehicle.tareKg ?? null) === (payload.tareKg ?? null) &&
+        (editingVehicle.gvmKg ?? null) === (payload.gvmKg ?? null) &&
+        (editingVehicle.gcmKg ?? null) === (payload.gcmKg ?? null);
+
+      // When the vehicle is already assigned to an active trip and the carrier is only
+      // replacing compliance documents (no spec change), skip PATCH /vehicles/:id so
+      // active-trip edit locks never block document uploads or compliance case creation.
+      const updated =
+        Boolean(editingVehicle.currentTrip) && hasAnyDocUpload && specsUnchanged
+          ? editingVehicle
+          : await updateCarrierVehicle(editingVehicle.id, payload);
       const unitsSnap = updated.compliance?.units ?? existingUnits;
       for (const role of roles) {
         const file =
@@ -796,6 +822,9 @@ export function CarrierFleetPage() {
           vehicleUnitId: unit?.id ?? undefined,
           vehicleUnitRole: role,
         });
+      }
+      if (supportsDgVehicleLicence(values.vehicleClass) && dgUpload) {
+        await uploadVehicleDgDoc(companyId, editingVehicle.id, dgUpload);
       }
       return updated;
     },
@@ -1730,6 +1759,26 @@ export function CarrierFleetPage() {
           {t('fleet.rwcMissingBanner')}
         </Notice>
       ) : null}
+
+      {items
+        .filter((row) => Boolean(row.currentTrip) && row.status !== 'ACTIVE' && row.status !== 'MAINTENANCE')
+        .map((row) => (
+          <Notice key={`trip-blocked-${row.id}`} tone="warn" className="mt-4">
+            <p className="font-semibold">
+              {t('fleet.onTripNotActiveBannerTitle', {
+                rego: row.registration ?? row.label ?? row.id,
+                status: statusLabel(row.status),
+                defaultValue: `${row.registration ?? row.label ?? row.id} is assigned to a trip, but vehicle status is ${statusLabel(row.status)}`,
+              })}
+            </p>
+            <p className="mt-0.5 text-xs">
+              {t('fleet.onTripNotActiveBannerBody', {
+                defaultValue:
+                  'Even if unit documents show green, the driver cannot start the trip until this vehicle is ACTIVE (awaiting CLOX Ops approval or reactivation).',
+              })}
+            </p>
+          </Notice>
+        ))}
 
       {items
         .filter((row) => row.status === 'MAINTENANCE')

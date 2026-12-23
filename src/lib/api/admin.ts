@@ -1076,6 +1076,9 @@ export type AdminEstimateBreakdown = {
 
 export type AdminJobDetail = AdminJobListItem & {
   minVehicleClass?: string | null;
+  recommendedVehicleClass?: string | null;
+  pricingVehicleClass?: string | null;
+  pickupAt?: string | null;
   receiverPhone?: string | null;
   requiresDg?: boolean;
   requiresReefer?: boolean;
@@ -1086,6 +1089,8 @@ export type AdminJobDetail = AdminJobListItem & {
   heightCm?: number | null;
   chargeableWeightKg?: number | null;
   routeDistanceKm?: number | null;
+  routeDurationMinutes?: number | null;
+  routeFatigueBreakMinutes?: number | null;
   billableHours?: number | null;
   dgDocument?: AdminJobDocMeta | null;
   senderCompany: AdminJobListItem['senderCompany'] & {
@@ -1208,6 +1213,7 @@ export type AdminJobDetail = AdminJobListItem & {
     minVehicleClass: string | null;
     pricingVehicleClass?: string | null;
     nationalCarrierPercent: number;
+    gstPercent?: number;
     estimate: {
       exGstCents: number | null;
       gstCents: number | null;
@@ -1231,6 +1237,7 @@ export type AdminJobDetail = AdminJobListItem & {
       status: string;
       carrierCompanyId: string;
       carrierName: string;
+      carrierGstRegistered?: boolean;
       vehicleClass: string | null;
       vehicleRegistration: string | null;
       amountExGstCents: number;
@@ -1240,6 +1247,7 @@ export type AdminJobDetail = AdminJobListItem & {
       carrierBonusPercent: number;
       platformPercent: number;
       carrierNetExGstCents: number;
+      carrierNetGstCents?: number;
       carrierNetIncGstCents: number;
       platformCommissionIncGstCents: number;
       senderFeeMode: string;

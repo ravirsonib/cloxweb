@@ -67,6 +67,7 @@ export function JobRateFloorPanel({
     estimateIncGstCents < inc;
   const exDistinct =
     ex != null && ex > 0 && Math.abs(ex - inc) >= 1;
+  const hasGst = ex != null ? exDistinct : true;
 
   return (
     <div className={cn('space-y-2', className)}>
@@ -80,10 +81,15 @@ export function JobRateFloorPanel({
                     inc: formatDollars(inc),
                     defaultValue: 'Minimum carrier rate: {{ex}} ex GST ({{inc}} inc GST)',
                   })
-                : t('jobs.minCarrierRateInc', {
-                    inc: formatDollars(inc),
-                    defaultValue: 'Minimum carrier rate: {{inc}} inc GST',
-                  })}
+                : hasGst
+                  ? t('jobs.minCarrierRateInc', {
+                      inc: formatDollars(inc),
+                      defaultValue: 'Minimum carrier rate: {{inc}} inc GST',
+                    })
+                  : t('jobs.minCarrierRateNoGst', {
+                      amount: formatDollars(inc),
+                      defaultValue: 'Minimum carrier rate: {{amount}} (no GST)',
+                    })}
             </p>
             <p className="mt-1 text-xs">
               {t('jobs.estimateBelowFloorWarning', {
@@ -97,10 +103,15 @@ export function JobRateFloorPanel({
           <>
             <p className="text-sm font-medium text-clox-ink">
               {estimateIncGstCents != null && estimateIncGstCents > 0
-                ? t('jobs.typicalMarketEstimateTitle', {
-                    amount: formatDollars(estimateIncGstCents),
-                    defaultValue: 'Typical market estimate: {{amount}} inc GST',
-                  })
+                ? hasGst
+                  ? t('jobs.typicalMarketEstimateTitle', {
+                      amount: formatDollars(estimateIncGstCents),
+                      defaultValue: 'Typical market estimate: {{amount}} inc GST',
+                    })
+                  : t('jobs.typicalMarketEstimateNoGst', {
+                      amount: formatDollars(estimateIncGstCents),
+                      defaultValue: 'Typical market estimate: {{amount}} (no GST)',
+                    })
                 : t('jobs.fairRateMarketplaceTitle', {
                     defaultValue: 'Fair-rate marketplace pricing',
                   })}
@@ -121,8 +132,9 @@ export function JobRateFloorPanel({
                   ? t('jobs.estimateFeeExclusiveWithAmt', {
                       feePercent: senderFee.feePercent,
                       fee: formatDollars(senderFee.feeIncGstCents),
+                      taxSuffix: hasGst ? 'inc GST' : 'no GST',
                       defaultValue:
-                        'A {{feePercent}}% CLOX platform fee is added to the accepted bid at checkout (est. {{fee}} on this estimate). Excludes tolls and permits.',
+                        'A {{feePercent}}% CLOX platform fee is added to the accepted bid at checkout (est. {{fee}} {{taxSuffix}} on this estimate). Excludes tolls and permits.',
                     })
                   : t('jobs.estimateFeeExclusive', {
                       feePercent: senderFee.feePercent,

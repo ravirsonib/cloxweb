@@ -575,12 +575,20 @@ export function PostJobWizard({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional one-shot clone hydrate
   }, [cloneFromId, cloneSourceQuery.data]);
 
-  // Hydrate saved browser draft on mount (create / guest modes only)
+  // Hydrate saved browser draft on mount (create / guest modes only).
+  // When a brand-new sender finishes registering from `/post-job`, `claimGuestDraft=1`
+  // arrives here so the new 8-step wizard claims their guest draft directly instead
+  // of falling back to the legacy single-page form.
+  const isClaimingGuestDraft =
+    !isEdit && !guest && searchParams.get(GUEST_CLAIM_QUERY) === '1';
+
   useEffect(() => {
     if (isEdit || cloneFromId || hydratedRef.current) return;
-    if (!guest && !senderDraftScope) return;
+    if (!guest && !senderDraftScope && !isClaimingGuestDraft) return;
     hydratedRef.current = true;
-    const saved = guest ? loadGuestJobDraft() : loadSenderJobDraft(senderDraftScope);
+    const guestSaved = guest || isClaimingGuestDraft ? loadGuestJobDraft() : null;
+    const saved =
+      guestSaved ?? (!guest && senderDraftScope ? loadSenderJobDraft(senderDraftScope) : null);
     if (!saved?.values) return;
     const restored = { ...(saved.values as Partial<JobCreateForm>) };
     const st = restored.pickupState || defaultState;
@@ -605,7 +613,25 @@ export function PostJobWizard({
     if (AU_FREIGHT_TILES.some((t) => t.id === tile && t.tier === 'specialised')) {
       setShowSpecialisedTiles(true);
     }
-    if (saved.step && GUEST_POST_STEPS.some((s) => s.id === saved.step)) {
+    if (isClaimingGuestDraft && guestSaved?.values) {
+      // Guest already completed the steps before registering — take them straight to Review
+      // (or the saved step if they clicked Sign In partway through).
+      const targetStep: GuestPostStepId =
+        saved.step && GUEST_POST_STEPS.some((s) => s.id === saved.step)
+          ? (saved.step as GuestPostStepId)
+          : 'review';
+      const targetIdx = GUEST_POST_STEPS.findIndex((s) => s.id === targetStep);
+      setStepId(targetStep);
+      if (targetIdx > 0) {
+        setFarthestStepIdx((prev) => Math.max(prev, targetIdx));
+      }
+      if (senderDraftScope) {
+        saveSenderJobDraft(senderDraftScope, {
+          values: merged as unknown as Record<string, unknown>,
+          step: targetStep,
+        });
+      }
+    } else if (saved.step && GUEST_POST_STEPS.some((s) => s.id === saved.step)) {
       const restoredIdx = GUEST_POST_STEPS.findIndex((s) => s.id === saved.step);
       setStepId(saved.step as GuestPostStepId);
       if (restoredIdx > 0) {
@@ -613,7 +639,7 @@ export function PostJobWizard({
       }
     }
     setRestoredDraft(true);
-  }, [cloneFromId, defaultState, form, guest, isEdit, senderDraftScope]);
+  }, [cloneFromId, defaultState, form, guest, isClaimingGuestDraft, isEdit, senderDraftScope]);
 
   const autoSaveTimerRef = useRef<number | undefined>(undefined);
   const suppressAutoSaveRef = useRef(false);
@@ -1707,6 +1733,21 @@ export function PostJobWizard({
       }
       case 'timing': {
         if (!pickupAt) return null;
+        try {
+          const iso = fromDatetimeLocalValue(pickupAt, pickupState);
+          const parsed = iso ? new Date(iso) : null;
+          if (parsed && !Number.isNaN(parsed.getTime())) {
+            const datePart = parsed.toLocaleDateString('en-AU', {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+            });
+            const [, tm] = pickupAt.split('T');
+            return tm ? `${datePart} · ${tm.slice(0, 5)}` : datePart;
+          }
+        } catch {
+          // Fall back below
+        }
         const [d, tm] = pickupAt.split('T');
         return d && tm ? `${d} · ${tm.slice(0, 5)}` : pickupAt;
       }
@@ -3625,7 +3666,7 @@ export function PostJobWizard({
                   </p>
                   <p className="text-xs text-clox-mute">
                     {t('jobs.wizard.receivingHoursHelper', {
-                      defaultValue: 'e.g. Warehouse or DC cut-off at 2:30 PM.',
+                      defaultValue: 'e.g. Warehouse or distribution centre (DC) cut-off at 2:30 PM.',
                     })}
                   </p>
                 </div>
@@ -4339,9 +4380,13 @@ export function PostJobWizard({
                       defaultValue: '{{weight}} kg · {{length}} × {{width}} × {{height}} cm',
                     })}
                     {isPalletMode
-                      ? t('jobs.wizard.reviewPerPalletSuffix', {
-                          defaultValue: ' (per pallet)',
-                        })
+                      ? typeof unitQty === 'number' && unitQty > 1
+                        ? t('jobs.wizard.reviewTotalFootprintSuffix', {
+                            defaultValue: ' (total footprint)',
+                          })
+                        : t('jobs.wizard.reviewPerPalletSuffix', {
+                            defaultValue: ' (per pallet)',
+                          })
                       : ''}
                   </p>
                 </div>
@@ -4466,6 +4511,8 @@ export function PostJobWizard({
                       floorInc != null &&
                       floorEx > 0 &&
                       Math.abs(floorEx - floorInc) >= 1;
+                    const estHasGst =
+                      floorEx != null && floorInc != null ? exDistinct : true;
                     return (
                       <p className="mt-0.5 text-clox-mute">
                         {belowFloor && floorInc != null ? (
@@ -4480,10 +4527,12 @@ export function PostJobWizard({
                                     inc: formatDollars(floorInc),
                                     defaultValue: '{{ex}} ex GST ({{inc}} inc GST)',
                                   })
-                                : t('jobs.wizard.reviewRateIncGstOnly', {
-                                    inc: formatDollars(floorInc),
-                                    defaultValue: '{{inc}} inc GST',
-                                  })}
+                                : estHasGst
+                                  ? t('jobs.wizard.reviewRateIncGstOnly', {
+                                      inc: formatDollars(floorInc),
+                                      defaultValue: '{{inc}} inc GST',
+                                    })
+                                  : `${formatDollars(floorInc)} (no GST)`}
                             </strong>
                           </>
                         ) : estInc != null && estInc > 0 ? (
@@ -4492,47 +4541,62 @@ export function PostJobWizard({
                               defaultValue: 'Typical market estimate:',
                             })}{' '}
                             <strong className="text-clox-ink">
-                              {t('jobs.wizard.reviewRateIncGstOnly', {
-                                inc: formatDollars(estInc),
-                                defaultValue: '{{inc}} inc GST',
-                              })}
+                              {estHasGst
+                                ? t('jobs.wizard.reviewRateIncGstOnly', {
+                                    inc: formatDollars(estInc),
+                                    defaultValue: '{{inc}} inc GST',
+                                  })
+                                : `${formatDollars(estInc)} (no GST)`}
                             </strong>
                           </>
                         ) : null}
                         {hasRange && routeEstimate?.estimateRange
-                          ? `${belowFloor || (estInc != null && estInc > 0) ? ' · ' : ''}${t('jobs.wizard.reviewTypicalRange', {
-                              min: formatDollars(routeEstimate.estimateRange.minIncGstCents),
-                              max: formatDollars(routeEstimate.estimateRange.maxIncGstCents),
-                              defaultValue: 'Typical range {{min}}–{{max}} inc GST',
-                            })}`
+                          ? `${belowFloor || (estInc != null && estInc > 0) ? ' · ' : ''}${
+                              estHasGst
+                                ? t('jobs.wizard.reviewTypicalRange', {
+                                    min: formatDollars(routeEstimate.estimateRange.minIncGstCents),
+                                    max: formatDollars(routeEstimate.estimateRange.maxIncGstCents),
+                                    defaultValue: 'Typical range {{min}}–{{max}} inc GST',
+                                  })
+                                : `Typical range ${formatDollars(routeEstimate.estimateRange.minIncGstCents)}–${formatDollars(routeEstimate.estimateRange.maxIncGstCents)} (no GST)`
+                            }`
                           : ''}
                       </p>
                     );
                   })()}
                   {routeEstimate?.senderFee != null ? (
                     <p className="mt-0.5 text-[11px] text-clox-mute">
-                      {routeEstimate.senderFee.feePercent > 0
-                        ? routeEstimate.senderFee.mode === 'EXCLUSIVE'
-                          ? routeEstimate.senderFee.feeIncGstCents > 0
-                            ? t('jobs.wizard.reviewFeeExclusiveWithAmt', {
+                      {(() => {
+                        const feeTaxSuffix =
+                          routeEstimate.estimateExGstCents != null &&
+                          routeEstimate.estimateIncGstCents != null &&
+                          routeEstimate.estimateExGstCents === routeEstimate.estimateIncGstCents
+                            ? 'no GST'
+                            : 'inc GST';
+                        return routeEstimate.senderFee.feePercent > 0
+                          ? routeEstimate.senderFee.mode === 'EXCLUSIVE'
+                            ? routeEstimate.senderFee.feeIncGstCents > 0
+                              ? t('jobs.wizard.reviewFeeExclusiveWithAmt', {
+                                  feePercent: routeEstimate.senderFee.feePercent,
+                                  fee: formatDollars(routeEstimate.senderFee.feeIncGstCents),
+                                  taxSuffix: feeTaxSuffix,
+                                  defaultValue:
+                                    'Platform fee: {{feePercent}}% added at checkout (est. {{fee}} {{taxSuffix}} on this estimate).',
+                                })
+                              : t('jobs.wizard.reviewFeeExclusive', {
+                                  feePercent: routeEstimate.senderFee.feePercent,
+                                  defaultValue:
+                                    'Platform fee: {{feePercent}}% added to the accepted bid at checkout.',
+                                })
+                            : t('jobs.wizard.reviewFeeInclusive', {
                                 feePercent: routeEstimate.senderFee.feePercent,
-                                fee: formatDollars(routeEstimate.senderFee.feeIncGstCents),
                                 defaultValue:
-                                  'Platform fee: {{feePercent}}% added at checkout (est. {{fee}} on this estimate).',
+                                  'Platform fee: {{feePercent}}% included in listed prices (no extra fee at checkout).',
                               })
-                            : t('jobs.wizard.reviewFeeExclusive', {
-                                feePercent: routeEstimate.senderFee.feePercent,
-                                defaultValue:
-                                  'Platform fee: {{feePercent}}% added to the accepted bid at checkout.',
-                              })
-                          : t('jobs.wizard.reviewFeeInclusive', {
-                              feePercent: routeEstimate.senderFee.feePercent,
-                              defaultValue:
-                                'Platform fee: {{feePercent}}% included in listed prices (no extra fee at checkout).',
-                            })
-                        : t('jobs.wizard.reviewFeeNone', {
-                            defaultValue: 'Platform fee: none.',
-                          })}
+                          : t('jobs.wizard.reviewFeeNone', {
+                              defaultValue: 'Platform fee: none.',
+                            });
+                      })()}
                     </p>
                   ) : null}
                   {hasSiteInduction ? (
@@ -4624,11 +4688,11 @@ export function PostJobWizard({
                 {guest
                   ? t('jobs.wizard.guestNextFlow', {
                       defaultValue:
-                        'Create your free CLOX account & verify your email → CLOX reviews & approves your account → Verified Australian carriers bid → You choose a bid & pay via Protected Payment Hold → Live tracking & digital POD. Your job is saved safely in this browser until then.',
+                        'Create your free CLOX account & verify your email → CLOX reviews & approves your account → Verified Australian carriers bid → You choose a bid & pay via Protected Payment Hold → Live tracking & digital Proof of Delivery (POD). Your job is saved safely in this browser until then.',
                     })
                   : t('jobs.wizard.senderNextFlow', {
                       defaultValue:
-                        'Post job → Verified Australian carriers bid → You choose a bid & pay via Protected Payment Hold → Live tracking & digital POD.',
+                        'Post job → Verified Australian carriers bid → You choose a bid & pay via Protected Payment Hold → Live tracking & digital Proof of Delivery (POD).',
                     })}
               </Notice>
             ) : null}

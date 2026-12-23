@@ -30,7 +30,7 @@ const VISUAL_CONFIG: Record<
 > = {
   bar: { label: 'Bar Chart', icon: BarChart3 },
   line: { label: 'Line Chart', icon: TrendingUp },
-  area: { label: 'Area Trend', icon: Activity },
+  area: { label: 'Trend', icon: Activity },
   pie: { label: 'Donut / Pie', icon: PieChart },
 };
 

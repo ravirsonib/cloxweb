@@ -496,7 +496,11 @@ export function OpsTeamDetailPage() {
                 <Clock className="h-3.5 w-3.5" />{' '}
                 {t('opsTeam.joinedDate', {
                   defaultValue: 'Joined {{date}}',
-                  date: new Date(member.createdAt).toLocaleDateString(),
+                  date: new Date(member.createdAt).toLocaleDateString('en-AU', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  }),
                 })}
               </span>
             </div>
@@ -719,7 +723,11 @@ export function OpsTeamDetailPage() {
                       {p.email ? ` · ${p.email}` : ''}
                     </td>
                     <td className="px-4 py-3 text-xs text-clox-mute">
-                      {new Date(p.createdAt).toLocaleDateString()}
+                      {new Date(p.createdAt).toLocaleDateString('en-AU', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
                     </td>
                   </tr>
                 ))}

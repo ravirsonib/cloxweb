@@ -151,9 +151,9 @@ import {
 
 export function JobCreatePage() {
   const [searchParams] = useSearchParams();
-  const useClassicForm =
-    searchParams.get(GUEST_CLAIM_QUERY) === '1' ||
-    searchParams.get('classic') === '1';
+  // Always keep brand-new senders (including post-registration `claimGuestDraft=1`)
+  // in the new 8-step PostJobWizard; reserve legacy JobDraftForm strictly for `?classic=1`.
+  const useClassicForm = searchParams.get('classic') === '1';
   if (useClassicForm) {
     return <JobDraftForm mode="create" />;
   }

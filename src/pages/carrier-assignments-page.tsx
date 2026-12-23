@@ -48,6 +48,7 @@ import {
   statusAccentClass,
   type ListStatusTone,
 } from '@/lib/status-list';
+import { formatEnumLabel, formatVehicleClassLabel } from '@/lib/status-tone';
 import { isVehicleClassAdequate } from '@/lib/validation';
 import { AppRole } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
@@ -185,7 +186,7 @@ function AssignmentPodPanel({ tripId }: { tripId: string }) {
       ) : null}
       {drop ? (
         <p className="mt-0.5 break-words text-xs text-clox-mute">
-          {t('trips.podStatusLine', { status: drop.podStatus })}
+          {t('trips.podStatusLine', { status: formatEnumLabel(drop.podStatus) })}
           {drop.signerName ? ` · ${drop.signerName}` : ''}
         </p>
       ) : null}
@@ -456,7 +457,7 @@ export function CarrierAssignmentsPage() {
                           </StatusPill>
                         </div>
                         <p className="mt-1 break-words font-mono text-xs text-clox-mute">
-                          {a.status}
+                          {formatEnumLabel(a.status)}
                           {a.paidAndConfirmed
                             ? ` · ${t('assignments.paidAndConfirmed')}`
                             : ` · ${t('assignments.awaitingPayment')}`}
@@ -477,7 +478,11 @@ export function CarrierAssignmentsPage() {
                               a.vehicle?.id?.slice(0, 8) ??
                               t('dash'),
                             driver: a.driver?.user.name ?? a.driver?.user.email ?? t('dash'),
-                            trip: a.trip?.status ?? t('dash'),
+                            trip: a.trip?.status
+                              ? t(`tripStatuses.${a.trip.status}`, {
+                                  defaultValue: formatEnumLabel(a.trip.status),
+                                })
+                              : t('dash'),
                           })}
                         </p>
                         {a.induction ? (
@@ -597,7 +602,7 @@ export function CarrierAssignmentsPage() {
                     {exc.kind === 'WAITING' ? t('surcharges.kindWaiting') : t('surcharges.kindMass')}
                   </span>
                   <span className="ml-2 break-all font-mono text-xs text-clox-mute">
-                    {formatDollars(exc.amountIncGstCents)} · {exc.status}
+                    {formatDollars(exc.amountIncGstCents)} · {formatEnumLabel(exc.status)}
                   </span>
                 </div>
                 <span className="text-xs text-clox-faint">
@@ -630,7 +635,10 @@ export function CarrierAssignmentsPage() {
             </p>
             <p className="mt-1 text-xs text-clox-faint">
               {t('market.minClassLine', {
-                minClass: reassignTarget.job.minVehicleClass ?? t('dash'),
+                minClass: formatVehicleClassLabel(
+                  reassignTarget.job.minVehicleClass,
+                  t('dash'),
+                ),
               })}
             </p>
             <p className="mt-1 text-xs text-clox-mute">

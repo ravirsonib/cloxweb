@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -26,6 +26,7 @@ export function CarrierRegisterPage() {
   const [searchParams] = useSearchParams();
   const inviteToken = searchParams.get('invite')?.trim() || undefined;
   const emailPrefill = searchParams.get('email')?.trim().toLowerCase() || '';
+  const [showAltContact, setShowAltContact] = useState(false);
 
   const invitePeek = useQuery({
     queryKey: ['public', 'company-invite', inviteToken],
@@ -138,6 +139,7 @@ export function CarrierRegisterPage() {
         >
           <Field
             label={t('carrierRegister.nameLabel')}
+            placeholder="e.g. Sam Patel"
             required
             error={form.formState.errors.name?.message}
             {...form.register('name')}
@@ -145,6 +147,7 @@ export function CarrierRegisterPage() {
           <Field
             type="email"
             label={t('email')}
+            placeholder="dispatch@carrier.com.au"
             required
             error={form.formState.errors.email?.message}
             {...form.register('email')}
@@ -154,26 +157,39 @@ export function CarrierRegisterPage() {
             type="tel"
             inputMode="tel"
             autoComplete="tel"
+            placeholder="0412 345 678"
             required
             error={form.formState.errors.phone?.message}
             {...form.register('phone')}
           />
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field
-              label={t('alternateEmailOptional', { defaultValue: 'Alternate email (optional)' })}
-              type="email"
-              error={form.formState.errors.alternateEmail?.message}
-              {...form.register('alternateEmail')}
-            />
-            <Field
-              label={t('alternatePhoneOptional', { defaultValue: 'Alternate phone (optional)' })}
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              error={form.formState.errors.alternatePhone?.message}
-              {...form.register('alternatePhone')}
-            />
-          </div>
+          {showAltContact ? (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field
+                label={t('alternateEmailOptional', { defaultValue: 'Alternate email (optional)' })}
+                type="email"
+                error={form.formState.errors.alternateEmail?.message}
+                {...form.register('alternateEmail')}
+              />
+              <Field
+                label={t('alternatePhoneOptional', { defaultValue: 'Alternate phone (optional)' })}
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                error={form.formState.errors.alternatePhone?.message}
+                {...form.register('alternatePhone')}
+              />
+            </div>
+          ) : (
+            <div className="mb-4">
+              <button
+                type="button"
+                onClick={() => setShowAltContact(true)}
+                className="text-xs font-medium text-clox-mute hover:text-clox-orange hover:underline"
+              >
+                + {t('senderRegister.addAltContact', { defaultValue: 'Add alternate email or phone (optional)' })}
+              </button>
+            </div>
+          )}
           <label className="mb-4 flex items-start gap-2 text-sm text-clox-mute">
             <input
               type="checkbox"

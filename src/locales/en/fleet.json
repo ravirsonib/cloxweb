@@ -91,6 +91,8 @@
     "accountStatus": "Asset · {{status}}",
     "notBidReadyStatus": "Not assignable",
     "notBidReadyHint": "Waiting for CLOX Ops to approve RWC / COI on every required unit before this truck can bid.",
+    "onTripNotActiveBannerTitle": "{{rego}} is assigned to a trip, but vehicle status is {{status}}",
+    "onTripNotActiveBannerBody": "Even if unit documents show green, the driver cannot start the trip until this vehicle is ACTIVE (awaiting CLOX Ops approval or reactivation).",
     "colRwc": "RWC / COI",
     "colReason": "Disable / retire reason",
     "colActions": "Actions",

@@ -20,6 +20,7 @@ import { LoadingBlock } from '@/components/status-blocks';
 import {
   Button,
   DataTable,
+  InfoHint,
   InteractiveChart,
   Notice,
   RefCodeBadge,
@@ -231,11 +232,20 @@ export function SenderSpendPage() {
       {/* ─── 4 KPI Metrics Row ─── */}
       {data ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {/* 1. Gross Freight Spend (Inc GST) */}
+          {/* 1. Gross Freight Spend */}
           <div className="rounded-clox-md border border-clox-border bg-clox-surface p-5 shadow-clox-1 transition hover:shadow-clox-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-clox-mute">
-                {t('finance.sender.grossSpend', { defaultValue: 'Gross Spend (Inc GST)' })}
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-clox-mute">
+                {(data.gstPercent ?? 10) > 0
+                  ? t('finance.sender.grossSpend', { defaultValue: 'Gross Spend (Inc GST)' })
+                  : t('finance.sender.grossSpendNoGst', { defaultValue: 'Total Spend (No GST)' })}
+                <InfoHint
+                  label="Gross spend explanation"
+                  text={t('finance.sender.grossSpendHint', {
+                    defaultValue:
+                      'Total amount billed to your card across booked freight, platform service fees, and paid surcharges (after any refunds).',
+                  })}
+                />
               </span>
               <div className="rounded-full bg-orange-50 p-2 text-clox-orange">
                 <Receipt className="h-4 w-4" />
@@ -260,8 +270,17 @@ export function SenderSpendPage() {
           {/* 2. Net Freight (Ex GST) */}
           <div className="rounded-clox-md border border-clox-border bg-clox-surface p-5 shadow-clox-1 transition hover:shadow-clox-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-clox-mute">
-                {t('finance.sender.netFreight', { defaultValue: 'Net Freight (Ex GST)' })}
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-clox-mute">
+                {(data.gstPercent ?? 10) > 0
+                  ? t('finance.sender.netFreight', { defaultValue: 'Net Freight (Ex GST)' })
+                  : t('finance.sender.netFreightNoGst', { defaultValue: 'Base Freight' })}
+                <InfoHint
+                  label="Net freight explanation"
+                  text={t('finance.sender.netFreightHint', {
+                    defaultValue:
+                      'Your pre-tax freight outlay before GST (Gross Spend minus the GST component). Used as your freight expense figure on BAS / profit-and-loss reports.',
+                  })}
+                />
               </span>
               <div className="rounded-full bg-blue-50 p-2 text-blue-600">
                 <DollarSign className="h-4 w-4" />
@@ -287,11 +306,18 @@ export function SenderSpendPage() {
             return (
               <div className="rounded-clox-md border border-clox-border bg-clox-surface p-5 shadow-clox-1 transition hover:shadow-clox-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-clox-mute">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-clox-mute">
                     {t('finance.sender.gst', {
                       gstPercent: gstRate,
                       defaultValue: `GST Component (${gstRate}%)`,
                     })}
+                    <InfoHint
+                      label="GST component explanation"
+                      text={t('finance.sender.gstHint', {
+                        defaultValue:
+                          'GST charged by CLOX on your Tax Invoices under the Australian Principal model. GST-registered senders can claim this as Input Tax Credits on their BAS.',
+                      })}
+                    />
                   </span>
                   <div className="rounded-full bg-emerald-50 p-2 text-emerald-600">
                     <FileText className="h-4 w-4" />
@@ -342,10 +368,12 @@ export function SenderSpendPage() {
             </div>
             <div className="mt-2 flex items-center justify-between text-xs text-clox-mute">
               <span>
-                {t('finance.sender.inEscrowSub', {
-                  count: data.summary.activeJobsCount,
-                  defaultValue: `${data.summary.activeJobsCount} loads on road`,
-                })}
+                {data.summary.activeJobsCount === 1
+                  ? t('finance.sender.inEscrowSubOne', { defaultValue: '1 load on road' })
+                  : t('finance.sender.inEscrowSub', {
+                      count: data.summary.activeJobsCount,
+                      defaultValue: `${data.summary.activeJobsCount} loads on road`,
+                    })}
               </span>
               <span className="font-semibold text-sky-700">
                 {t('finance.sender.protectedEscrow', { defaultValue: 'Protected payment hold' })}
@@ -382,7 +410,7 @@ export function SenderSpendPage() {
             <div className="rounded-clox-sm border border-clox-border-soft bg-clox-surface-alt/40 p-4">
               <div className="flex items-center gap-2 text-xs font-semibold text-clox-mute">
                 <Scale className="h-4 w-4 text-clox-orange" />
-                <span>{t('finance.sender.massTitle', { defaultValue: 'Gate B Mass Discrepancies' })}</span>
+                <span>{t('finance.sender.massTitle', { defaultValue: 'Weighbridge Mass Adjustments' })}</span>
               </div>
               <div className="mt-2 font-display text-xl font-bold text-clox-ink">
                 {formatDollars(data.surchargesBreakdown.massCents)}

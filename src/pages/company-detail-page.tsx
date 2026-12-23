@@ -32,6 +32,7 @@ import { formatDateTime } from '@/lib/leads';
 import { formatCalendarDate } from '@/lib/datetime';
 import { companyStatusTone, complianceCaseStatusTone, formatEnumLabel } from '@/lib/status-tone';
 import { CompanyRevenuePolicyPanel } from '@/components/company-revenue-policy-panel';
+import { ManualAbrVerifyCard } from '@/components/manual-abr-verify-card';
 import { CompanyStatus, CompanyType, AdminRole } from '@/shared/types';
 import { useAuthStore } from '@/stores/auth-store';
 
@@ -609,6 +610,22 @@ export function CompanyDetailPage() {
             </div>
           </div>
         </div>
+      ) : null}
+
+      {activeTab === 'overview' &&
+      (company.type === CompanyType.CARRIER || company.type === CompanyType.SENDER) ? (
+        <ManualAbrVerifyCard
+          companyId={company.id}
+          companyType={company.type}
+          abn={company.abn}
+          abrStatus={company.abrStatus}
+          abrLastCheckedAt={company.abrLastCheckedAt}
+          gstRegistered={company.gstRegistered}
+          gstEffectiveFrom={company.gstEffectiveFrom}
+          carrierDocMode={company.carrierDocMode}
+          canVerify={role === AdminRole.SUPER_ADMIN || role === AdminRole.STATE_MASTER}
+          invalidateKeys={[['admin', 'company', id], ['admin', 'companies'], ['admin', 'customers']]}
+        />
       ) : null}
 
       {activeTab === 'overview' &&

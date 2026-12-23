@@ -791,6 +791,12 @@ export type CompanyDetail = {
     tradingName: string | null;
     abn: string | null;
     acn: string | null;
+    abrStatus?: string | null;
+    abrLastCheckedAt?: string | null;
+    gstRegistered?: boolean;
+    gstEffectiveFrom?: string | null;
+    gstEffectiveTo?: string | null;
+    carrierDocMode?: 'RCTI' | 'PAYMENT_STATEMENT' | string | null;
     email: string | null;
     phone: string | null;
     alternateEmail?: string | null;

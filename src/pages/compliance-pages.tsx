@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PanelErrorBoundary } from '@/components/error-boundary';
+import { ManualAbrVerifyCard } from '@/components/manual-abr-verify-card';
 import { EmptyBlock, LoadingBlock } from '@/components/status-blocks';
 import {
   decideCompliance,
@@ -692,25 +693,21 @@ export function ComplianceCasePage({ caseId }: { caseId: string }) {
         </div>
       ) : null}
 
-      {c.abrAssist ? (
-        <div className="clox-card mt-4 p-4 text-sm">
-          <p className="font-semibold text-clox-ink">{t('compliance.abrTitle')}</p>
-          <p className="mt-1 text-clox-mute">
-            {/ABR_GUID/i.test(c.abrAssist.message ?? '')
-              ? t('compliance.abrNotConfigured', {
-                  defaultValue: 'Automated ABR lookup is not configured in this environment — verify ABN manually on abr.business.gov.au.',
-                })
-              : c.abrAssist.message}
-          </p>
-          <p className="mt-1 text-xs text-clox-faint">
-            {c.abrAssist.active === true
-              ? t('compliance.abrStatusActive', { defaultValue: 'ABN Active' })
-              : c.abrAssist.active === false
-                ? t('compliance.abrStatusInactive', { defaultValue: 'ABN Inactive' })
-                : t('compliance.abrStatusUnavailable', { defaultValue: 'Status unavailable' })}{' '}
-            · {c.abrAssist.entityName ?? t('dash')}
-          </p>
-        </div>
+      {c.company.abn || c.abrAssist ? (
+        <ManualAbrVerifyCard
+          className="mt-4"
+          companyId={c.company.id}
+          companyType={c.company.type}
+          abn={c.company.abn}
+          abrStatus={c.company.abrStatus}
+          abrLastCheckedAt={c.company.abrLastCheckedAt}
+          gstRegistered={c.company.gstRegistered}
+          gstEffectiveFrom={c.company.gstEffectiveFrom}
+          carrierDocMode={c.company.carrierDocMode}
+          abrAssist={c.abrAssist}
+          canVerify={role === AdminRole.SUPER_ADMIN || role === AdminRole.STATE_MASTER}
+          invalidateKeys={[['compliance', 'case', caseId], ['compliance']]}
+        />
       ) : null}
 
       <section className="mt-6">

@@ -15,6 +15,11 @@ export type ComplianceCaseListItem = {
     type: string;
     abn: string | null;
     status: string;
+    abrStatus?: string | null;
+    abrLastCheckedAt?: string | null;
+    gstRegistered?: boolean;
+    gstEffectiveFrom?: string | null;
+    carrierDocMode?: 'RCTI' | 'PAYMENT_STATEMENT' | string | null;
   };
   region: { code: string; name: string } | null;
   documents: Array<{
@@ -61,6 +66,8 @@ export type ComplianceCaseDetail = Omit<ComplianceCaseListItem, 'documents'> & {
     active: boolean | null;
     entityName: string | null;
     abnStatus: string | null;
+    gstRegistered?: boolean | null;
+    gstEffectiveFrom?: string | null;
     message: string;
   } | null;
 };
@@ -147,6 +154,58 @@ export function lookupAbn(abn: string) {
   const cleaned = abn.replace(/\s/g, '');
   return http
     .get<AbrLookupResult>('/compliance/abr', { params: { abn: cleaned } })
+    .then((r) => r.data);
+}
+
+export type VerifyCompanyAbnResponse = {
+  lookup: {
+    configured: boolean;
+    abn: string;
+    checksumValid: boolean;
+    resultStatus: string;
+    active: boolean | null;
+    entityName: string | null;
+    abnStatus: string | null;
+    gstRegistered: boolean | null;
+    gstEffectiveFrom: string | null;
+    message: string;
+  };
+  historyId: string | null;
+  carrierDocMode: 'RCTI' | 'PAYMENT_STATEMENT' | null;
+  gstStatusChanged: 'LOST_GST' | 'GAINED_GST' | null;
+  abnCancelled: boolean;
+  pendingAbnCheck: boolean;
+  manual?: boolean;
+};
+
+export function verifyCompanyAbnLive(companyId: string, abn: string) {
+  const cleaned = abn.replace(/\s/g, '');
+  return http
+    .post<VerifyCompanyAbnResponse>(
+      '/compliance/abr/verify',
+      { abn: cleaned },
+      { params: { companyId } },
+    )
+    .then((r) => r.data);
+}
+
+export type ManualAbrVerifyPayload = {
+  abn?: string;
+  abnActive: boolean;
+  gstRegistered: boolean;
+  gstEffectiveFrom?: string | null;
+  note: string;
+};
+
+export function recordManualAbrVerification(
+  companyId: string,
+  payload: ManualAbrVerifyPayload,
+) {
+  return http
+    .post<VerifyCompanyAbnResponse>(
+      `/ops/compliance/companies/${companyId}/abr-manual`,
+      payload,
+    )
     .then((r) => r.data);
 }
 

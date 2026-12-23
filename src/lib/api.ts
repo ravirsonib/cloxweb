@@ -137,10 +137,14 @@ export {
   openDocumentContent,
   confirmDocument,
   submitCompliance,
+  verifyCompanyAbnLive,
+  recordManualAbrVerification,
   type ComplianceCaseListItem,
   type ComplianceCaseDetail,
   type ComplianceCaseDocument,
   type ComplianceDocumentListItem,
+  type VerifyCompanyAbnResponse,
+  type ManualAbrVerifyPayload,
 } from '@/lib/api/compliance';
 export {
   registerSender,

@@ -114,6 +114,8 @@ export function DriverTripsPage() {
     queryKey: ['trips', 'mine'],
     queryFn: () => listDriverTrips(),
     enabled: role === AppRole.DRIVER,
+    refetchInterval: (q) =>
+      (q.state.data ?? []).some((item) => isPreStartGatesPhase(item)) ? 10_000 : false,
   });
 
   const handleQuickTripDoc = async (
@@ -194,6 +196,14 @@ export function DriverTripsPage() {
                     >
                       {t('trips.gateLabelCompliance')}
                     </StatusPill>
+                    {tripItem.gates.inductionRequired ? (
+                      <StatusPill
+                        tone={tripItem.gates.inductionOk ? 'ok' : 'warn'}
+                        className="shrink-0"
+                      >
+                        {t('trips.gateLabelInduction', { defaultValue: 'Site induction' })}
+                      </StatusPill>
+                    ) : null}
                   </div>
                 ) : null}
                 {tripItem.status === 'COMPLETED' &&
@@ -244,14 +254,24 @@ export function DriverTripsPage() {
 }
 
 function startLockReason(
-  gates: { paid: boolean; safetyOk: boolean; massOk: boolean; complianceOk?: boolean },
-  t: (key: string) => string,
+  gates: {
+    paid: boolean;
+    safetyOk: boolean;
+    massOk: boolean;
+    complianceOk?: boolean;
+    inductionRequired?: boolean;
+    inductionOk?: boolean;
+  },
+  t: (key: string, opts?: Record<string, unknown>) => string,
 ): string {
   const missing: string[] = [];
   if (!gates.paid) missing.push(t('trips.gatePaid'));
   if (!gates.safetyOk) missing.push(t('trips.gateSafety'));
   if (!gates.massOk) missing.push(t('trips.gateMass'));
   if (gates.complianceOk === false) missing.push(t('trips.gateCompliance'));
+  if (gates.inductionRequired && gates.inductionOk === false) {
+    missing.push(t('trips.gateInduction', { defaultValue: 'site induction' }));
+  }
   return missing.join(', ');
 }
 
@@ -270,6 +290,8 @@ type TripGates = {
   safetyOk: boolean;
   massOk: boolean;
   complianceOk?: boolean;
+  inductionRequired?: boolean;
+  inductionOk?: boolean;
   canStart: boolean;
 };
 
@@ -287,6 +309,15 @@ function TripGatesBoard({
     { key: 'safety', label: t('trips.gateLabelSafety'), ok: gates.safetyOk },
     { key: 'mass', label: t('trips.gateLabelMass'), ok: gates.massOk },
     { key: 'compliance', label: t('trips.gateLabelCompliance'), ok: complianceOk },
+    ...(gates.inductionRequired
+      ? [
+          {
+            key: 'induction',
+            label: t('trips.gateLabelInduction', { defaultValue: 'Site induction' }),
+            ok: gates.inductionOk === true,
+          },
+        ]
+      : []),
   ];
   return (
     <div className="mt-4 rounded-clox-md border border-clox-border bg-clox-surface p-3.5">
@@ -382,7 +413,14 @@ export function DriverTripDetailPage() {
     queryKey: ['trips', tripId],
     queryFn: () => getDriverTrip(tripId),
     enabled: role === AppRole.DRIVER && Boolean(tripId),
-    refetchInterval: (q) => (q.state.data?.onBreak ? 15_000 : false),
+    refetchOnWindowFocus: true,
+    refetchInterval: (q) => {
+      const data = q.state.data;
+      if (!data) return false;
+      if (isPreStartGatesPhase(data)) return 10_000;
+      if (data.onBreak) return 15_000;
+      return false;
+    },
   });
 
   const [breakNowMs, setBreakNowMs] = useState(() => Date.now());

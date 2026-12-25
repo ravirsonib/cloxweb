@@ -16,6 +16,8 @@
     "gateLabelSafety": "सेफ्टी (Gate A)",
     "gateLabelMass": "मास (Gate B)",
     "gateLabelCompliance": "लाइसेंस और RWC",
+    "gateLabelInduction": "साइट इंडक्शन",
+    "gateInduction": "साइट इंडक्शन",
     "gateStatusPassed": "पास",
     "gateStatusPending": "लंबित",
     "gateComplianceBlocked": "लाइसेंस दस्तावेज़ या वाहन RWC गायब/समाप्त है। कैरियर से फ्लीट दस्तावेज़ ठीक करवाएँ, फिर रीफ़्रेश करें।",

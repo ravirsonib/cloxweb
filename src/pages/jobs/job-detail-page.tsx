@@ -211,7 +211,6 @@ export function JobDetailPage() {
       if (job.data?.requiresSiteInduction && !job.data?.siteInductionUrl) {
         setEditInductionUrl('');
         setEditInductionNotes(job.data.siteInductionNotes ?? '');
-        setEditInductionOpen(true);
       }
     } else if (res.clientSecret && res.publishableKey) {
       // Always open pay sheet on accept (saved/default card or new card) — never silent lock.
@@ -803,6 +802,7 @@ export function JobDetailPage() {
               {j.assignment &&
               j.requiresSiteInduction &&
               !j.siteInductionUrl &&
+              !editInductionOpen &&
               j.status !== 'COMPLETED' &&
               j.status !== 'CANCELLED' ? (
                 <div className="mt-3 rounded-clox-md border border-amber-300/70 bg-amber-50/70 p-3.5 dark:border-amber-800/60 dark:bg-amber-950/30">
@@ -1714,11 +1714,17 @@ export function JobDetailPage() {
                               })}
                             </p>
                           ) : null}
-                          {j.assignment.inductionStatus === 'OVERDUE' ? (
+                          {j.assignment.inductionStatus === 'OVERDUE' &&
+                          j.status !== 'IN_TRANSIT' &&
+                          j.status !== 'COMPLETED' &&
+                          j.trip?.status !== 'AT_PICKUP' &&
+                          j.trip?.status !== 'IN_TRANSIT' &&
+                          j.trip?.status !== 'AT_DROPOFF' &&
+                          j.trip?.status !== 'COMPLETED' ? (
                             <p className="text-xs font-medium text-clox-danger">
                               {t('jobs.induction.overdueSenderAlert', {
                                 defaultValue:
-                                  'Induction deadline passed — contact the carrier or reassign this job.',
+                                  'Induction not yet confirmed by the deadline. The driver must confirm induction before starting the trip — contact CLOX Support if you need assistance.',
                               })}
                             </p>
                           ) : null}

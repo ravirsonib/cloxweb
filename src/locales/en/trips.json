@@ -16,6 +16,8 @@
     "gateLabelSafety": "Safety (Gate A)",
     "gateLabelMass": "Mass (Gate B)",
     "gateLabelCompliance": "Licence & RWC",
+    "gateLabelInduction": "Site induction",
+    "gateInduction": "site induction",
     "gateStatusPassed": "Passed",
     "gateStatusPending": "Pending",
     "gateComplianceBlocked": "Licence document or vehicle RWC is missing or expired. Ask your carrier to fix fleet docs, then refresh.",

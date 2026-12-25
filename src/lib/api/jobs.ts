@@ -261,7 +261,7 @@ export type CarrierAssignment = {
   carrierPercent?: number;
   etaMinutes: number | null;
   induction?: {
-    url: string;
+    url: string | null;
     notes: string | null;
     mode: SiteInductionMode;
     deadlineAt: string | null;

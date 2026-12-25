@@ -14,6 +14,16 @@ export type TripSummary = {
   driverInductionPreviouslyCompleted?: boolean;
   inductionDeadlineAt?: string | null;
   inductionStatus?: SiteInductionStatus | null;
+  induction?: {
+    required: boolean;
+    url: string | null;
+    notes: string | null;
+    status: SiteInductionStatus | null;
+    deadlineAt: string | null;
+    confirmedAt: string | null;
+    reference: string | null;
+    previouslyCompleted: boolean;
+  } | null;
   massCheckOk: boolean;
   massOverDeclared: boolean;
   declaredMassKg: number | null;
@@ -36,6 +46,10 @@ export type TripSummary = {
     massOk: boolean;
     /** Licence doc + vehicle RWC (assignment compliance). */
     complianceOk?: boolean;
+    /** True when job or any stop requires mandatory site induction. */
+    inductionRequired?: boolean;
+    /** True when site induction is not required or already confirmed by driver. */
+    inductionOk?: boolean;
     canStart: boolean;
     /** False while any surcharge is PENDING_PAYMENT (POD blocked). */
     canFinalizePod?: boolean;

@@ -519,16 +519,25 @@ export function CarrierAssignmentsPage() {
                               <p className="mt-1 text-clox-mute">{a.induction.notes}</p>
                             ) : null}
                             <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                              <a
-                                href={a.induction.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="font-semibold text-clox-orange hover:underline"
-                              >
-                                {t('jobs.induction.openLink', {
-                                  defaultValue: 'Open induction link ↗',
-                                })}
-                              </a>
+                              {a.induction.url ? (
+                                <a
+                                  href={a.induction.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="font-semibold text-clox-orange hover:underline"
+                                >
+                                  {t('jobs.induction.openLink', {
+                                    defaultValue: 'Open induction link ↗',
+                                  })}
+                                </a>
+                              ) : a.induction.status !== 'COMPLETED' ? (
+                                <span className="text-clox-mute">
+                                  {t('jobs.induction.carrierNoLinkYet', {
+                                    defaultValue:
+                                      'No online link provided yet — driver can complete gatehouse induction or wait for sender link.',
+                                  })}
+                                </span>
+                              ) : null}
                               {a.induction.reference ? (
                                 <span className="font-mono text-[11px] text-clox-mute">
                                   {t('jobs.induction.refPrefix', { defaultValue: 'Ref:' })}{' '}
@@ -573,6 +582,16 @@ export function CarrierAssignmentsPage() {
                               {t('assignments.reassignViaException')}
                             </Link>
                           </div>
+                        ) : a.status === 'LOCKED' &&
+                          (a.trip?.status === 'AT_PICKUP' ||
+                            a.trip?.status === 'IN_TRANSIT' ||
+                            a.trip?.status === 'AT_DROPOFF') ? (
+                          <p className="mt-2 text-xs text-clox-faint">
+                            {t('assignments.reassignLockedOnRouteHint', {
+                              defaultValue:
+                                'Driver is already at pickup/drop-off or in transit — direct crew swap is locked. Open a Trip Exception if a handover is needed.',
+                            })}
+                          </p>
                         ) : null}
                       </div>
                       {a.trip?.id ? <AssignmentPodPanel tripId={a.trip.id} /> : null}

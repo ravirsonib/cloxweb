@@ -812,14 +812,16 @@ export function PostJobWizard({
     }
   }, [recommendedCode, minVehicleClass, vehicleSpecs, loadTypes, cargoForRecommend, form]);
 
-  // Multi-stop / linehaul pricing rules
+  // Multi-stop / linehaul pricing rules (AU freight):
+  // - Long-haul / interstate routes (> LINEHAUL_LOCK_KM, e.g. >250 km) use Per-km linehaul even with multiple drops.
+  // - Local / metro multi-stop runs (<= 250 km) use Hourly (min 4 hours) to cover loading & wait time across stops.
   const isMultiStop = hasMultiStops && (extraPickups.length > 0 || extraDropoffs.length > 0);
-  const isLinehaulLockedPerKm =
-    !isMultiStop &&
+  const isLongHaul =
     routeEstimate != null &&
     Number.isFinite(routeEstimate.distanceKm) &&
     routeEstimate.distanceKm > LINEHAUL_LOCK_KM;
-  const isMultiStopLockedHourly = isMultiStop;
+  const isLinehaulLockedPerKm = isLongHaul;
+  const isMultiStopLockedHourly = isMultiStop && !isLongHaul;
 
   useEffect(() => {
     if (isMultiStopLockedHourly && pricingModel !== 'HOURLY') {
@@ -2648,6 +2650,8 @@ export function PostJobWizard({
                       if (Number.isFinite(n) && n > 0) {
                         form.setValue('deadWeightKg', n);
                         form.setValue('dropoffWeightKg', n);
+                        const qty = typeof unitQty === 'number' && unitQty >= 1 ? unitQty : 1;
+                        setUnitWeightKg(Math.round((n / qty) * 10) / 10);
                       }
                     },
                   })}
@@ -2710,6 +2714,8 @@ export function PostJobWizard({
                       if (Number.isFinite(n) && n > 0) {
                         form.setValue('deadWeightKg', n);
                         form.setValue('dropoffWeightKg', n);
+                        const qty = typeof unitQty === 'number' && unitQty >= 1 ? unitQty : 1;
+                        setUnitWeightKg(Math.round((n / qty) * 10) / 10);
                       }
                     },
                   })}
@@ -3929,13 +3935,14 @@ export function PostJobWizard({
                 <p className="mt-0.5 text-clox-mute">
                   {isMultiStopLockedHourly
                     ? t('jobs.wizard.multiStopPricingExplain', {
+                        km: LINEHAUL_LOCK_KM,
                         defaultValue:
-                          'Multi-stop runs automatically use Hourly pricing to cover loading and wait time across stops.',
+                          'Local multi-stop runs (up to {{km}} km) automatically use Hourly pricing to cover loading and wait time across stops.',
                       })
                     : t('jobs.wizard.linehaulPricingExplain', {
                         km: LINEHAUL_LOCK_KM,
                         defaultValue:
-                          'Single-stop routes over {{km}} km automatically use Per-km pricing.',
+                          'Routes over {{km}} km automatically use Per-km linehaul pricing.',
                       })}
                 </p>
               </Notice>
@@ -4036,21 +4043,41 @@ export function PostJobWizard({
             {routeEstimate?.estimateRange &&
             routeEstimate.estimateRange.maxIncGstCents >
               routeEstimate.estimateRange.minIncGstCents ? (
-              <p className="text-xs text-clox-mute">
-                {t('jobs.wizard.typicalMarketRangePrefix', {
-                  defaultValue: 'Typical market range:',
-                })}{' '}
-                <strong className="text-clox-ink">
-                  {t('jobs.wizard.rangeIncGst', {
-                    min: formatDollars(routeEstimate.estimateRange.minIncGstCents),
-                    max: formatDollars(routeEstimate.estimateRange.maxIncGstCents),
-                    defaultValue: '{{min}} – {{max}} inc GST',
-                  })}
-                </strong>{' '}
-                {t('jobs.wizard.typicalMarketRangeSuffix', {
-                  defaultValue: '(guidance only — final price is the carrier bid you accept).',
-                })}
-              </p>
+              (() => {
+                const floorEx = floorPreviewQuery.data?.floorExGstCents ?? routeEstimate.rateFloorExGstCents;
+                const floorInc = floorPreviewQuery.data?.floorIncGstCents ?? routeEstimate.rateFloorIncGstCents;
+                const estEx = routeEstimate.estimateExGstCents;
+                const estInc = routeEstimate.estimateIncGstCents;
+                const hasGst =
+                  estEx != null && estInc != null
+                    ? Math.abs(estInc - estEx) >= 1
+                    : floorEx != null && floorInc != null
+                      ? Math.abs(floorInc - floorEx) >= 1
+                      : true;
+                return (
+                  <p className="text-xs text-clox-mute">
+                    {t('jobs.wizard.typicalMarketRangePrefix', {
+                      defaultValue: 'Typical market range:',
+                    })}{' '}
+                    <strong className="text-clox-ink">
+                      {hasGst
+                        ? t('jobs.wizard.rangeIncGst', {
+                            min: formatDollars(routeEstimate.estimateRange.minIncGstCents),
+                            max: formatDollars(routeEstimate.estimateRange.maxIncGstCents),
+                            defaultValue: '{{min}} – {{max}} inc GST',
+                          })
+                        : t('jobs.wizard.rangeNoGst', {
+                            min: formatDollars(routeEstimate.estimateRange.minIncGstCents),
+                            max: formatDollars(routeEstimate.estimateRange.maxIncGstCents),
+                            defaultValue: '{{min}} – {{max}} (no GST)',
+                          })}
+                    </strong>{' '}
+                    {t('jobs.wizard.typicalMarketRangeSuffix', {
+                      defaultValue: '(guidance only — final price is the carrier bid you accept).',
+                    })}
+                  </p>
+                );
+              })()
             ) : null}
 
             {/* Optional: pick a larger vehicle class */}

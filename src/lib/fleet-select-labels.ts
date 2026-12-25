@@ -1,4 +1,5 @@
 /** Display labels for carrier fleet/driver <Select> options (never raw UUIDs). */
+import { formatVehicleClassLabel } from '@/lib/status-tone';
 
 export function carrierVehicleSelectLabel(
   v: {
@@ -9,9 +10,9 @@ export function carrierVehicleSelectLabel(
   dash = '-',
 ): string {
   const name = v.registration?.trim() || v.label?.trim() || '';
-  const cls = v.vehicleClass?.trim() || dash;
+  const cls = v.vehicleClass?.trim() ? formatVehicleClassLabel(v.vehicleClass, dash) : dash;
   if (name) return `${name} · ${cls}`;
-  if (v.vehicleClass?.trim()) return v.vehicleClass.trim();
+  if (v.vehicleClass?.trim()) return cls;
   return 'Fleet vehicle';
 }
 

@@ -16,6 +16,8 @@
     "gateLabelSafety": "ਸੁਰੱਖਿਆ (Gate A)",
     "gateLabelMass": "ਭਾਰ (Gate B)",
     "gateLabelCompliance": "ਲਾਇਸੈਂਸ ਅਤੇ RWC",
+    "gateLabelInduction": "ਸਾਈਟ ਇੰਡਕਸ਼ਨ",
+    "gateInduction": "ਸਾਈਟ ਇੰਡਕਸ਼ਨ",
     "gateStatusPassed": "ਪਾਸ",
     "gateStatusPending": "ਬਕਾਇਆ",
     "gateComplianceBlocked": "ਲਾਇਸੈਂਸ ਦਸਤਾਵੇਜ਼ ਜਾਂ ਵਾਹਨ RWC ਗੁੰਮ/ਸਮਾਪਤ ਹੈ। ਆਪਣੇ ਕੈਰੀਅਰ ਤੋਂ ਫਲੀਟ ਦਸਤਾਵੇਜ਼ ਠੀਕ ਕਰਵਾਓ, ਫਿਰ ਰਿਫਰੈਸ਼ ਕਰੋ।",

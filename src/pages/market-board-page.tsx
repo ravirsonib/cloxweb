@@ -72,6 +72,7 @@ import {
   statusAccentClass,
   type ListStatusTone,
 } from '@/lib/status-list';
+import { formatVehicleClassLabel } from '@/lib/status-tone';
 import {
   isDriverLicenceExpiryValid,
   isVehicleAdequateForJob,
@@ -1436,7 +1437,9 @@ export function MarketBoardPage() {
             {t('market.jobRef', { id: selectedJob.id.slice(0, 8) })}
             {' · '}
             {t('market.minClassLine', {
-              minClass: selectedJob.minVehicleClass ?? t('dash'),
+              minClass: selectedJob.minVehicleClass
+                ? formatVehicleClassLabel(selectedJob.minVehicleClass, t('dash'))
+                : t('dash'),
             })}
             {selectedJob.lengthCm != null &&
             selectedJob.widthCm != null &&
@@ -1689,7 +1692,6 @@ export function MarketBoardPage() {
               return (
                 <option key={d.id} value={d.id} disabled={disabled}>
                   {carrierDriverSelectLabel(d)}
-                  {d.licenceClass ? ` · ${d.licenceClass}` : ''}
                   {` · ${driverScopeShortLabel(t, d.operatingScope)}`}
                   {suggested && !disabled
                     ? ` · ${t('market.suggested', { defaultValue: 'Suggested' })}`
@@ -1894,8 +1896,11 @@ export function MarketBoardPage() {
             <Notice tone="warn" className="mb-3">
               {t('market.largerVehicleFloorAdvisory', {
                 defaultValue: `Large-truck heads-up: Your bid is below the typical standalone running cost for a {{selectedClass}} ({{amount}} ${taxSuffix}), though allowed for this {{jobClass}} job (e.g. backhaul or part-load).`,
-                selectedClass: bidMinQuery.data.vehicleClass,
-                jobClass: bidMinQuery.data.floorVehicleClass ?? selectedJob.minVehicleClass ?? 'required',
+                selectedClass: formatVehicleClassLabel(bidMinQuery.data.vehicleClass),
+                jobClass: formatVehicleClassLabel(
+                  bidMinQuery.data.floorVehicleClass ?? selectedJob.minVehicleClass,
+                  'required',
+                ),
                 amount: formatDollars(bidMinQuery.data.selectedVehicleFloorNetToCarrierCents),
               })}
             </Notice>

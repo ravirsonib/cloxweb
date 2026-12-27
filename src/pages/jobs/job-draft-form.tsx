@@ -1378,8 +1378,10 @@ export function JobDraftForm({
             return;
           }
           const pt = await resolveLocalityCached(item.state, item.postcode, item.suburb);
-          currentMap[item.key] = { lat: pt.lat, lng: pt.lng, addressKey: addrKey, pinned: false };
-          mapChanged = true;
+          if (!pt.isFallback) {
+            currentMap[item.key] = { lat: pt.lat, lng: pt.lng, addressKey: addrKey, pinned: false };
+            mapChanged = true;
+          }
         }),
       );
       if (cancelled) return null;

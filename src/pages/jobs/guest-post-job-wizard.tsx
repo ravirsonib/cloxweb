@@ -311,6 +311,14 @@ export function PostJobWizard({
 
   // Route preview & coordinates state
   const [stopCoords, setStopCoords] = useState<StopCoordsMap>({});
+  const stopCoordsRef = useRef<StopCoordsMap>({});
+  const updateStopCoords = (next: StopCoordsMap | ((prev: StopCoordsMap) => StopCoordsMap)) => {
+    setStopCoords((prev) => {
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      stopCoordsRef.current = resolved;
+      return resolved;
+    });
+  };
   const [routeEstimate, setRouteEstimate] = useState<JobRouteEstimate | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
@@ -518,7 +526,7 @@ export function PostJobWizard({
   ) => {
     const { nextValues, pickups, dropoffs, pState, dState } = buildValuesFromJobDetail(src, opts);
     form.reset(nextValues);
-    setStopCoords(hydrateStopCoordsFromStops(pickups, dropoffs, pState, dState));
+    updateStopCoords(hydrateStopCoordsFromStops(pickups, dropoffs, pState, dState));
     setHasMultiStops(pickups.length > 1 || dropoffs.length > 1);
     setHasReceivingHours(Boolean(src.dropoffWindowStart || src.dropoffWindowEnd));
     setHasSiteInduction(
@@ -686,7 +694,7 @@ export function PostJobWizard({
     pt: { lat: number; lng: number },
     addressKey: string,
   ) => {
-    setStopCoords((prev) => ({
+    updateStopCoords((prev) => ({
       ...prev,
       [key]: { lat: pt.lat, lng: pt.lng, addressKey, pinned: true },
     }));
@@ -850,12 +858,15 @@ export function PostJobWizard({
       setRouteLoading(true);
       setRouteError(null);
       try {
-        const nextCoords: StopCoordsMap = { ...stopCoords };
+        const nextCoords: StopCoordsMap = { ...stopCoordsRef.current };
         const ensureCoord = async (key: string, st: string, pc: string, sub: string) => {
           const addrKey = makeStopAddressKey(st, pc, sub);
           if (nextCoords[key]?.addressKey === addrKey) return;
           const pt = await resolveLocalityCached(st, pc, sub);
-          nextCoords[key] = { lat: pt.lat, lng: pt.lng, addressKey: addrKey };
+          // Only cache real resolved coordinates; never poison stopCoords with a transient fallback
+          if (!pt.isFallback) {
+            nextCoords[key] = { lat: pt.lat, lng: pt.lng, addressKey: addrKey };
+          }
         };
 
         await ensureCoord('pickup', pickupState, pPc, pSub);
@@ -875,7 +886,7 @@ export function PostJobWizard({
           }
         }
         if (cancelled) return;
-        setStopCoords(nextCoords);
+        updateStopCoords((prev) => ({ ...prev, ...nextCoords }));
 
         const stops = buildStopsFromForm(form.getValues(), nextCoords).map((s) => ({
           ...s,
@@ -904,7 +915,11 @@ export function PostJobWizard({
         });
         const route = await previewJobRoute(
           {
-            pricingModel: isMultiStop ? 'HOURLY' : pricingModel,
+            pricingModel: isMultiStopLockedHourly
+              ? 'HOURLY'
+              : isLinehaulLockedPerKm
+                ? 'PER_KM'
+                : pricingModel,
             stops,
             vehicleClass: effectiveVehicleClass || undefined,
             requiresDg: hasDg,
@@ -1449,7 +1464,7 @@ export function PostJobWizard({
     setShowCustomPalletDims(false);
     setShowAllTruckClasses(false);
     setRouteEstimate(null);
-    setStopCoords({});
+    updateStopCoords({});
     setSelectedPresetId('au_pallet');
     setUnitQty(2);
     setUnitWeightKg(500);
@@ -1548,7 +1563,50 @@ export function PostJobWizard({
   const senderSubmitMutation = useMutation({
     mutationFn: async (publishNow: boolean) => {
       const finalValues = buildFinalValues();
-      const payload = buildJobPayload(finalValues, stopCoords);
+      // Ensure every stop has freshly resolved locality coordinates before submitting
+      // (prevents saving generic state-capital fallback coords if user submits before debounce).
+      const resolvedCoords: StopCoordsMap = { ...stopCoordsRef.current };
+      const resolveStopIfMissing = async (key: string, st: string, pc: string, sub: string) => {
+        if (!sub.trim() || !pc.trim()) return;
+        const addrKey = makeStopAddressKey(st, pc, sub);
+        if (resolvedCoords[key]?.addressKey === addrKey) return;
+        const pt = await resolveLocalityCached(st, pc, sub);
+        if (!pt.isFallback) {
+          resolvedCoords[key] = { lat: pt.lat, lng: pt.lng, addressKey: addrKey };
+        }
+      };
+      await resolveStopIfMissing(
+        'pickup',
+        finalValues.pickupState || defaultState,
+        finalValues.pickupPostcode || '',
+        finalValues.pickupSuburb || '',
+      );
+      await resolveStopIfMissing(
+        'dropoff',
+        finalValues.dropoffState || finalValues.pickupState || defaultState,
+        finalValues.dropoffPostcode || '',
+        finalValues.dropoffSuburb || '',
+      );
+      for (let i = 0; i < finalValues.extraPickups.length; i++) {
+        const ep = finalValues.extraPickups[i]!;
+        await resolveStopIfMissing(
+          `extra-pickup-${i}`,
+          ep.state || finalValues.pickupState || defaultState,
+          ep.postcode || '',
+          ep.suburb || '',
+        );
+      }
+      for (let i = 0; i < finalValues.extraDropoffs.length; i++) {
+        const ed = finalValues.extraDropoffs[i]!;
+        await resolveStopIfMissing(
+          `extra-dropoff-${i}`,
+          ed.state || finalValues.dropoffState || finalValues.pickupState || defaultState,
+          ed.postcode || '',
+          ed.suburb || '',
+        );
+      }
+      updateStopCoords(resolvedCoords);
+      const payload = buildJobPayload(finalValues, resolvedCoords);
       if (isEdit && editJobId) {
         const job = await updateJob(editJobId, payload);
         return { job, publish: null, edited: true };

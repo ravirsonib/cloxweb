@@ -111,6 +111,43 @@ export const STATE_ANCHOR_COORDS: Record<string, { lat: number; lng: number }> =
   NT: { lat: -12.4634, lng: 130.8456 },
 };
 
+const STATE_CAPITAL_ALIASES: Record<string, { suburbs: string[]; postcodes: string[] }> = {
+  VIC: { suburbs: ['MELBOURNE'], postcodes: ['3000'] },
+  NSW: { suburbs: ['SYDNEY'], postcodes: ['2000'] },
+  QLD: { suburbs: ['BRISBANE', 'BRISBANE CITY'], postcodes: ['4000'] },
+  WA: { suburbs: ['PERTH'], postcodes: ['6000'] },
+  SA: { suburbs: ['ADELAIDE'], postcodes: ['5000'] },
+  TAS: { suburbs: ['HOBART'], postcodes: ['7000'] },
+  ACT: { suburbs: ['CANBERRA', 'CITY'], postcodes: ['2600', '2601'] },
+  NT: { suburbs: ['DARWIN', 'DARWIN CITY'], postcodes: ['0800'] },
+};
+
+/**
+ * Returns true if (lat, lng) is merely a generic state-capital fallback anchor
+ * attached to a non-capital suburb/postcode (e.g. Aintree 3336 sitting on Melbourne CBD).
+ */
+export function isStateAnchorFallbackCoord(
+  lat: number,
+  lng: number,
+  suburb?: string | null,
+  postcode?: string | null,
+): boolean {
+  const normSub = (suburb ?? '').trim().toUpperCase().replace(/\s+/g, ' ');
+  const normPc = (postcode ?? '').replace(/\D/g, '');
+  if (!normSub && !normPc) return false;
+  for (const [st, cap] of Object.entries(STATE_ANCHOR_COORDS)) {
+    if (Math.abs(lat - cap.lat) <= 0.0005 && Math.abs(lng - cap.lng) <= 0.0005) {
+      const alias = STATE_CAPITAL_ALIASES[st];
+      const matchesCapitalSuburb = Boolean(normSub && alias?.suburbs.includes(normSub));
+      const matchesCapitalPostcode = Boolean(normPc && alias?.postcodes.includes(normPc));
+      if (!matchesCapitalSuburb && !matchesCapitalPostcode) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export type ResolvedStopCoord = {
   lat: number;
   lng: number;
@@ -130,18 +167,23 @@ export async function resolveLocalityCached(
   state: string,
   postcode: string,
   suburb: string,
-): Promise<{ lat: number; lng: number }> {
+): Promise<{ lat: number; lng: number; isFallback?: boolean }> {
   const key = makeStopAddressKey(state, postcode, suburb);
   const cached = localityCoordCache.get(key);
-  if (cached) return cached;
+  if (cached) return { ...cached, isFallback: false };
   try {
     const res = await resolveAuLocality({ suburb, state, postcode });
     const pt = { lat: res.lat, lng: res.lng };
-    localityCoordCache.set(key, pt);
-    return pt;
+    const isFallback =
+      res.matchType === 'state_fallback' ||
+      isStateAnchorFallbackCoord(pt.lat, pt.lng, suburb, postcode);
+    if (!isFallback) {
+      localityCoordCache.set(key, pt);
+    }
+    return { ...pt, isFallback };
   } catch {
     const base = STATE_ANCHOR_COORDS[state.trim().toUpperCase()] ?? STATE_ANCHOR_COORDS.VIC!;
-    return { lat: base.lat, lng: base.lng };
+    return { lat: base.lat, lng: base.lng, isFallback: true };
   }
 }
 
@@ -192,6 +234,9 @@ export function hydrateStopCoordsFromStops(
     const isDrop = key === 'dropoff' || key.startsWith('extra-dropoff-');
     const pc = stop.postcode?.trim() || (isDrop ? defs.dropoffPostcode : defs.pickupPostcode);
     const sub = stop.suburb?.trim() || (isDrop ? defs.dropoffSuburb : defs.pickupSuburb);
+    // Do not lock in corrupted state-capital fallback coordinates for non-capital suburbs;
+    // leaving them out lets the editor immediately resolve accurate coordinates on mount.
+    if (isStateAnchorFallbackCoord(lat, lng, sub, pc)) return;
     map[key] = {
       lat,
       lng,
@@ -409,7 +454,7 @@ export function buildStopsFromForm(
     },
   ];
 
-  if (values.pricingModel === 'HOURLY' && Array.isArray(values.extraPickups)) {
+  if (Array.isArray(values.extraPickups) && values.extraPickups.length > 0) {
     values.extraPickups.forEach((p, idx) => {
       if (!p.addressLine?.trim() && !p.suburb?.trim()) return;
       const pState = p.state?.trim() || pickupState;
@@ -456,7 +501,7 @@ export function buildStopsFromForm(
       : {}),
   });
 
-  if (values.pricingModel === 'HOURLY' && Array.isArray(values.extraDropoffs)) {
+  if (Array.isArray(values.extraDropoffs) && values.extraDropoffs.length > 0) {
     values.extraDropoffs.forEach((d, idx) => {
       if (!d.addressLine?.trim() && !d.suburb?.trim()) return;
       const dState = d.state?.trim() || dropoffState;

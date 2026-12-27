@@ -1718,6 +1718,7 @@ export function JobDraftForm({
     selectedWaitClass?.freeWaitDropMinutes ?? waitPolicyMeta.data?.freeWaitDropMinutes ?? 60;
 
   const [vehicleRevalidatedNotice, setVehicleRevalidatedNotice] = useState<string | null>(null);
+  const vehicleManuallySelectedRef = useRef(false);
 
   useEffect(() => {
     const recCode = cargoOverLimit ? undefined : recommend.data?.recommendedVehicleClass;
@@ -1739,6 +1740,7 @@ export function JobDraftForm({
 
     if (cargoOverLimit) {
       if (current) {
+        vehicleManuallySelectedRef.current = false;
         form.setValue('minVehicleClass', '', { shouldValidate: true });
         setVehicleRevalidatedNotice(
           t('jobs.vehicleClearedOverLimit', {
@@ -1751,13 +1753,16 @@ export function JobDraftForm({
 
     if (!recCode) return;
 
-    if (!current) {
-      form.setValue('minVehicleClass', recCode);
+    if (!current || !vehicleManuallySelectedRef.current) {
+      if (current !== recCode) {
+        form.setValue('minVehicleClass', recCode);
+      }
       setVehicleRevalidatedNotice(null);
       return;
     }
 
     if (!isSpecSuitable(current)) {
+      vehicleManuallySelectedRef.current = false;
       form.setValue('minVehicleClass', recCode, { shouldValidate: true });
       setVehicleRevalidatedNotice(
         t('jobs.vehicleUpdatedForCargo', {
@@ -4613,6 +4618,8 @@ export function JobDraftForm({
 
                   const selectVehicle = () => {
                     if (!isApplicable) return;
+                    vehicleManuallySelectedRef.current =
+                      v.code !== recommend.data?.recommendedVehicleClass;
                     form.setValue('minVehicleClass', v.code, {
                       shouldValidate: true,
                       shouldDirty: true,

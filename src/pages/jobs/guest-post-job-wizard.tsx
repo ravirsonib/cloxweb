@@ -324,6 +324,7 @@ export function PostJobWizard({
   const [routeError, setRouteError] = useState<string | null>(null);
   const [routePreviewStops, setRoutePreviewStops] = useState<MapStopPin[]>([]);
   const pricingManuallySelectedRef = useRef(false);
+  const vehicleManuallySelectedRef = useRef(false);
   const hydratedRef = useRef(false);
   const hydratedCloneIdRef = useRef<string | null>(null);
 
@@ -554,6 +555,11 @@ export function PostJobWizard({
       setUnitWeightKg(nextValues.deadWeightKg);
     }
     pricingManuallySelectedRef.current = true;
+    vehicleManuallySelectedRef.current = Boolean(
+      src.minVehicleClass &&
+        src.recommendedVehicleClass &&
+        src.minVehicleClass.toUpperCase() !== src.recommendedVehicleClass.toUpperCase(),
+    );
     setFarthestStepIdx(GUEST_POST_STEPS.length - 1);
   };
 
@@ -784,10 +790,28 @@ export function PostJobWizard({
   }, [vehicleMeta.data?.classes, t]);
 
   const recommendedCode = recommend.data?.recommendedVehicleClass ?? '';
+  const recommendedVehicleSpec = useMemo(
+    () => (recommendedCode ? vehicleSpecs.find((v) => v.code === recommendedCode) ?? null : null),
+    [vehicleSpecs, recommendedCode],
+  );
   const effectiveVehicleClass = minVehicleClass || recommendedCode || 'RIGID_1_2T';
   const effectiveVehicleSpec = useMemo(
     () => vehicleSpecs.find((v) => v.code === effectiveVehicleClass) ?? vehicleSpecs[0],
     [vehicleSpecs, effectiveVehicleClass],
+  );
+  const weightOnlyRecommendedSpec = useMemo(() => {
+    if (deadWeightKg <= 0) return null;
+    const compatible = vehicleSpecs.filter((v) =>
+      isVehicleClassCompatibleWithLoadTypes(v.code, loadTypes),
+    );
+    const pool = compatible.length > 0 ? compatible : vehicleSpecs;
+    return pool.find((v) => deadWeightKg <= v.maxChargeableWeightKg) ?? null;
+  }, [vehicleSpecs, loadTypes, deadWeightKg]);
+  const isSizedByDimensions = Boolean(
+    recommendedVehicleSpec &&
+      weightOnlyRecommendedSpec &&
+      recommendedVehicleSpec.rank > weightOnlyRecommendedSpec.rank &&
+      (localChargeable == null || localChargeable <= deadWeightKg + 0.5),
   );
   const selectedWaitClass = useMemo(() => {
     const code = effectiveVehicleClass.trim().toUpperCase();
@@ -798,7 +822,9 @@ export function PostJobWizard({
   const freeWaitDropMinutes =
     selectedWaitClass?.freeWaitDropMinutes ?? waitPolicyMeta.data?.freeWaitDropMinutes ?? 60;
 
-  // Sync recommended vehicle class when cargo or load types change if current selection is undersized or incompatible
+  // Sync recommended vehicle class when cargo or load types change:
+  // - If the sender hasn't manually overridden the truck class, always follow recommendedCode (both up and down).
+  // - If the sender manually picked a larger class, keep it unless cargo outgrows it or load types become incompatible.
   useEffect(() => {
     if (!recommendedCode) return;
     const recSpec = vehicleSpecs.find((v) => v.code === recommendedCode);
@@ -810,12 +836,17 @@ export function PostJobWizard({
       (curSpec!.maxLengthCm < cargoForRecommend.lengthCm ||
         curSpec!.maxWidthCm < cargoForRecommend.widthCm ||
         curSpec!.maxHeightCm < cargoForRecommend.heightCm);
-    if (
-      !minVehicleClass ||
-      curIncompatible ||
-      curTooSmallForDims ||
-      (recSpec && curSpec && curSpec.rank < recSpec.rank)
-    ) {
+    const curTooSmallForRec = Boolean(recSpec && curSpec && curSpec.rank < recSpec.rank);
+
+    if (!vehicleManuallySelectedRef.current) {
+      if (minVehicleClass !== recommendedCode) {
+        form.setValue('minVehicleClass', recommendedCode, { shouldDirty: false });
+      }
+      return;
+    }
+
+    if (!minVehicleClass || curIncompatible || curTooSmallForDims || curTooSmallForRec) {
+      vehicleManuallySelectedRef.current = false;
       form.setValue('minVehicleClass', recommendedCode, { shouldDirty: false });
     }
   }, [recommendedCode, minVehicleClass, vehicleSpecs, loadTypes, cargoForRecommend, form]);
@@ -1470,6 +1501,7 @@ export function PostJobWizard({
     setUnitWeightKg(500);
     setDgDocFilename(null);
     pricingManuallySelectedRef.current = false;
+    vehicleManuallySelectedRef.current = false;
     queueMicrotask(() => {
       suppressAutoSaveRef.current = false;
     });
@@ -2838,6 +2870,16 @@ export function PostJobWizard({
                               'Bulky dimensions increase cubic weight (L × W × H ÷ 4,000), which sizes the truck.',
                           })}
                         </p>
+                      ) : isSizedByDimensions ? (
+                        <p className="mt-0.5 text-[11px] text-clox-mute">
+                          {t('jobs.wizard.dimsDriveTruckHint', {
+                            length: cargoForRecommend.lengthCm,
+                            width: cargoForRecommend.widthCm,
+                            height: cargoForRecommend.heightCm,
+                            defaultValue:
+                              'Sized by cargo dimensions ({{length}} × {{width}} × {{height}} cm) rather than weight alone.',
+                          })}
+                        </p>
                       ) : null}
                     </div>
                     {recommend.isFetching ? (
@@ -2845,10 +2887,10 @@ export function PostJobWizard({
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />{' '}
                         {t('jobs.wizard.matchingTruck', { defaultValue: 'Matching truck…' })}
                       </span>
-                    ) : effectiveVehicleSpec ? (
+                    ) : (recommendedVehicleSpec ?? effectiveVehicleSpec) ? (
                       <span className="rounded-full border border-clox-orange/40 bg-clox-surface px-2.5 py-0.5 font-semibold text-clox-orange">
                         {t('jobs.wizard.suggestedTruck', {
-                          name: effectiveVehicleSpec.name,
+                          name: (recommendedVehicleSpec ?? effectiveVehicleSpec)!.name,
                           defaultValue: 'Suggested: {{name}}',
                         })}
                       </span>
@@ -4183,6 +4225,7 @@ export function PostJobWizard({
                           key={v.code}
                           type="button"
                           onClick={() => {
+                            vehicleManuallySelectedRef.current = v.code !== recommendedCode;
                             form.setValue('minVehicleClass', v.code, { shouldDirty: true });
                             setShowAllTruckClasses(false);
                           }}

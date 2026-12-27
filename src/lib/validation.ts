@@ -435,7 +435,7 @@ export const CLOX_VEHICLE_SPECS: readonly VehicleClassSpec[] = [
     maxChargeableWeightKg: 24000,
     maxLengthCm: 1360,
     maxWidthCm: 250,
-    maxHeightCm: 270,
+    maxHeightCm: 300,
     minLicence: 'HC',
   },
   {
@@ -446,7 +446,7 @@ export const CLOX_VEHICLE_SPECS: readonly VehicleClassSpec[] = [
     maxChargeableWeightKg: 28000,
     maxLengthCm: 1220,
     maxWidthCm: 250,
-    maxHeightCm: 290,
+    maxHeightCm: 300,
     minLicence: 'HC',
     isLegacy: true,
   },
@@ -458,7 +458,7 @@ export const CLOX_VEHICLE_SPECS: readonly VehicleClassSpec[] = [
     maxChargeableWeightKg: 38000,
     maxLengthCm: 2000,
     maxWidthCm: 250,
-    maxHeightCm: 430,
+    maxHeightCm: 300,
     minLicence: 'MC',
   },
   {
@@ -469,7 +469,7 @@ export const CLOX_VEHICLE_SPECS: readonly VehicleClassSpec[] = [
     maxChargeableWeightKg: 120000,
     maxLengthCm: 3500,
     maxWidthCm: 250,
-    maxHeightCm: 430,
+    maxHeightCm: 300,
     minLicence: 'MC',
   },
 ] as const;
@@ -631,11 +631,21 @@ export function vehicleClassRank(
 /** Keep in sync with api VEHICLE_CLASS_MAX_CHARGEABLE_KG / recommendVehicleClass. */
 const VEHICLE_CLASS_MAX_CHARGEABLE_KG: Record<string, number> = {
   UTE: 1000,
+  VAN_SWB: 1000,
+  VAN_MWB: 1200,
   VAN: 1500,
   RIGID_1_2T: 2500,
+  RIGID_3T: 3000,
   RIGID_3_4T: 5000,
-  SEMI: 15_000,
-  BDOUBLE: 50_000,
+  RIGID_4_6T: 6000,
+  RIGID_8_10T: 10_000,
+  RIGID_12_14: 12_000,
+  FLATBED: 12_000,
+  REEFER: 12_000,
+  CRANE: 12_000,
+  SEMI: 24_000,
+  BDOUBLE: 38_000,
+  ROAD_TRAIN: 120_000,
 };
 
 export function recommendVehicleClass(
@@ -643,23 +653,18 @@ export function recommendVehicleClass(
   maxChargeableMap?: Record<string, number>,
   ranks?: Record<string, number>,
 ): string {
-  if (maxChargeableMap && Object.keys(maxChargeableMap).length > 0) {
-    const mergedMax = { ...VEHICLE_CLASS_MAX_CHARGEABLE_KG, ...maxChargeableMap };
-    const mergedRank = { ...VEHICLE_CLASS_RANK, ...ranks };
-    const sorted = Object.entries(mergedMax).sort(
-      (a, b) => (mergedRank[a[0]] ?? 99) - (mergedRank[b[0]] ?? 99),
-    );
-    for (const [code, maxKg] of sorted) {
-      if (chargeableKg <= maxKg) return code;
-    }
-    return sorted[sorted.length - 1]?.[0] ?? 'BDOUBLE';
+  const mergedMax =
+    maxChargeableMap && Object.keys(maxChargeableMap).length > 0
+      ? { ...VEHICLE_CLASS_MAX_CHARGEABLE_KG, ...maxChargeableMap }
+      : VEHICLE_CLASS_MAX_CHARGEABLE_KG;
+  const mergedRank = { ...VEHICLE_CLASS_RANK, ...ranks };
+  const sorted = Object.entries(mergedMax).sort(
+    (a, b) => (mergedRank[a[0]] ?? 99) - (mergedRank[b[0]] ?? 99),
+  );
+  for (const [code, maxKg] of sorted) {
+    if (chargeableKg <= maxKg) return code;
   }
-  if (chargeableKg <= 1000) return 'UTE';
-  if (chargeableKg <= 1500) return 'VAN';
-  if (chargeableKg <= 2500) return 'RIGID_1_2T';
-  if (chargeableKg <= 5000) return 'RIGID_3_4T';
-  if (chargeableKg <= 15_000) return 'SEMI';
-  return 'BDOUBLE';
+  return sorted[sorted.length - 1]?.[0] ?? 'BDOUBLE';
 }
 
 /** True if offered class is same or larger than required minimum. */

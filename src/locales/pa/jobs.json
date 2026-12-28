@@ -345,6 +345,7 @@
       "closeCutoffLabel": "ਬੰਦ / ਕੱਟ-ਆਫ਼ ਸਮਾਂ (AM/PM)",
       "comingSoonSuffix": " (ਜਲਦੀ ਆ ਰਿਹਾ ਹੈ)",
       "cubicWeightExplain": "ਵੱਡੇ ਮਾਪ ਕਿਊਬਿਕ ਵਜ਼ਨ (L × W × H ÷ 4,000) ਵਧਾਉਂਦੇ ਹਨ, ਜਿਸ ਨਾਲ ਟਰੱਕ ਦਾ ਆਕਾਰ ਤੈਅ ਹੁੰਦਾ ਹੈ।",
+      "dimsDriveTruckHint": "ਸਿਰਫ਼ ਵਜ਼ਨ ਦੀ ਬਜਾਏ ਕਾਰਗੋ ਦੇ ਮਾਪ ({{length}} × {{width}} × {{height}} cm) ਦੇ ਆਧਾਰ 'ਤੇ ਟਰੱਕ ਚੁਣਿਆ ਗਿਆ ਹੈ।",
       "deliveryAddressHeading": "ਡਿਲੀਵਰੀ ਪਤਾ",
       "deliveryStopNum": "ਡਿਲੀਵਰੀ #{{num}}",
       "dgDocAttached": "DG ਦਸਤਾਵੇਜ਼ ਨੱਥੀ ਹੈ",

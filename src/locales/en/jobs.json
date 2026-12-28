@@ -346,6 +346,7 @@
       "closeCutoffLabel": "Close / cut-off (AM/PM)",
       "comingSoonSuffix": " (Coming soon)",
       "cubicWeightExplain": "Bulky dimensions increase cubic weight (L × W × H ÷ 4,000), which sizes the truck.",
+      "dimsDriveTruckHint": "Sized by cargo dimensions ({{length}} × {{width}} × {{height}} cm) rather than weight alone.",
       "deliveryAddressHeading": "Delivery address",
       "deliveryStopNum": "Delivery #{{num}}",
       "dgDocAttached": "DG document attached",

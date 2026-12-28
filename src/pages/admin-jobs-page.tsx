@@ -228,7 +228,7 @@ function EstimateBreakdownPanel({
         <p className="mt-2 rounded border border-amber-300 bg-amber-50/80 px-2.5 py-1.5 text-xs text-amber-900">
           {t('adminJobs.ebMismatchNote', {
             defaultValue:
-              'Class rates have changed since this job was created. Reconstructed total is {{reconstructed}}, while the stored job estimate is {{stored}}.',
+              'Pricing rules, uplifts, or GST settings have changed since this pre-snapshot job was created. Under current rules this would estimate at {{reconstructed}}, while the original stored estimate on this job remains {{stored}}.',
             reconstructed: formatDollars(breakdown.finalIncGstCents),
             stored: formatDollars(storedEstimateIncGstCents),
           })}
@@ -416,7 +416,11 @@ function EstimateBreakdownPanel({
 
               <div className="flex flex-wrap items-baseline justify-between gap-2 pt-2.5 font-semibold">
                 <div className="text-clox-ink">
-                  {t('adminJobs.ebStepFinal', { defaultValue: 'Final Sender Estimate' })}
+                  {breakdown.storedMismatch && storedEstimateIncGstCents != null
+                    ? t('adminJobs.ebStepFinalReconstructed', {
+                        defaultValue: 'Reconstructed Estimate (current rules)',
+                      })
+                    : t('adminJobs.ebStepFinal', { defaultValue: 'Final Sender Estimate' })}
                   <span className="ml-2 font-mono text-[11px] font-normal text-clox-mute">
                     {hasGst
                       ? `${formatDollars(breakdown.finalExGstCents)} ex GST + ${formatDollars(breakdown.finalGstCents)} GST (${breakdown.gstPercent}%)`
@@ -428,6 +432,18 @@ function EstimateBreakdownPanel({
                   {hasGst ? 'inc GST' : '(no GST)'}
                 </span>
               </div>
+              {breakdown.storedMismatch && storedEstimateIncGstCents != null ? (
+                <div className="flex flex-wrap items-baseline justify-between gap-2 pt-2 text-xs font-semibold">
+                  <span className="text-clox-ink">
+                    {t('adminJobs.ebStepStoredEstimate', {
+                      defaultValue: 'Original Stored Job Estimate (unchanged)',
+                    })}
+                  </span>
+                  <span className="font-mono text-sm font-bold tabular-nums text-clox-ink">
+                    {formatDollars(storedEstimateIncGstCents)}
+                  </span>
+                </div>
+              ) : null}
             </>
           );
         })()}

@@ -345,6 +345,7 @@
       "closeCutoffLabel": "बंद / कट-ऑफ़ समय (AM/PM)",
       "comingSoonSuffix": " (जल्द आ रहा है)",
       "cubicWeightExplain": "बड़े आयाम क्यूबिक वज़न (L × W × H ÷ 4,000) बढ़ाते हैं, जिससे ट्रक का आकार तय होता है।",
+      "dimsDriveTruckHint": "केवल वज़न के बजाय कार्गो के आयाम ({{length}} × {{width}} × {{height}} cm) के आधार पर ट्रक चुना गया है।",
       "deliveryAddressHeading": "डिलीवरी पता",
       "deliveryStopNum": "डिलीवरी #{{num}}",
       "dgDocAttached": "DG दस्तावेज़ संलग्न है",

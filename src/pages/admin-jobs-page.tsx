@@ -160,12 +160,131 @@ function formatQty(value: number, unit: 'km' | 'hr'): string {
   return unit === 'hr' ? `${rounded} hr${rounded === 1 ? '' : 's'}` : `${rounded} km`;
 }
 
+function formatLabourPeriodLabel(
+  periodCode: string | null | undefined,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string {
+  switch ((periodCode ?? '').toUpperCase()) {
+    case 'AFTERNOON':
+      return t('adminJobs.labourPeriodAfternoon', {
+        defaultValue: 'Afternoon shift (6:30 pm – 12:30 am)',
+      });
+    case 'NIGHT':
+      return t('adminJobs.labourPeriodNight', {
+        defaultValue: 'Night shift (12:30 am – 8:30 am)',
+      });
+    case 'SATURDAY':
+      return t('adminJobs.labourPeriodSaturday', { defaultValue: 'Saturday' });
+    case 'SUNDAY':
+      return t('adminJobs.labourPeriodSunday', { defaultValue: 'Sunday' });
+    case 'PUBLIC_HOLIDAY':
+      return t('adminJobs.labourPeriodPublicHoliday', { defaultValue: 'Public holiday' });
+    case 'MIXED':
+      return t('adminJobs.labourPeriodMixed', { defaultValue: 'Multiple shift windows' });
+    default:
+      return periodCode ? formatEnumLabel(periodCode) : '';
+  }
+}
+
+function formatLabourUpliftDetail(
+  rfBreakdown: Record<string, unknown> | null | undefined,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string | null {
+  if (!rfBreakdown || typeof rfBreakdown !== 'object') return null;
+  const hourlyFloor =
+    typeof rfBreakdown.hourlyFloorCents === 'number' && Number.isFinite(rfBreakdown.hourlyFloorCents)
+      ? rfBreakdown.hourlyFloorCents
+      : null;
+  const rawBlocks = Array.isArray(rfBreakdown.hourBlocks) ? rfBreakdown.hourBlocks : null;
+  if (rawBlocks && rawBlocks.length > 0) {
+    type BlockGroup = {
+      periodCode: string;
+      multiplier: number;
+      hours: number;
+      addPerHrCents: number | null;
+    };
+    const groups = new Map<string, BlockGroup>();
+    for (const entry of rawBlocks) {
+      if (!entry || typeof entry !== 'object') continue;
+      const b = entry as Record<string, unknown>;
+      const mult = typeof b.multiplier === 'number' && Number.isFinite(b.multiplier) ? b.multiplier : 1;
+      const period = typeof b.periodCode === 'string' ? b.periodCode : '';
+      const hrs = typeof b.blockHours === 'number' && Number.isFinite(b.blockHours) ? b.blockHours : 0;
+      if (mult <= 1 || hrs <= 0 || !period || period === 'WEEKDAY_ORDINARY') continue;
+      const loadedHr =
+        typeof b.loadedHourlyFloorCents === 'number' && Number.isFinite(b.loadedHourlyFloorCents)
+          ? b.loadedHourlyFloorCents
+          : null;
+      const addPerHr =
+        hourlyFloor != null && loadedHr != null && loadedHr > hourlyFloor
+          ? loadedHr - hourlyFloor
+          : null;
+      const key = `${period}|${mult}`;
+      const existing = groups.get(key);
+      if (existing) {
+        existing.hours = Math.round((existing.hours + hrs) * 100) / 100;
+      } else {
+        groups.set(key, {
+          periodCode: period,
+          multiplier: mult,
+          hours: Math.round(hrs * 100) / 100,
+          addPerHrCents: addPerHr,
+        });
+      }
+    }
+    if (groups.size > 0) {
+      return [...groups.values()]
+        .map((g) => {
+          const label = formatLabourPeriodLabel(g.periodCode, t);
+          const hrsText = formatQty(g.hours, 'hr');
+          const ratePart =
+            g.addPerHrCents != null
+              ? ` × +${formatDollars(g.addPerHrCents)}/hr`
+              : '';
+          return `${label} · ${hrsText}${ratePart} (×${g.multiplier})`;
+        })
+        .join(' + ');
+    }
+  }
+
+  const periodCode = typeof rfBreakdown.labourPeriodCode === 'string' ? rfBreakdown.labourPeriodCode : null;
+  const mult =
+    typeof rfBreakdown.labourMultiplier === 'number' && Number.isFinite(rfBreakdown.labourMultiplier)
+      ? rfBreakdown.labourMultiplier
+      : null;
+  if (!periodCode || periodCode === 'WEEKDAY_ORDINARY') return null;
+  const label = formatLabourPeriodLabel(periodCode, t);
+  const loadedHr =
+    typeof rfBreakdown.loadedHourlyFloorCents === 'number' &&
+    Number.isFinite(rfBreakdown.loadedHourlyFloorCents)
+      ? rfBreakdown.loadedHourlyFloorCents
+      : null;
+  const hoursCharged =
+    typeof rfBreakdown.hoursCharged === 'number' && Number.isFinite(rfBreakdown.hoursCharged)
+      ? rfBreakdown.hoursCharged
+      : null;
+  const multPart = mult != null && mult > 1 ? ` (×${mult})` : '';
+  if (
+    rfBreakdown.mode === 'HOURLY' &&
+    hoursCharged != null &&
+    hoursCharged > 0 &&
+    hourlyFloor != null &&
+    loadedHr != null &&
+    loadedHr > hourlyFloor
+  ) {
+    return `${label} · ${formatQty(hoursCharged, 'hr')} × +${formatDollars(loadedHr - hourlyFloor)}/hr${multPart}`;
+  }
+  return `${label}${multPart}`;
+}
+
 function EstimateBreakdownPanel({
   breakdown,
   storedEstimateIncGstCents,
+  rateFloorBreakdown,
 }: {
   breakdown: AdminEstimateBreakdown;
   storedEstimateIncGstCents: number | null;
+  rateFloorBreakdown?: Record<string, unknown> | null;
 }) {
   const { t } = useTranslation('common');
   const unitLabel = breakdown.unit === 'hr' ? '/hr' : '/km';
@@ -281,7 +400,7 @@ function EstimateBreakdownPanel({
 
               {breakdown.labourAddExGstCents > 0 ? (
                 <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-medium text-clox-ink">
                       {t('adminJobs.ebStepLabour', {
                         defaultValue: 'After-hours / weekend labour uplift',
@@ -294,6 +413,14 @@ function EstimateBreakdownPanel({
                           'Applied automatically when pickup or driving hours fall in Australian after-hours, weekend, or public holiday award windows (rate-floor labour schedule).',
                       })}
                     />
+                    {(() => {
+                      const labourDetail = formatLabourUpliftDetail(rateFloorBreakdown, t);
+                      return labourDetail ? (
+                        <span className="ml-0.5 font-mono text-clox-mute">
+                          {labourDetail}
+                        </span>
+                      ) : null;
+                    })()}
                   </div>
                   <span className="font-mono font-medium tabular-nums text-clox-ink">
                     +{formatDollars(breakdown.labourAddExGstCents)}
@@ -453,6 +580,7 @@ function EstimateBreakdownPanel({
 }
 
 function RateFloorDetailsPanel({ breakdown }: { breakdown: Record<string, unknown> }) {
+  const { t } = useTranslation('common');
   const num = (k: string): number | null =>
     typeof breakdown[k] === 'number' && Number.isFinite(breakdown[k] as number)
       ? (breakdown[k] as number)
@@ -543,12 +671,14 @@ function RateFloorDetailsPanel({ breakdown }: { breakdown: Record<string, unknow
     }
   }
   if (labourAddCents != null && labourAddCents > 0) {
-    const periodLabel = labourPeriodCode ? formatEnumLabel(labourPeriodCode) : 'After-hours / weekend';
-    const multLabel =
-      labourMultiplier != null && labourMultiplier !== 1 ? ` (×${labourMultiplier})` : '';
+    const detail =
+      formatLabourUpliftDetail(breakdown, t) ||
+      `${labourPeriodCode ? formatLabourPeriodLabel(labourPeriodCode, t) : 'After-hours / weekend'}${
+        labourMultiplier != null && labourMultiplier !== 1 ? ` (×${labourMultiplier})` : ''
+      }`;
     rows.push({
       label: 'Labour / shift loading',
-      value: `+${formatDollars(labourAddCents)} · ${periodLabel}${multLabel}`,
+      value: `+${formatDollars(labourAddCents)} · ${detail}`,
     });
   }
   if (bodyAddCents != null && bodyAddCents > 0) {
@@ -2008,7 +2138,8 @@ export function AdminJobDetailPage() {
         )}
       </div>
 
-      {/* Carrier Proposals Table */}
+      {/* Carrier Proposals Table (fallback only when Pricing & Bid Breakdown is unavailable) */}
+      {!job.pricingBreakdown ? (
       <div className="rounded-clox-md border border-clox-border bg-clox-surface p-6 shadow-clox-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -2150,6 +2281,7 @@ export function AdminJobDetailPage() {
           </div>
         )}
       </div>
+      ) : null}
 
       {/* Pricing & Bid Waterfall Audit (Super Admin) */}
       {job.pricingBreakdown ? (
@@ -2177,12 +2309,22 @@ export function AdminJobDetailPage() {
                   : ''}
               </p>
             </div>
-            <span className="rounded-full bg-clox-surface-alt px-2.5 py-0.5 font-mono text-xs text-clox-mute">
-              {t('adminJobs.nationalCarrierShare', {
-                percent: job.pricingBreakdown.nationalCarrierPercent,
-                defaultValue: `National carrier share: ${job.pricingBreakdown.nationalCarrierPercent}%`,
-              })}
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded-full bg-clox-surface-alt px-2.5 py-0.5 text-xs font-medium text-clox-mute">
+                {proposalCount === 1
+                  ? t('adminJobs.bidCountOne', { defaultValue: '1 bid' })
+                  : t('adminJobs.bidCountMany', {
+                      count: proposalCount,
+                      defaultValue: '{{count}} bids',
+                    })}
+              </span>
+              <span className="rounded-full bg-clox-surface-alt px-2.5 py-0.5 font-mono text-xs text-clox-mute">
+                {t('adminJobs.nationalCarrierShare', {
+                  percent: job.pricingBreakdown.nationalCarrierPercent,
+                  defaultValue: `National carrier share: ${job.pricingBreakdown.nationalCarrierPercent}%`,
+                })}
+              </span>
+            </div>
           </div>
 
           {(() => {
@@ -2305,6 +2447,7 @@ export function AdminJobDetailPage() {
             <EstimateBreakdownPanel
               breakdown={job.pricingBreakdown.estimate.breakdown}
               storedEstimateIncGstCents={job.pricingBreakdown.estimate.incGstCents}
+              rateFloorBreakdown={job.pricingBreakdown.rateFloor.breakdown}
             />
           ) : null}
 
@@ -2319,12 +2462,16 @@ export function AdminJobDetailPage() {
             </details>
           ) : null}
 
-          {pricingSort.sortedRows.length > 0 ? (
+          {pricingSort.sortedRows.length === 0 ? (
+            <p className="mt-4 text-sm text-clox-faint italic">
+              {t('adminJobs.noProposals')}
+            </p>
+          ) : (
             <div className="mt-4">
               <DataTable
-                minWidthClassName="min-w-[50rem]"
+                minWidthClassName="min-w-[54rem]"
                 headers={[
-                  t('adminJobs.pbColCarrier', { defaultValue: 'Carrier' }),
+                  t('adminJobs.pbColCarrierAndCrew', { defaultValue: 'Carrier & Bid Details' }),
                   <span key="bid" className="inline-flex items-center gap-1">
                     {t('adminJobs.pbColGrossBid', { defaultValue: 'Freight Bid' })}
                     <InfoHint
@@ -2361,7 +2508,7 @@ export function AdminJobDetailPage() {
                       label="CLOX revenue info"
                       text={t('adminJobs.pbColCloxRevHint', {
                         defaultValue:
-                          'Total CLOX gross earnings = Platform commission (% share of the freight bid) + Sender platform service fee (charged to sender per Sender Fee Policy).',
+                          'CLOX net ex-GST margin after Carrier Payout and net GST payable to the ATO (Carrier Payout + CLOX Revenue + ATO GST = Sender Total).',
                       })}
                     />
                   </span>,
@@ -2387,18 +2534,28 @@ export function AdminJobDetailPage() {
                 sortKeys={['carrier', 'bid', 'split', 'carrierNet', 'cloxRev', 'senderTotal']}
                 sort={pricingSort}
               >
-                {pricingSort.sortedRows.map((p) => {
+                {(() => {
+                  const proposalById = new Map((job.proposals ?? []).map((pr) => [pr.id, pr]));
+                  return pricingSort.sortedRows.map((p) => {
+                  const rawProp = proposalById.get(p.proposalId);
                   const bidHasGst = p.amountGstCents > 0;
                   const carrierGstCents =
                     p.carrierNetGstCents ??
                     Math.max(0, p.carrierNetIncGstCents - p.carrierNetExGstCents);
                   const carrierHasGst = carrierGstCents > 0;
                   const isCarrierGstReg = p.carrierGstRegistered !== false;
+                  const cloxMarginCents = p.cloxRevenueExGstCents ?? p.cloxTotalRevenueIncGstCents;
+                  const netAtoGstCents = p.netGstPayableToAtoCents ?? 0;
                   return (
                     <tr key={p.proposalId} className="border-t border-clox-border-soft font-mono text-xs hover:bg-clox-surface-alt/40">
                       <td className="px-4 py-2.5 font-sans">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="font-semibold text-clox-ink">{p.carrierName}</p>
+                          <PartyLink to={customerHref(p.carrierCompanyId)} className="font-semibold text-clox-ink">
+                            {p.carrierName}
+                          </PartyLink>
+                          <StatusPill tone={proposalStatusTone(p.status)}>
+                            {formatEnumLabel(p.status)}
+                          </StatusPill>
                           <span
                             className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
                               isCarrierGstReg
@@ -2409,11 +2566,64 @@ export function AdminJobDetailPage() {
                             {isCarrierGstReg ? 'GST · RCTI' : 'No GST · Statement'}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-[11px] text-clox-mute">
-                          {formatEnumLabel(p.status)}
-                          {p.vehicleClass ? ` · ${formatVehicleClassLabel(p.vehicleClass)}` : ''}
-                          {p.vehicleRegistration ? ` (Rego ${p.vehicleRegistration})` : ''}
-                        </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-clox-mute">
+                          {rawProp?.driver ? (
+                            <span>
+                              {t('adminJobs.driver')}:{' '}
+                              <PartyLink
+                                to={customerHref(p.carrierCompanyId, {
+                                  tab: 'drivers',
+                                  driverId: rawProp.driver.id,
+                                })}
+                                className="font-medium text-clox-ink"
+                              >
+                                {rawProp.driver.user?.name ||
+                                  rawProp.driver.user?.email ||
+                                  rawProp.driver.id.slice(0, 8)}
+                              </PartyLink>
+                            </span>
+                          ) : null}
+                          {rawProp?.vehicle ? (
+                            <span>
+                              <PartyLink
+                                to={customerHref(p.carrierCompanyId, {
+                                  tab: 'vehicles',
+                                  vehicleId: rawProp.vehicle.id,
+                                })}
+                                className="font-medium text-clox-mute"
+                              >
+                                {rawProp.vehicle.registration || rawProp.vehicle.label || 'Truck'}
+                              </PartyLink>
+                              {p.vehicleClass ? ` · ${formatVehicleClassLabel(p.vehicleClass)}` : ''}
+                            </span>
+                          ) : p.vehicleClass ? (
+                            <span>
+                              {formatVehicleClassLabel(p.vehicleClass)}
+                              {p.vehicleRegistration ? ` (Rego ${p.vehicleRegistration})` : ''}
+                            </span>
+                          ) : null}
+                        </div>
+                        {(rawProp?.etaMinutes || rawProp?.createdAt || rawProp?.dgDocument) ? (
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-clox-faint">
+                            {rawProp?.etaMinutes ? (
+                              <span>
+                                {t('adminJobs.eta')}: {formatDurationMinutes(rawProp.etaMinutes)}
+                              </span>
+                            ) : null}
+                            {rawProp?.createdAt ? (
+                              <span>· {formatDateTime(rawProp.createdAt)}</span>
+                            ) : null}
+                            {rawProp?.dgDocument ? (
+                              <button
+                                type="button"
+                                className="font-semibold text-clox-orange underline-offset-2 hover:underline"
+                                onClick={() => void viewComplianceDoc(rawProp.dgDocument!.id)}
+                              >
+                                {t('adminJobs.viewDgLicence', { defaultValue: 'View DG licence' })}
+                              </button>
+                            ) : null}
+                          </div>
+                        ) : null}
                         {requiredClassCode &&
                         p.vehicleClass &&
                         p.vehicleClass.toUpperCase() !== requiredClassCode.toUpperCase() ? (
@@ -2468,14 +2678,19 @@ export function AdminJobDetailPage() {
                       </td>
                       <td className="px-4 py-2.5 text-right tabular-nums">
                         <p className="font-semibold text-clox-ink">
-                          {formatDollars(p.cloxTotalRevenueIncGstCents)}
+                          {formatDollars(cloxMarginCents)}
+                          {bidHasGst ? ' ex GST' : ''}
                         </p>
                         <p className="font-sans text-[11px] text-clox-mute">
-                          {p.platformPercent}% commission {formatDollars(p.platformCommissionIncGstCents)}
-                          {p.senderFeeIncGstCents > 0
-                            ? ` + ${p.senderFeePercent}% sender fee ${formatDollars(p.senderFeeIncGstCents)}${
-                                p.senderFeeMode === 'INCLUSIVE' ? ' (incl.)' : ''
-                              }`
+                          {t('adminJobs.pbCloxNetMarginSub', {
+                            pct: p.platformPercent,
+                            defaultValue: '{{pct}}% net margin',
+                          })}
+                          {netAtoGstCents > 0
+                            ? ` · ${t('adminJobs.pbAtoGstSub', {
+                                gst: formatDollars(netAtoGstCents),
+                                defaultValue: 'ATO GST {{gst}}',
+                              })}`
                             : ''}
                         </p>
                       </td>
@@ -2495,10 +2710,11 @@ export function AdminJobDetailPage() {
                       </td>
                     </tr>
                   );
-                })}
+                });
+                })()}
               </DataTable>
             </div>
-          ) : null}
+          )}
         </div>
       ) : null}
 

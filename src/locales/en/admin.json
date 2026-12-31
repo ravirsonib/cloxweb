@@ -260,7 +260,10 @@
     "pbColGrossBidHint": "Quoted freight fare before any exclusive sender service fee. Under the AU Principal model, CLOX charges platform GST on this fare when CLOX is GST-registered.",
     "pbColSplitHint": "Carrier % / CLOX % revenue share locked when the bid was submitted (national default or carrier-specific override).",
     "pbColCarrierNetHint": "Net amount paid to the carrier after delivery. GST-registered carriers receive ex-GST + GST on an RCTI; non-GST carriers receive ex-GST with A$0 GST on a Payment Statement.",
-    "pbColCloxRevHint": "Total CLOX gross earnings = Platform commission (% share of the freight bid) + Sender platform service fee (charged to sender per Sender Fee Policy).",
+    "pbColCloxRevHint": "CLOX net ex-GST margin after Carrier Payout and net GST payable to the ATO (Carrier Payout + CLOX Revenue + ATO GST = Sender Total).",
+    "pbColCarrierAndCrew": "Carrier & Bid Details",
+    "pbCloxNetMarginSub": "{{pct}}% net margin",
+    "pbAtoGstSub": "ATO GST {{gst}}",
     "pbColSenderTotalHint": "Final total charged to the sender’s card upon accepting this bid (Freight Bid + Exclusive Sender Service Fee, if applicable).",
     "ebLabourHint": "Applied automatically when pickup or driving hours fall in Australian after-hours, weekend, or public holiday award windows (rate-floor labour schedule).",
     "ebGstHint": "Australian GST applied by CLOX under the Principal model based on Platform Settings (GST Rate % and CLOX GST-Registered status).",
@@ -348,7 +351,13 @@
     "ebFloorCleared": "Market estimate clears hard rate floor",
     "ebStepFinal": "Final Sender Estimate",
     "ebStepFinalReconstructed": "Reconstructed Estimate (current rules)",
-    "ebStepStoredEstimate": "Original Stored Job Estimate (unchanged)"
+    "ebStepStoredEstimate": "Original Stored Job Estimate (unchanged)",
+    "labourPeriodAfternoon": "Afternoon shift (6:30 pm – 12:30 am)",
+    "labourPeriodNight": "Night shift (12:30 am – 8:30 am)",
+    "labourPeriodSaturday": "Saturday",
+    "labourPeriodSunday": "Sunday",
+    "labourPeriodPublicHoliday": "Public holiday",
+    "labourPeriodMixed": "Multiple shift windows"
   },
   "adminUserStatuses": {
     "INVITED": "Invited",

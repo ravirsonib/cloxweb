@@ -1249,6 +1249,8 @@ export type AdminJobDetail = AdminJobListItem & {
       carrierNetExGstCents: number;
       carrierNetGstCents?: number;
       carrierNetIncGstCents: number;
+      cloxRevenueExGstCents?: number;
+      netGstPayableToAtoCents?: number;
       platformCommissionIncGstCents: number;
       senderFeeMode: string;
       senderFeePercent: number;

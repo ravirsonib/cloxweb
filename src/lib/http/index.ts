@@ -1,6 +1,7 @@
 import type { AuthTokens } from '@/shared/types';
-import { applyAuthTokensToStore } from '@/lib/auth-session';
-import { readPersistedAuthSession, useAuthStore } from '@/stores/auth-store';
+import { applyAuthTokensToStore, isIntentionalLogoutRedirect } from '@/lib/auth-session';
+import { requestStepUpChallengeToken } from '@/lib/step-up-bridge';
+import { purgeLegacyLocalStorageTokens, useAuthStore } from '@/stores/auth-store';
 import { LOCALE_STORAGE_KEY } from '@/locales';
 import {
   createHttpClient,
@@ -10,22 +11,10 @@ import {
 } from '@/lib/http/client';
 import type { InternalAxiosRequestConfig } from 'axios';
 
-type RetryConfig = InternalAxiosRequestConfig & { _retry?: boolean };
+type RetryConfig = InternalAxiosRequestConfig & { _retry?: boolean; _stepUpRetried?: boolean };
 
 let refreshPromise: Promise<string | null> | null = null;
-
-function waitForAuthHydration(timeoutMs = 2_000): Promise<void> {
-  if (useAuthStore.getState().hasHydrated) return Promise.resolve();
-  return new Promise((resolve) => {
-    const started = Date.now();
-    const timer = window.setInterval(() => {
-      if (useAuthStore.getState().hasHydrated || Date.now() - started >= timeoutMs) {
-        window.clearInterval(timer);
-        resolve();
-      }
-    }, 20);
-  });
-}
+let bootstrapPromise: Promise<void> | null = null;
 
 function isRefreshNetworkFailure(error: unknown): boolean {
   if (!isAxiosError(error)) return false;
@@ -37,94 +26,81 @@ function isRefreshNetworkFailure(error: unknown): boolean {
   );
 }
 
-function adoptPersistedSessionIfNewer(previousRefresh: string | null): string | null {
-  const persisted = readPersistedAuthSession();
-  if (
-    !persisted?.accessToken ||
-    !persisted.refreshToken ||
-    !persisted.role ||
-    !persisted.kind
-  ) {
-    return null;
-  }
-  if (previousRefresh && persisted.refreshToken === previousRefresh) {
-    return null;
-  }
-  useAuthStore.getState().setSession({
-    accessToken: persisted.accessToken,
-    refreshToken: persisted.refreshToken,
-    sessionId: persisted.sessionId,
-    email: persisted.email ?? '',
-    principalId: persisted.principalId ?? '',
-    displayName: persisted.displayName,
-    role: persisted.role,
-    kind: persisted.kind,
-  });
-  return persisted.accessToken;
-}
-
-async function refreshAccessToken(): Promise<string | null> {
-  await waitForAuthHydration();
-
-  const { refreshToken, clearSession } = useAuthStore.getState();
-  const tokenFromStore = refreshToken;
-  const tokenFromStorage = readPersistedAuthSession()?.refreshToken ?? null;
-  const refreshTokenToUse = tokenFromStore || tokenFromStorage;
-
-  if (!refreshTokenToUse) {
-    // Only clear after hydration — otherwise we wipe tokens mid-rehydrate.
-    if (useAuthStore.getState().hasHydrated) {
-      clearSession();
-    }
-    return null;
-  }
+/**
+ * Exchange the HttpOnly `clox_refresh` cookie (sent automatically via withCredentials)
+ * for a fresh in-memory access token (QA-SEC-04).
+ */
+async function refreshAccessToken(options?: { timeoutMs?: number }): Promise<string | null> {
+  const { clearSession } = useAuthStore.getState();
 
   try {
-    const bare = createHttpClient();
-    const { data } = await bare.post<AuthTokens>('/auth/refresh', {
-      refreshToken: refreshTokenToUse,
-    });
+    const bare = createHttpClient({ timeoutMs: options?.timeoutMs ?? 15_000 });
+    const { data } = await bare.post<AuthTokens>('/auth/refresh', {});
     applyAuthTokensToStore(data);
     return data.accessToken;
   } catch (error) {
-    // Transient network / timeout must not force logout (common on mobile).
+    // Transient network / timeout must not force logout (common on regional mobile).
     if (isRefreshNetworkFailure(error)) {
       return null;
     }
 
-    // Another tab may have rotated successfully — adopt its tokens instead of
-    // treating reuse-detection 401 as a hard logout for this tab.
-    const adopted = adoptPersistedSessionIfNewer(refreshTokenToUse);
-    if (adopted) {
-      return adopted;
-    }
-
     if (useAuthStore.getState().hasHydrated) {
-      clearSession();
+      clearSession({ broadcast: false });
     }
     return null;
   }
 }
 
-function queueRefresh(): Promise<string | null> {
+function queueRefresh(options?: { timeoutMs?: number }): Promise<string | null> {
   if (!refreshPromise) {
     const run = async (): Promise<string | null> => {
-      // Coordinate rotating refresh token across open tabs via Web Locks API (QA-UX-04).
+      // Coordinate rotating HttpOnly refresh cookie across open tabs via Web Locks API (QA-UX-04).
       if (typeof navigator !== 'undefined' && navigator.locks?.request) {
         return navigator.locks.request('clox-auth-refresh', async () => {
-          const before = useAuthStore.getState().refreshToken;
-          const adopted = before ? adoptPersistedSessionIfNewer(before) : null;
-          if (adopted) return adopted;
-          return refreshAccessToken();
+          const tokenBefore = useAuthStore.getState().accessToken;
+          // If a sibling tab broadcast a fresh access token while we waited for the lock, reuse it.
+          if (tokenBefore && options?.timeoutMs === undefined) {
+            return refreshAccessToken(options);
+          }
+          return refreshAccessToken(options);
         });
       }
-      return refreshAccessToken();
+      return refreshAccessToken(options);
     };
     refreshPromise = run().finally(() => {
       refreshPromise = null;
     });
   }
   return refreshPromise;
+}
+
+/**
+ * Silent boot-time session rehydration using the HttpOnly `clox_refresh` cookie.
+ * Runs once on app startup so full page reloads restore memory-only tokens without localStorage.
+ */
+export function bootstrapAuthSession(): Promise<void> {
+  if (useAuthStore.getState().hasHydrated) return Promise.resolve();
+  if (!bootstrapPromise) {
+    bootstrapPromise = (async () => {
+      purgeLegacyLocalStorageTokens();
+      if (useAuthStore.getState().accessToken) {
+        useAuthStore.getState().setHasHydrated(true);
+        return;
+      }
+      if (isIntentionalLogoutRedirect()) {
+        useAuthStore.getState().setHasHydrated(true);
+        return;
+      }
+      try {
+        await queueRefresh({ timeoutMs: 4_000 });
+      } finally {
+        useAuthStore.getState().setHasHydrated(true);
+      }
+    })().finally(() => {
+      bootstrapPromise = null;
+    });
+  }
+  return bootstrapPromise;
 }
 
 export const http: AxiosInstance = createHttpClient();
@@ -210,6 +186,21 @@ http.interceptors.response.use(
     }
 
     if (
+      apiError.status === 403 &&
+      problemCode(apiError.data) === 'STEP_UP_REQUIRED' &&
+      original &&
+      !original._stepUpRetried &&
+      !String(original.url ?? '').includes('/auth/otp/step-up')
+    ) {
+      original._stepUpRetried = true;
+      const stepUpToken = await requestStepUpChallengeToken();
+      if (stepUpToken) {
+        original.headers.set('X-Step-Up-Token', stepUpToken);
+        return http.request(original);
+      }
+    }
+
+    if (
       apiError.status === 401 &&
       original &&
       !original._retry &&
@@ -218,9 +209,15 @@ http.interceptors.response.use(
       !String(original.url ?? '').includes('/auth/logout')
     ) {
       original._retry = true;
+      const tokenBefore = useAuthStore.getState().accessToken;
       const nextToken = await queueRefresh();
-      if (nextToken) {
-        original.headers.set('Authorization', `Bearer ${nextToken}`);
+      const resolvedToken =
+        nextToken ||
+        (useAuthStore.getState().accessToken !== tokenBefore
+          ? useAuthStore.getState().accessToken
+          : null);
+      if (resolvedToken) {
+        original.headers.set('Authorization', `Bearer ${resolvedToken}`);
         return http.request(original);
       }
     }

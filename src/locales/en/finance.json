@@ -409,7 +409,14 @@
     "disputeReasonLabel": "Reason for Dispute",
     "disputeReasonPlaceholder": "e.g. Site was accessible, driver arrived early",
     "disputeDetailsLabel": "Detailed Explanation",
-    "disputeDetailsPlaceholder": "Provide timestamps, dock evidence or explanation..."
+    "disputeDetailsPlaceholder": "Provide timestamps, dock evidence or explanation...",
+    "disputeSubmitted": "Dispute submitted successfully",
+    "disputeAction": "Dispute",
+    "disputeModalTitle": "Dispute {{kind}}",
+    "disputeModalTitleFallback": "Dispute surcharge",
+    "disputeModalDesc": "Disputing this charge of {{amount}} will open a review ticket with operations.",
+    "disputeSubmitting": "Submitting…",
+    "disputeSubmit": "Submit Dispute"
   },
   "revenueSplit": {
     "title": "Revenue split",

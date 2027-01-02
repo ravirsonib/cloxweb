@@ -27,6 +27,14 @@ import {
   type EwdFatigueScheme,
 } from '@/lib/api';
 import { formatEnumLabel } from '@/lib/status-tone';
+import {
+  enqueueOfflineMutation,
+  flushOfflineMutationQueue,
+  isOfflineNetworkError,
+  listQueuedOfflineMutations,
+  withOfflineReadCache,
+} from '@/lib/offline-trip-store';
+import { useOnlineStatus } from '@/lib/use-wake-lock';
 
 const FATIGUE_SCHEME_OPTIONS: Array<{ value: EwdFatigueScheme; label: string }> = [
   { value: 'STANDARD_SOLO', label: 'Standard Hours (Solo)' },
@@ -78,37 +86,68 @@ export function DriverEwdPage() {
   const [malfunctionReason, setMalfunctionReason] = useState('');
   const [malfunctionWwdRef, setMalfunctionWwdRef] = useState('');
   const [chainResult, setChainResult] = useState<EwdChainVerifyResult | null>(null);
+  const isOnline = useOnlineStatus();
+  const [ewdOfflineQueued, setEwdOfflineQueued] = useState(0);
 
   const statusQuery = useQuery({
     queryKey: ['driver', 'ewd', 'status'],
-    queryFn: getEwdStatus,
-    refetchInterval: 60_000,
+    queryFn: () => withOfflineReadCache('ewd:status', getEwdStatus),
+    refetchInterval: isOnline ? 60_000 : false,
     enabled: isDriver,
   });
 
   const recordsQuery = useQuery({
     queryKey: ['driver', 'ewd', 'records', 14],
-    queryFn: () => listEwdRecords(14),
+    queryFn: () => withOfflineReadCache('ewd:records:14', () => listEwdRecords(14)),
     enabled: isDriver,
   });
 
   const sheetQuery = useQuery({
     queryKey: ['driver', 'ewd', 'sheet', 'today'],
-    queryFn: getEwdTodaySheet,
+    queryFn: () => withOfflineReadCache('ewd:sheet:today', getEwdTodaySheet),
     enabled: isDriver,
   });
 
   const sheets28Query = useQuery({
     queryKey: ['driver', 'ewd', 'sheets', 28],
-    queryFn: () => listEwdDailySheets(28),
+    queryFn: () => withOfflineReadCache('ewd:sheets:28', () => listEwdDailySheets(28)),
     enabled: isDriver,
   });
 
   const malfunctionsQuery = useQuery({
     queryKey: ['driver', 'ewd', 'malfunctions'],
-    queryFn: listEwdMalfunctions,
+    queryFn: () => withOfflineReadCache('ewd:malfunctions', listEwdMalfunctions),
     enabled: isDriver,
   });
+
+  useEffect(() => {
+    const syncEwd = async () => {
+      const queued = await listQueuedOfflineMutations({ kinds: ['EWD_SWITCH'] });
+      setEwdOfflineQueued(queued.length);
+      if (!isOnline || queued.length === 0) return;
+      const { flushed, remaining } = await flushOfflineMutationQueue(
+        async (item) => {
+          await switchEwdActivity({
+            activity: item.payload.activity as EwdActivityType,
+            workType: item.payload.workType as 'DRIVING' | 'OTHER' | undefined,
+          });
+        },
+        { kinds: ['EWD_SWITCH'] },
+      );
+      setEwdOfflineQueued(remaining);
+      if (flushed > 0) {
+        await qc.invalidateQueries({ queryKey: ['driver', 'ewd'] });
+        toast.success(
+          t('driverEwd.offlineSynced', {
+            defaultValue: 'Synced {{count}} offline work/rest update(s).',
+            count: flushed,
+          }),
+        );
+      }
+    };
+    void syncEwd();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOnline]);
 
   useEffect(() => {
     if (statusQuery.data?.fatigueScheme) {
@@ -117,12 +156,32 @@ export function DriverEwdPage() {
   }, [statusQuery.data?.fatigueScheme]);
 
   const switchMut = useMutation({
-    mutationFn: (vars: { activity: EwdActivityType; workType?: 'DRIVING' | 'OTHER' }) =>
-      switchEwdActivity({
+    mutationFn: async (vars: { activity: EwdActivityType; workType?: 'DRIVING' | 'OTHER' }) => {
+      const payload = {
         activity: vars.activity,
         workType: vars.activity === 'WORK' ? (vars.workType ?? 'DRIVING') : undefined,
-      }),
-    onSuccess: async () => {
+      };
+      try {
+        return await switchEwdActivity(payload);
+      } catch (err) {
+        if (isOfflineNetworkError(err)) {
+          await enqueueOfflineMutation({ kind: 'EWD_SWITCH', payload });
+          const queued = await listQueuedOfflineMutations({ kinds: ['EWD_SWITCH'] });
+          setEwdOfflineQueued(queued.length);
+          return { offlineQueued: true as const };
+        }
+        throw err;
+      }
+    },
+    onSuccess: async (res) => {
+      if (res && typeof res === 'object' && 'offlineQueued' in res) {
+        toast.info(
+          t('driverEwd.queuedOffline', {
+            defaultValue: 'Activity saved offline — will sync automatically when signal returns.',
+          }),
+        );
+        return;
+      }
       toast.success(t('driverEwd.switched', { defaultValue: 'Activity updated' }));
       await qc.invalidateQueries({ queryKey: ['driver', 'ewd'] });
     },
@@ -309,6 +368,21 @@ export function DriverEwdPage() {
           </StatusPill>
         ) : null}
       </div>
+
+      {!isOnline || ewdOfflineQueued > 0 ? (
+        <Notice tone="warn" className="text-xs">
+          {!isOnline
+            ? t('driverEwd.offlineCachedNotice', {
+                defaultValue:
+                  'Offline mode — showing cached 28-day work & rest diary. WORK/REST switches ({{count}} queued) will sync automatically when signal returns.',
+                count: ewdOfflineQueued,
+              })
+            : t('driverEwd.offlinePendingSync', {
+                defaultValue: '{{count}} offline work/rest update(s) syncing...',
+                count: ewdOfflineQueued,
+              })}
+        </Notice>
+      ) : null}
 
       <Notice tone="info" className="text-xs">
         {t('driverEwd.internalLogDisclaimer', {

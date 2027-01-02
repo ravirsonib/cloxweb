@@ -80,3 +80,15 @@ export function updateIdentityLocale(locale: 'en' | 'hi' | 'pa') {
     .patch<{ locale: 'en' | 'hi' | 'pa' }>('/identity/me/locale', { locale })
     .then((r) => r.data);
 }
+
+export function requestStepUpOtp() {
+  return http
+    .post<{ ok: boolean; message: string; debugCode?: string }>('/auth/otp/step-up/request', {})
+    .then((r) => r.data);
+}
+
+export function verifyStepUpOtp(code: string) {
+  return http
+    .post<{ stepUpToken: string; expiresIn: string }>('/auth/otp/step-up/verify', { code })
+    .then((r) => r.data);
+}

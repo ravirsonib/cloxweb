@@ -10,6 +10,8 @@ export {
   revokeSession,
   getIdentityMe,
   updateIdentityLocale,
+  requestStepUpOtp,
+  verifyStepUpOtp,
 } from '@/lib/api/auth';
 export {
   addLeadNote,

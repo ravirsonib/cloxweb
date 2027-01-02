@@ -409,7 +409,14 @@
     "disputeReasonLabel": "ਵਿਵਾਦ ਦਾ ਕਾਰਨ",
     "disputeReasonPlaceholder": "ਜਿਵੇਂ: ਸਾਈਟ ਖੁੱਲ੍ਹੀ ਸੀ, ਡਰਾਈਵਰ ਜਲਦੀ ਪਹੁੰਚ ਗਿਆ",
     "disputeDetailsLabel": "ਵਿਸਤ੍ਰਿਤ ਵੇਰਵਾ",
-    "disputeDetailsPlaceholder": "ਸਮਾਂ, ਡੌਕ ਸਬੂਤ ਜਾਂ ਸਪੱਸ਼ਟੀਕਰਨ ਦਰਜ ਕਰੋ..."
+    "disputeDetailsPlaceholder": "ਸਮਾਂ, ਡੌਕ ਸਬੂਤ ਜਾਂ ਸਪੱਸ਼ਟੀਕਰਨ ਦਰਜ ਕਰੋ...",
+    "disputeSubmitted": "ਵਿਵਾਦ ਸਫਲਤਾਪੂਰਵਕ ਦਰਜ ਹੋ ਗਿਆ",
+    "disputeAction": "ਵਿਵਾਦ ਦਰਜ ਕਰੋ",
+    "disputeModalTitle": "{{kind}} ਬਾਰੇ ਵਿਵਾਦ ਦਰਜ ਕਰੋ",
+    "disputeModalTitleFallback": "ਸਰਚਾਰਜ ਵਿਵਾਦ",
+    "disputeModalDesc": "{{amount}} ਦੇ ਇਸ ਚਾਰਜ ਬਾਰੇ ਵਿਵਾਦ ਦਰਜ ਕਰਨ ਨਾਲ ਓਪਰੇਸ਼ਨਜ਼ ਸਮੀਖਿਆ ਟਿਕਟ ਖੁੱਲ੍ਹੇਗੀ।",
+    "disputeSubmitting": "ਭੇਜਿਆ ਜਾ ਰਿਹਾ ਹੈ…",
+    "disputeSubmit": "ਵਿਵਾਦ ਭੇਜੋ"
   },
   "revenueSplit": {
     "title": "ਮਾਲੀਆ ਵੰਡ",

@@ -1,13 +1,15 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
 import type { AppRole } from '@/shared/types';
 
 export type PrincipalKind = 'admin' | 'user';
 
-const AUTH_STORAGE_KEY = 'clox-admin-auth';
+const LEGACY_AUTH_STORAGE_KEY = 'clox-admin-auth';
+const AUTH_CHANNEL_NAME = 'clox-auth-channel';
 
 type AuthSessionFields = {
+  /** Strictly memory-only JWT (QA-SEC-04 — never persisted to localStorage). */
   accessToken: string | null;
+  /** Empty for cookie-backed web sessions (refreshToken lives in HttpOnly cookie). */
   refreshToken: string | null;
   sessionId: string | null;
   email: string | null;
@@ -17,26 +19,94 @@ type AuthSessionFields = {
   kind: PrincipalKind | null;
 };
 
+type AuthBroadcastMessage =
+  | { type: 'SESSION_UPDATED'; session: AuthSessionFields }
+  | { type: 'SIGNED_OUT' };
+
+function postAuthBroadcast(msg: AuthBroadcastMessage) {
+  if (typeof BroadcastChannel === 'undefined') return;
+  try {
+    const ch = new BroadcastChannel(AUTH_CHANNEL_NAME);
+    ch.postMessage(msg);
+    ch.close();
+  } catch {
+    // ignore unsupported environments
+  }
+}
+
+/** Purge any legacy localStorage JWT entry left behind from pre-cookie builds (QA-SEC-04). */
+export function purgeLegacyLocalStorageTokens() {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
+  } catch {
+    // ignore storage access errors
+  }
+}
+
 type AuthState = AuthSessionFields & {
-  /** False until zustand-persist finishes reading localStorage (avoids false logouts). */
+  /** False until initial HttpOnly-cookie session rehydration completes. */
   hasHydrated: boolean;
   setHasHydrated: (value: boolean) => void;
-  setSession: (session: {
-    accessToken: string;
-    refreshToken: string;
-    sessionId?: string | null;
-    email: string;
-    principalId: string;
-    displayName?: string | null;
-    role: AppRole;
-    kind: PrincipalKind;
-  }) => void;
-  clearSession: () => void;
+  setSession: (
+    session: {
+      accessToken: string;
+      refreshToken?: string | null;
+      sessionId?: string | null;
+      email: string;
+      principalId: string;
+      displayName?: string | null;
+      role: AppRole;
+      kind: PrincipalKind;
+    },
+    options?: { broadcast?: boolean },
+  ) => void;
+  clearSession: (options?: { broadcast?: boolean }) => void;
 };
 
-export const useAuthStore = create<AuthState>()(
-  persist(
-    (set) => ({
+export const useAuthStore = create<AuthState>()((set) => ({
+  accessToken: null,
+  refreshToken: null,
+  sessionId: null,
+  email: null,
+  principalId: null,
+  displayName: null,
+  role: null,
+  kind: null,
+  hasHydrated: false,
+  setHasHydrated: (value) => set({ hasHydrated: value }),
+  setSession: (
+    {
+      accessToken,
+      refreshToken = null,
+      sessionId = null,
+      email,
+      principalId,
+      displayName = null,
+      role,
+      kind,
+    },
+    options,
+  ) => {
+    purgeLegacyLocalStorageTokens();
+    const next: AuthSessionFields = {
+      accessToken,
+      refreshToken: refreshToken || null,
+      sessionId,
+      email,
+      principalId,
+      displayName,
+      role,
+      kind,
+    };
+    set({ ...next, hasHydrated: true });
+    if (options?.broadcast !== false) {
+      postAuthBroadcast({ type: 'SESSION_UPDATED', session: next });
+    }
+  },
+  clearSession: (options) => {
+    purgeLegacyLocalStorageTokens();
+    set({
       accessToken: null,
       refreshToken: null,
       sessionId: null,
@@ -45,158 +115,74 @@ export const useAuthStore = create<AuthState>()(
       displayName: null,
       role: null,
       kind: null,
-      hasHydrated: false,
-      setHasHydrated: (value) => set({ hasHydrated: value }),
-      setSession: ({
-        accessToken,
-        refreshToken,
-        sessionId = null,
-        email,
-        principalId,
-        displayName = null,
-        role,
-        kind,
-      }) =>
-        set({
-          accessToken,
-          refreshToken,
-          sessionId,
-          email,
-          principalId,
-          displayName,
-          role,
-          kind,
-        }),
-      clearSession: () =>
-        set({
-          accessToken: null,
-          refreshToken: null,
-          sessionId: null,
-          email: null,
-          principalId: null,
-          displayName: null,
-          role: null,
-          kind: null,
-        }),
-    }),
-    {
-      name: AUTH_STORAGE_KEY,
-      partialize: (state) => ({
-        accessToken: state.accessToken,
-        refreshToken: state.refreshToken,
-        sessionId: state.sessionId,
-        email: state.email,
-        principalId: state.principalId,
-        displayName: state.displayName,
-        role: state.role,
-        kind: state.kind,
-      }),
-      /**
-       * localStorage rehydrate is sync (before `useAuthStore` is assigned).
-       * - Do not call useAuthStore in the sync success path (TDZ → stuck loading).
-       * - Defer hasHydrated until after first paint so AppBootScreen can actually show
-       *   (otherwise tokens are ready before React mounts and the boot UI never paints).
-       */
-      onRehydrateStorage: () => (state) => {
-        const mark = () => {
-          if (state) {
-            state.setHasHydrated(true);
-            return;
-          }
-          useAuthStore.getState().setHasHydrated(true);
-        };
-        scheduleAuthBootReady(mark);
-      },
-    },
-  ),
-);
-
-/** After first paint so AppBootScreen can mount once (no artificial delay). */
-function scheduleAuthBootReady(mark: () => void) {
-  if (typeof window === 'undefined') {
-    mark();
-    return;
-  }
-  window.requestAnimationFrame(() => {
-    window.requestAnimationFrame(() => {
-      if (!useAuthStore.getState().hasHydrated) mark();
     });
-  });
-}
+    if (options?.broadcast !== false) {
+      postAuthBroadcast({ type: 'SIGNED_OUT' });
+    }
+  },
+}));
 
-/** Safety if finish callback missed (HMR / edge storage failures). */
-if (typeof window !== 'undefined') {
-  useAuthStore.persist.onFinishHydration(() => {
-    scheduleAuthBootReady(() => {
-      useAuthStore.getState().setHasHydrated(true);
-    });
-  });
-}
-
-/** Latest refresh token from localStorage (another tab may have rotated). */
+/**
+ * Legacy compatibility shim — always returns null because JWTs are never stored
+ * in localStorage (QA-SEC-04). Refresh tokens live exclusively in HttpOnly cookies.
+ */
 export function readPersistedAuthSession(): AuthSessionFields | null {
-  if (typeof localStorage === 'undefined') return null;
+  return null;
+}
+
+/**
+ * Keep in-memory session aligned across same-origin tabs via BroadcastChannel
+ * (zero localStorage token persistence — QA-SEC-04).
+ */
+export function bindAuthStoreCrossTabSync(options?: { onRemoteSignOut?: () => void }) {
+  purgeLegacyLocalStorageTokens();
+  if (typeof BroadcastChannel === 'undefined') return () => undefined;
+
+  let ch: BroadcastChannel | null = null;
   try {
-    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { state?: Partial<AuthSessionFields> };
-    const state = parsed.state;
-    if (!state) return null;
-    return {
-      accessToken: state.accessToken ?? null,
-      refreshToken: state.refreshToken ?? null,
-      sessionId: state.sessionId ?? null,
-      email: state.email ?? null,
-      principalId: state.principalId ?? null,
-      displayName: state.displayName ?? null,
-      role: (state.role as AppRole | null) ?? null,
-      kind: (state.kind as PrincipalKind | null) ?? null,
+    ch = new BroadcastChannel(AUTH_CHANNEL_NAME);
+    ch.onmessage = (event: MessageEvent<AuthBroadcastMessage>) => {
+      const msg = event.data;
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'SIGNED_OUT') {
+        if (useAuthStore.getState().accessToken) {
+          options?.onRemoteSignOut?.();
+        }
+        useAuthStore.getState().clearSession({ broadcast: false });
+        return;
+      }
+      if (msg.type === 'SESSION_UPDATED' && msg.session?.accessToken && msg.session.role && msg.session.kind) {
+        const cur = useAuthStore.getState();
+        if (
+          cur.accessToken === msg.session.accessToken &&
+          cur.sessionId === msg.session.sessionId
+        ) {
+          return;
+        }
+        useAuthStore.getState().setSession(
+          {
+            accessToken: msg.session.accessToken,
+            refreshToken: null,
+            sessionId: msg.session.sessionId,
+            email: msg.session.email ?? '',
+            principalId: msg.session.principalId ?? '',
+            displayName: msg.session.displayName,
+            role: msg.session.role,
+            kind: msg.session.kind,
+          },
+          { broadcast: false },
+        );
+      }
     };
   } catch {
-    return null;
+    return () => undefined;
   }
-}
 
-/** Keep in-memory session aligned when another tab rotates or clears tokens. */
-export function bindAuthStoreCrossTabSync(options?: { onRemoteSignOut?: () => void }) {
-  if (typeof window === 'undefined') return () => undefined;
-  const onStorage = (event: StorageEvent) => {
-    if (event.key !== AUTH_STORAGE_KEY) return;
-    if (event.newValue == null) {
-      if (useAuthStore.getState().accessToken) {
-        options?.onRemoteSignOut?.();
-      }
-      useAuthStore.getState().clearSession();
-      return;
+  return () => {
+    try {
+      ch?.close();
+    } catch {
+      // ignore
     }
-    const persisted = readPersistedAuthSession();
-    if (!persisted) return;
-    const current = useAuthStore.getState();
-    if (
-      persisted.accessToken === current.accessToken &&
-      persisted.refreshToken === current.refreshToken &&
-      persisted.sessionId === current.sessionId
-    ) {
-      return;
-    }
-    if (!persisted.accessToken || !persisted.refreshToken || !persisted.role || !persisted.kind) {
-      if (current.accessToken) {
-        options?.onRemoteSignOut?.();
-      }
-      useAuthStore.getState().clearSession();
-      return;
-    }
-    useAuthStore.getState().setSession({
-      accessToken: persisted.accessToken,
-      refreshToken: persisted.refreshToken,
-      sessionId: persisted.sessionId,
-      email: persisted.email ?? '',
-      principalId: persisted.principalId ?? '',
-      displayName: persisted.displayName,
-      role: persisted.role,
-      kind: persisted.kind,
-    });
   };
-  window.addEventListener('storage', onStorage);
-  return () => window.removeEventListener('storage', onStorage);
 }

@@ -126,7 +126,9 @@ export function SurchargesPage() {
       });
     },
     onSuccess: async () => {
-      toast.success('Dispute submitted successfully');
+      toast.success(
+        t('surcharges.disputeSubmitted', { defaultValue: 'Dispute submitted successfully' }),
+      );
       setDisputeRow(null);
       setDisputeReason('');
       setDisputeDescription('');
@@ -228,7 +230,7 @@ export function SurchargesPage() {
                               setDisputeDescription('');
                             }}
                           >
-                            Dispute
+                            {t('surcharges.disputeAction', { defaultValue: 'Dispute' })}
                           </Button>
                         </>
                       ) : null}
@@ -269,10 +271,21 @@ export function SurchargesPage() {
         onClose={() => setDisputeRow(null)}
         busy={disputeMutation.isPending}
         size="md"
-        title={disputeRow ? `Dispute ${kindLabel(disputeRow.kind, t)}` : 'Dispute surcharge'}
+        title={
+          disputeRow
+            ? t('surcharges.disputeModalTitle', {
+                defaultValue: 'Dispute {{kind}}',
+                kind: kindLabel(disputeRow.kind, t),
+              })
+            : t('surcharges.disputeModalTitleFallback', { defaultValue: 'Dispute surcharge' })
+        }
         description={
           disputeRow
-            ? `Disputing this charge of ${formatDollars(disputeRow.amountIncGstCents)} will open a review ticket with operations.`
+            ? t('surcharges.disputeModalDesc', {
+                defaultValue:
+                  'Disputing this charge of {{amount}} will open a review ticket with operations.',
+                amount: formatDollars(disputeRow.amountIncGstCents),
+              })
             : undefined
         }
         footer={
@@ -283,7 +296,7 @@ export function SurchargesPage() {
               disabled={disputeMutation.isPending}
               onClick={() => setDisputeRow(null)}
             >
-              Cancel
+              {t('cancel')}
             </Button>
             <Button
               variant="cta"
@@ -291,7 +304,9 @@ export function SurchargesPage() {
               disabled={!disputeReason.trim() || !disputeDescription.trim() || disputeMutation.isPending}
               onClick={() => disputeMutation.mutate()}
             >
-              {disputeMutation.isPending ? 'Submitting...' : 'Submit Dispute'}
+              {disputeMutation.isPending
+                ? t('surcharges.disputeSubmitting', { defaultValue: 'Submitting…' })
+                : t('surcharges.disputeSubmit', { defaultValue: 'Submit Dispute' })}
             </Button>
           </>
         }

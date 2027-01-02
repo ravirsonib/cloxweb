@@ -409,7 +409,14 @@
     "disputeReasonLabel": "विवाद का कारण",
     "disputeReasonPlaceholder": "जैसे: साइट सुलभ थी, ड्राइवर जल्दी पहुंच गया",
     "disputeDetailsLabel": "विस्तृत विवरण",
-    "disputeDetailsPlaceholder": "समय-मुहर, डॉक साक्ष्य या स्पष्टीकरण प्रदान करें..."
+    "disputeDetailsPlaceholder": "समय-मुहर, डॉक साक्ष्य या स्पष्टीकरण प्रदान करें...",
+    "disputeSubmitted": "विवाद सफलतापूर्वक सबमिट हो गया",
+    "disputeAction": "विवाद दर्ज करें",
+    "disputeModalTitle": "{{kind}} पर विवाद दर्ज करें",
+    "disputeModalTitleFallback": "सरचार्ज पर विवाद",
+    "disputeModalDesc": "{{amount}} के इस शुल्क पर विवाद दर्ज करने से ऑपरेशंस समीक्षा टिकट खुलेगा।",
+    "disputeSubmitting": "सबमिट हो रहा है…",
+    "disputeSubmit": "विवाद सबमिट करें"
   },
   "revenueSplit": {
     "title": "राजस्व विभाजन",

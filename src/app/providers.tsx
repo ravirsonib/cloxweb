@@ -3,7 +3,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BrowserRouter } from 'react-router-dom';
 import { I18nextProvider } from 'react-i18next';
 import { RoleThemeProvider } from '@/components/role-theme-provider';
+import { StepUpOtpModal } from '@/components/StepUpOtpModal';
 import { ConfirmProvider, ToastProvider } from '@/components/ui';
+import { bootstrapAuthSession } from '@/lib/http';
 import { getIdentityMe } from '@/lib/api/auth';
 import { markIntentionalLogoutRedirect } from '@/lib/auth-session';
 import { i18n, setAppLocale } from '@/lib/i18n';
@@ -48,10 +50,10 @@ export function AppProviders({ children }: { children: ReactNode }) {
   const principalId = useAuthStore((s) => s.principalId);
   const prevPrincipalRef = useRef(principalId);
 
-  useEffect(
-    () => bindAuthStoreCrossTabSync({ onRemoteSignOut: markIntentionalLogoutRedirect }),
-    [],
-  );
+  useEffect(() => {
+    void bootstrapAuthSession();
+    return bindAuthStoreCrossTabSync({ onRemoteSignOut: markIntentionalLogoutRedirect });
+  }, []);
 
   useEffect(() => {
     if (prevPrincipalRef.current !== principalId) {
@@ -68,6 +70,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
             <ToastProvider>
               <ConfirmProvider>
                 <LocaleSync />
+                <StepUpOtpModal />
                 {children}
               </ConfirmProvider>
             </ToastProvider>

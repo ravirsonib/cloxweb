@@ -350,5 +350,14 @@
   "phoneMask": {
     "show": "Show phone number",
     "hide": "Hide phone number"
+  },
+  "stepUp": {
+    "title": "Admin Security Verification (Step-Up OTP)",
+    "description": "This sensitive financial or governance action requires a fresh one-time code sent to your Super Admin email.",
+    "resend": "Resend code",
+    "verifyAndContinue": "Verify & continue",
+    "devOtp": "Dev OTP: {{code}}",
+    "codeLabel": "6-digit verification code",
+    "invalidCodeFormat": "Enter the 6-digit verification code sent to your admin email."
   }
 }

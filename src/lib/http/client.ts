@@ -156,10 +156,12 @@ export function createHttpClient(options?: {
   return axios.create({
     baseURL: options?.baseURL ?? import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000/v1',
     timeout: options?.timeoutMs ?? 30_000,
+    withCredentials: true,
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
       'X-Requested-With': 'XMLHttpRequest',
+      'X-Client-App': 'clox-admin',
     },
   });
 }

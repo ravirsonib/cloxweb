@@ -54,6 +54,15 @@ import { formatEnumLabel } from '@/lib/status-tone';
 import { inductionStatusLabel, inductionStatusTone } from '@/lib/site-induction';
 import { fileToCompressedJpegDataUrl } from '@/lib/image-data-url';
 import {
+  enqueueOfflineMutation,
+  flushOfflineMutationQueue,
+  isOfflineNetworkError,
+  listQueuedOfflineMutations,
+  withOfflineReadCache,
+  type OfflineMutationKind,
+} from '@/lib/offline-trip-store';
+import { useOnlineStatus, useWakeLock } from '@/lib/use-wake-lock';
+import {
   NHVR_FATIGUE_GUIDE_URL,
   NHVR_VEHICLE_SAFETY_GUIDE_URL,
   TRIP_SAFETY_CHECK_ITEMS,
@@ -110,12 +119,23 @@ export function DriverTripsPage() {
   const role = useAuthStore((s) => s.role);
   const toast = useToast();
   const [downloadingTripId, setDownloadingTripId] = useState<string | null>(null);
+  const [offlineListCachedAt, setOfflineListCachedAt] = useState<string | null>(null);
+  const isOnline = useOnlineStatus();
   const trips = useQuery({
     queryKey: ['trips', 'mine'],
-    queryFn: () => listDriverTrips(),
+    queryFn: () =>
+      withOfflineReadCache(
+        '__trips_list__',
+        async () => {
+          const data = await listDriverTrips();
+          setOfflineListCachedAt(null);
+          return data;
+        },
+        (cachedAt) => setOfflineListCachedAt(cachedAt),
+      ),
     enabled: role === AppRole.DRIVER,
     refetchInterval: (q) =>
-      (q.state.data ?? []).some((item) => isPreStartGatesPhase(item)) ? 10_000 : false,
+      isOnline && (q.state.data ?? []).some((item) => isPreStartGatesPhase(item)) ? 10_000 : false,
   });
 
   const handleQuickTripDoc = async (
@@ -149,6 +169,14 @@ export function DriverTripsPage() {
     <div>
       <h1 className="font-display text-2xl font-bold text-clox-ink">{t('trips.listTitle')}</h1>
       <p className="mt-2 text-sm text-clox-mute">{t('trips.subtitle')}</p>
+      {!isOnline || offlineListCachedAt ? (
+        <Notice tone="warn" className="mt-4">
+          {t('trips.offlineCachedList', {
+            defaultValue:
+              'Offline mode — showing saved trips from this device. Updates will sync automatically when signal returns.',
+          })}
+        </Notice>
+      ) : null}
       {trips.isError ? (
         <Notice tone="error" className="mt-4">
           {getErrorDetail(trips.error)}
@@ -403,6 +431,28 @@ export function DriverTripDetailPage() {
   const drawingRef = useRef(false);
   const [hasSignatureStroke, setHasSignatureStroke] = useState(false);
   const toast = useToast();
+  const isOnline = useOnlineStatus();
+  const [offlineCachedAt, setOfflineCachedAt] = useState<string | null>(null);
+  const [queuedOfflineCount, setQueuedOfflineCount] = useState(0);
+  const [syncingOfflineQueue, setSyncingOfflineQueue] = useState(false);
+
+  const TRIP_OFFLINE_KINDS: OfflineMutationKind[] = [
+    'TRIP_LOCATION_PING',
+    'TRIP_ARRIVE_PICKUP',
+    'TRIP_DEPART_STOP',
+    'TRIP_ARRIVE_DROPOFF',
+    'TRIP_POD_SIGN',
+    'TRIP_POD_PHOTO',
+    'TRIP_POD_FINALIZE',
+    'TRIP_LEAVE_DROPOFF',
+  ];
+
+  const refreshQueuedCount = async () => {
+    if (!tripId) return;
+    const rows = await listQueuedOfflineMutations({ tripId, kinds: TRIP_OFFLINE_KINDS });
+    setQueuedOfflineCount(rows.length);
+  };
+
   const reportTripError = (err: unknown, fallback?: string) => {
     const detail = getErrorDetail(err) || fallback || t('errorGeneric', { defaultValue: 'Action failed' });
     setMsg(detail);
@@ -411,10 +461,20 @@ export function DriverTripDetailPage() {
 
   const tripQuery = useQuery({
     queryKey: ['trips', tripId],
-    queryFn: () => getDriverTrip(tripId),
+    queryFn: () =>
+      withOfflineReadCache(
+        `trip:${tripId}`,
+        async () => {
+          const data = await getDriverTrip(tripId);
+          setOfflineCachedAt(null);
+          return data;
+        },
+        (cachedAt) => setOfflineCachedAt(cachedAt),
+      ),
     enabled: role === AppRole.DRIVER && Boolean(tripId),
     refetchOnWindowFocus: true,
     refetchInterval: (q) => {
+      if (!isOnline) return false;
       const data = q.state.data;
       if (!data) return false;
       if (isPreStartGatesPhase(data)) return 10_000;
@@ -445,6 +505,78 @@ export function DriverTripDetailPage() {
       activeTripStatus !== 'COMPLETED' &&
       activeTripStatus !== 'CANCELLED',
   );
+  const wakeLock = useWakeLock(shouldWatchGps);
+
+  const flushTripOfflineQueue = async (notify = false) => {
+    if (!tripId || syncingOfflineQueue || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      return;
+    }
+    setSyncingOfflineQueue(true);
+    try {
+      const { flushed, remaining } = await flushOfflineMutationQueue(
+        async (item) => {
+          const p = item.payload;
+          switch (item.kind) {
+            case 'TRIP_LOCATION_PING':
+              await tripLocation(tripId, Number(p.lat), Number(p.lng));
+              break;
+            case 'TRIP_ARRIVE_PICKUP':
+            case 'TRIP_DEPART_STOP':
+            case 'TRIP_ARRIVE_DROPOFF':
+            case 'TRIP_LEAVE_DROPOFF':
+              await pingLocationTwice(tripId, Number(p.lat), Number(p.lng));
+              break;
+            case 'TRIP_POD_SIGN':
+              await tripPodSignature(tripId, {
+                jobStopId: String(p.jobStopId),
+                signerName: String(p.signerName),
+                signatureDataUrl: String(p.signatureDataUrl),
+                receiverPresentAttested: Boolean(p.receiverPresentAttested),
+              });
+              break;
+            case 'TRIP_POD_PHOTO':
+              await tripPodPhoto(tripId, {
+                jobStopId: String(p.jobStopId),
+                photoDataUrl: String(p.photoDataUrl),
+              });
+              break;
+            case 'TRIP_POD_FINALIZE':
+              await tripPodFinalize(tripId, String(p.jobStopId), {
+                odometerEndKm:
+                  typeof p.odometerEndKm === 'number' ? p.odometerEndKm : undefined,
+              });
+              break;
+            default:
+              break;
+          }
+        },
+        { tripId, kinds: TRIP_OFFLINE_KINDS },
+      );
+      setQueuedOfflineCount(remaining);
+      if (flushed > 0) {
+        await qc.invalidateQueries({ queryKey: ['trips', tripId] });
+        await qc.invalidateQueries({ queryKey: ['trips', 'mine'] });
+        if (notify) {
+          toast.success(
+            t('trips.offlineSyncComplete', {
+              defaultValue: 'Synced {{count}} offline update(s) successfully.',
+              count: flushed,
+            }),
+          );
+        }
+      }
+    } finally {
+      setSyncingOfflineQueue(false);
+    }
+  };
+
+  useEffect(() => {
+    void refreshQueuedCount();
+    if (isOnline && tripId) {
+      void flushTripOfflineQueue(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOnline, tripId]);
 
   useEffect(() => {
     if (!shouldWatchGps) return;
@@ -475,7 +607,17 @@ export function DriverTripDetailPage() {
               void qc.invalidateQueries({ queryKey: ['trips', 'mine'] });
             }
           })
-          .catch(() => undefined)
+          .catch(async (err) => {
+            // Buffer failed GPS pings during rural signal drops instead of swallowing (QA-UX-03).
+            if (isOfflineNetworkError(err)) {
+              await enqueueOfflineMutation({
+                tripId,
+                kind: 'TRIP_LOCATION_PING',
+                payload: { lat, lng },
+              });
+              await refreshQueuedCount();
+            }
+          })
           .finally(() => {
             watchInFlightRef.current = false;
           });
@@ -784,32 +926,53 @@ export function DriverTripDetailPage() {
         }
         point = device;
       }
-      const result = await pingLocationTwice(tripId, point.lat, point.lng);
-      if (!allowMock) {
-        if (
-          entry.stop.id &&
-          result?.geofence?.activeStopId &&
-          result.geofence.activeStopId !== entry.stop.id
-        ) {
-          throw new Error(
-            t('trips.wrongActiveStopPickup', {
-              defaultValue: 'Complete the earlier active stop before marking arrival at this stop.',
-            }),
-          );
+      try {
+        const result = await pingLocationTwice(tripId, point.lat, point.lng);
+        if (!allowMock) {
+          if (
+            entry.stop.id &&
+            result?.geofence?.activeStopId &&
+            result.geofence.activeStopId !== entry.stop.id
+          ) {
+            throw new Error(
+              t('trips.wrongActiveStopPickup', {
+                defaultValue: 'Complete the earlier active stop before marking arrival at this stop.',
+              }),
+            );
+          }
+          if (!result?.geofence?.entered && !result?.geofence?.inside) {
+            const dist = formatDistanceShort(distanceMeters(point, stopPoint));
+            throw new Error(
+              t('trips.outsideGeofencePickup', {
+                defaultValue: `Your GPS shows you are ~${dist} from the pickup site. Drive inside the site boundary and tap again.`,
+                distance: dist,
+              }),
+            );
+          }
         }
-        if (!result?.geofence?.entered && !result?.geofence?.inside) {
-          const dist = formatDistanceShort(distanceMeters(point, stopPoint));
-          throw new Error(
-            t('trips.outsideGeofencePickup', {
-              defaultValue: `Your GPS shows you are ~${dist} from the pickup site. Drive inside the site boundary and tap again.`,
-              distance: dist,
-            }),
-          );
+      } catch (err) {
+        if (isOfflineNetworkError(err)) {
+          await enqueueOfflineMutation({
+            tripId,
+            kind: 'TRIP_ARRIVE_PICKUP',
+            payload: { lat: point.lat, lng: point.lng, jobStopId: entry.stop.id ?? null },
+          });
+          await refreshQueuedCount();
+          return { ...entry, offlineQueued: true as const };
         }
+        throw err;
       }
       return entry;
     },
     onSuccess: async (entry) => {
+      if ('offlineQueued' in entry && entry.offlineQueued) {
+        setMsg(
+          t('trips.offlineQueuedAction', {
+            defaultValue: 'Saved offline — will sync automatically when signal returns.',
+          }),
+        );
+        return;
+      }
       setMsg(
         t('trips.msgArrivedAtPickup', {
           defaultValue: 'Arrived at {{role}} — free-wait timer started.',
@@ -850,18 +1013,39 @@ export function DriverTripDetailPage() {
         }
         point = device;
       }
-      const result = await pingLocationTwice(tripId, point.lat, point.lng);
-      if (!allowMock && result?.geofence?.inside) {
-        throw new Error(
-          t('trips.stillInsideSite', {
-            defaultValue:
-              'Your GPS is still inside the site boundary. Pull clear of the site gate, stop safely, and tap again.',
-          }),
-        );
+      try {
+        const result = await pingLocationTwice(tripId, point.lat, point.lng);
+        if (!allowMock && result?.geofence?.inside) {
+          throw new Error(
+            t('trips.stillInsideSite', {
+              defaultValue:
+                'Your GPS is still inside the site boundary. Pull clear of the site gate, stop safely, and tap again.',
+            }),
+          );
+        }
+      } catch (err) {
+        if (isOfflineNetworkError(err)) {
+          await enqueueOfflineMutation({
+            tripId,
+            kind: 'TRIP_DEPART_STOP',
+            payload: { lat: point.lat, lng: point.lng, jobStopId: entry.stop.id ?? null },
+          });
+          await refreshQueuedCount();
+          return { ...entry, offlineQueued: true as const };
+        }
+        throw err;
       }
       return entry;
     },
     onSuccess: async (entry) => {
+      if ('offlineQueued' in entry && entry.offlineQueued) {
+        setMsg(
+          t('trips.offlineQueuedAction', {
+            defaultValue: 'Saved offline — will sync automatically when signal returns.',
+          }),
+        );
+        return;
+      }
       await refresh();
       setMsg(
         t('trips.msgDepartedPickup', {
@@ -943,10 +1127,27 @@ export function DriverTripDetailPage() {
             }),
           );
         }
+        if (isOfflineNetworkError(err) && device) {
+          await enqueueOfflineMutation({
+            tripId,
+            kind: 'TRIP_ARRIVE_DROPOFF',
+            payload: { lat: device.lat, lng: device.lng },
+          });
+          await refreshQueuedCount();
+          return { offlineQueued: true as const };
+        }
         throw err;
       }
     },
-    onSuccess: async () => {
+    onSuccess: async (res) => {
+      if (res && typeof res === 'object' && 'offlineQueued' in res) {
+        setMsg(
+          t('trips.offlineQueuedAction', {
+            defaultValue: 'Saved offline — will sync automatically when signal returns.',
+          }),
+        );
+        return;
+      }
       setMsg(t('trips.msgLocationAtDropoff'));
       await refresh();
     },
@@ -954,14 +1155,37 @@ export function DriverTripDetailPage() {
   });
 
   const podSign = useMutation({
-    mutationFn: (payload: {
+    mutationFn: async (payload: {
       jobStopId: string;
       signerName: string;
       signatureDataUrl: string;
       receiverPresentAttested: boolean;
-    }) => tripPodSignature(tripId, payload),
-    onSuccess: async (_data, payload) => {
+    }) => {
+      try {
+        return await tripPodSignature(tripId, payload);
+      } catch (err) {
+        if (isOfflineNetworkError(err)) {
+          await enqueueOfflineMutation({
+            tripId,
+            kind: 'TRIP_POD_SIGN',
+            payload: { ...payload },
+          });
+          await refreshQueuedCount();
+          return { offlineQueued: true as const };
+        }
+        throw err;
+      }
+    },
+    onSuccess: async (data, payload) => {
       setLocalSignaturePreview(payload.signatureDataUrl);
+      if (data && typeof data === 'object' && 'offlineQueued' in data) {
+        setMsg(
+          t('trips.podSignatureQueuedOffline', {
+            defaultValue: 'Signature saved offline on device — will upload automatically when online.',
+          }),
+        );
+        return;
+      }
       setMsg(t('trips.podSignatureSaved'));
       await refresh();
     },
@@ -969,10 +1193,32 @@ export function DriverTripDetailPage() {
   });
 
   const podPhoto = useMutation({
-    mutationFn: (payload: { jobStopId: string; photoDataUrl: string }) =>
-      tripPodPhoto(tripId, payload),
-    onSuccess: async (_data, payload) => {
+    mutationFn: async (payload: { jobStopId: string; photoDataUrl: string }) => {
+      try {
+        return await tripPodPhoto(tripId, payload);
+      } catch (err) {
+        if (isOfflineNetworkError(err)) {
+          await enqueueOfflineMutation({
+            tripId,
+            kind: 'TRIP_POD_PHOTO',
+            payload: { ...payload },
+          });
+          await refreshQueuedCount();
+          return { offlineQueued: true as const };
+        }
+        throw err;
+      }
+    },
+    onSuccess: async (data, payload) => {
       setLocalPhotoPreviews((prev) => [...prev, payload.photoDataUrl]);
+      if (data && typeof data === 'object' && 'offlineQueued' in data) {
+        setMsg(
+          t('trips.podPhotoQueuedOffline', {
+            defaultValue: 'POD photo saved offline on device — will upload automatically when online.',
+          }),
+        );
+        return;
+      }
       setMsg(t('trips.podPhotoUploaded'));
       await refresh();
     },
@@ -1103,11 +1349,34 @@ export function DriverTripDetailPage() {
   });
 
   const podFinalize = useMutation({
-    mutationFn: (payload: { jobStopId: string; odometerEndKm?: number }) =>
-      tripPodFinalize(tripId, payload.jobStopId, {
-        odometerEndKm: payload.odometerEndKm,
-      }),
+    mutationFn: async (payload: { jobStopId: string; odometerEndKm?: number }) => {
+      try {
+        return await tripPodFinalize(tripId, payload.jobStopId, {
+          odometerEndKm: payload.odometerEndKm,
+        });
+      } catch (err) {
+        if (isOfflineNetworkError(err)) {
+          await enqueueOfflineMutation({
+            tripId,
+            kind: 'TRIP_POD_FINALIZE',
+            payload: { ...payload },
+          });
+          await refreshQueuedCount();
+          return { offlineQueued: true as const };
+        }
+        throw err;
+      }
+    },
     onSuccess: async (result) => {
+      if (result && typeof result === 'object' && 'offlineQueued' in result) {
+        setMsg(
+          t('trips.podFinalizeQueuedOffline', {
+            defaultValue:
+              'POD finalization queued offline — will submit in order as soon as signal returns.',
+          }),
+        );
+        return;
+      }
       const status =
         (result as { status?: string } | undefined)?.status ??
         (await refreshTripStatus());
@@ -1176,18 +1445,39 @@ export function DriverTripDetailPage() {
         }
         point = device;
       }
-      const result = await pingLocationTwice(tripId, point.lat, point.lng);
-      if (!allowMock && result?.geofence?.inside) {
-        throw new Error(
-          t('trips.stillInsideSite', {
-            defaultValue:
-              'Your GPS is still inside the site boundary. Pull clear of the site gate, stop safely, and tap again.',
+      try {
+        const result = await pingLocationTwice(tripId, point.lat, point.lng);
+        if (!allowMock && result?.geofence?.inside) {
+          throw new Error(
+            t('trips.stillInsideSite', {
+              defaultValue:
+                'Your GPS is still inside the site boundary. Pull clear of the site gate, stop safely, and tap again.',
+            }),
+          );
+        }
+        return result;
+      } catch (err) {
+        if (isOfflineNetworkError(err)) {
+          await enqueueOfflineMutation({
+            tripId,
+            kind: 'TRIP_LEAVE_DROPOFF',
+            payload: { lat: point.lat, lng: point.lng },
+          });
+          await refreshQueuedCount();
+          return { offlineQueued: true as const };
+        }
+        throw err;
+      }
+    },
+    onSuccess: async (res) => {
+      if (res && typeof res === 'object' && 'offlineQueued' in res) {
+        setMsg(
+          t('trips.offlineQueuedAction', {
+            defaultValue: 'Saved offline — will sync automatically when signal returns.',
           }),
         );
+        return;
       }
-      return result;
-    },
-    onSuccess: async () => {
       const status = await refreshTripStatus();
       setMsg(
         status === 'COMPLETED'
@@ -1628,6 +1918,61 @@ export function DriverTripDetailPage() {
         ) : null}
       </div>
       <p className="mt-1 font-mono text-sm text-clox-mute">{tripData.status.replace(/_/g, ' ')}</p>
+
+      {!isOnline || offlineCachedAt || queuedOfflineCount > 0 ? (
+        <Notice
+          tone={!isOnline ? 'warn' : 'info'}
+          className="mt-4"
+          title={
+            !isOnline
+              ? t('trips.offlineBannerTitle', { defaultValue: 'Offline mode — Run Sheet cached locally' })
+              : t('trips.offlinePendingTitle', {
+                  defaultValue: '{{count}} offline update(s) waiting to sync',
+                  count: queuedOfflineCount,
+                })
+          }
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span>
+              {!isOnline
+                ? t('trips.offlineBannerBody', {
+                    defaultValue:
+                      'You can still capture arrival, POD signature, and cargo photos. Queued items ({{count}}) will auto-sync when reception returns.',
+                    count: queuedOfflineCount,
+                  })
+                : t('trips.offlinePendingBody', {
+                    defaultValue: 'Reception detected. Tap Sync Now if pending updates have not flushed yet.',
+                  })}
+            </span>
+            {isOnline && queuedOfflineCount > 0 ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={syncingOfflineQueue}
+                onClick={() => void flushTripOfflineQueue(true)}
+              >
+                {syncingOfflineQueue
+                  ? t('loading')
+                  : t('trips.syncNow', { defaultValue: 'Sync now' })}
+              </Button>
+            ) : null}
+          </div>
+        </Notice>
+      ) : null}
+
+      {shouldWatchGps ? (
+        <p className="mt-2 text-xs text-clox-mute">
+          {wakeLock.active
+            ? t('trips.wakeLockActiveHint', {
+                defaultValue:
+                  'Live GPS & Screen Wake Lock active. If switching to Google Maps, use manual Arrive / Depart buttons if geofence does not auto-trigger.',
+              })
+            : t('trips.gpsBackgroundHint', {
+                defaultValue:
+                  'Live GPS active. Keep CLOX open or tap Arrive / Depart manually after returning from external navigation.',
+              })}
+        </p>
+      ) : null}
 
       {tripData.openException ? (
         <Notice tone="warn" className="mt-4" title={t('trips.exceptionOpenTitle')}>

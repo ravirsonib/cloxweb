@@ -241,7 +241,20 @@
     "stopStateCurrent": "Next stop",
     "stopStateDone": "Done",
     "stopStateUpcoming": "Upcoming",
-    "wrongActiveStopPickup": "Complete the earlier active stop before marking arrival at this stop."
+    "wrongActiveStopPickup": "Complete the earlier active stop before marking arrival at this stop.",
+    "offlineCachedList": "Offline mode — showing saved trips from this device. Updates will sync automatically when signal returns.",
+    "offlineSyncComplete": "Synced {{count}} offline update(s) successfully.",
+    "offlineQueuedAction": "Saved offline — will sync automatically when signal returns.",
+    "podSignatureQueuedOffline": "Signature saved offline on device — will upload automatically when online.",
+    "podPhotoQueuedOffline": "POD photo saved offline on device — will upload automatically when online.",
+    "podFinalizeQueuedOffline": "POD finalization queued offline — will submit in order as soon as signal returns.",
+    "offlineBannerTitle": "Offline mode — Run Sheet cached locally",
+    "offlinePendingTitle": "{{count}} offline update(s) waiting to sync",
+    "offlineBannerBody": "You can still capture arrival, POD signature, and cargo photos. Queued items ({{count}}) will auto-sync when reception returns.",
+    "offlinePendingBody": "Reception detected. Tap Sync Now if pending updates have not flushed yet.",
+    "syncNow": "Sync now",
+    "wakeLockActiveHint": "Live GPS & Screen Wake Lock active. If switching to Google Maps, use manual Arrive / Depart buttons if geofence does not auto-trigger.",
+    "gpsBackgroundHint": "Live GPS active. Keep CLOX open or tap Arrive / Depart manually after returning from external navigation."
   },
   "tripStatuses": {
     "PENDING_GATES": "Pre-trip gates",
@@ -434,6 +447,10 @@
     "startedAt": "started {{when}}",
     "wwdFallbackNotice": "Continue recording hours in your Written Work Diary until resolved.",
     "rest": "Rest",
-    "work": "Work"
+    "work": "Work",
+    "offlineSynced": "Synced {{count}} offline work/rest update(s).",
+    "queuedOffline": "Activity saved offline — will sync automatically when signal returns.",
+    "offlineCachedNotice": "Offline mode — showing cached 28-day work & rest diary. WORK/REST switches ({{count}} queued) will sync automatically when signal returns.",
+    "offlinePendingSync": "{{count}} offline work/rest update(s) syncing..."
   }
 }
